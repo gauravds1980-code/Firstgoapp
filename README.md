@@ -35,13 +35,13 @@ Dealer mobile (10 digits, starting 6–9):
 | Number | Result |
 | --- | --- |
 | Any other number (e.g. `9820012345`) | Hero MotoCorp dealer (ABC Motors) — new two-wheeler, **Trade Advance** (disburse + repay) |
-| Ends in `1111` | Multi-brand dealer (Shree Auto Mall) — new two-wheeler and new car, **Trade Advance** (larger limit) |
-| Ends in `2222` | Maruti Suzuki sub-dealer (Sai Motors) — new car only, no TA / INF |
-| Ends in `3333` | Tata Motors CV dealer (Tata CV Hub) — new commercial vehicle only, **Inventory Funding** (OEM-drawn, repay only) |
+| Ends in `1111` (e.g. `9820011111`) | Multi-brand dealer (Shree Auto Mall) — new two-wheeler and new car, **Trade Advance** (larger limit) |
+| Ends in `2222` (e.g. `9820012222`) | Maruti Suzuki sub-dealer (Sai Motors) — new car only, no TA / INF: Home shows **Get working capital** (compare TA vs INF, apply) |
+| Ends in `3333` (e.g. `9820013333`) | Tata Motors CV dealer (Tata CV Hub) — new commercial vehicle only, **Inventory Funding** (OEM-drawn, repay only) |
 | Ends in `0000` | Not a registered dealer |
 | Ends in `9999` | Network error |
 
-A dealer has either Trade Advance or Inventory Funding, never both. TA / INF balances and tranches (drawdowns, repayments) persist per dealer on the device.
+A dealer has either Trade Advance or Inventory Funding, never both. TA / INF balances and tranches (drawdowns, repayments), a pending "Enhance my limit" request, and a no-facility dealer's working-capital application all persist per dealer on the device (example data; one pending request or application at a time).
 
 Customer mobile (search, or a QR payload that contains the number):
 

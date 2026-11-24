@@ -6,13 +6,14 @@ import { Sheet } from '../components/Sheet';
 import { Slider } from '../components/Slider';
 import { copyUtr, useToast } from '../components/Toast';
 import { Chip, ExampleTag, inrShort } from '../components/business';
-import { Banner, Button, Card, Field, Icon, Pill, PressableScale, ReadOnlyRow, Segmented, Skeleton, Text } from '../components/ui';
+import { Button, Card, Field, Icon, Pill, PressableScale, ReadOnlyRow, Segmented, Skeleton, Text } from '../components/ui';
 import {
-  applyDisburse, applyRepay, availableOf, daysFromToday, dueAfter, drawdownInterest, DRAWDOWN_STEP, dueIn30, fmtDate, Limit, MIN_DRAWDOWN,
+  applyDisburse, applyRepay, availableOf, FacilityType, daysFromToday, dueAfter, drawdownInterest, DRAWDOWN_STEP, dueIn30, fmtDate, Limit, MIN_DRAWDOWN,
   payTranches, requestDrawdown, sumOf, taInfFor, Tranche, TrancheStatus,
 } from '../services/business';
 import { useApp } from '../state/AppState';
-import { updateTaInf, useTaInf } from '../state/stores';
+import { saveWcApplication, updateTaInf, useTaInf, useWcApplication } from '../state/stores';
+import { ApplySheet, AvailLimit, EnhanceChip, EnhanceSheet } from '../components/TaInfForms';
 import { colors, radius, space, touch } from '../theme/tokens';
 import { haptic } from '../utils/haptics';
 import { inr } from '../utils/finance';
@@ -37,13 +38,9 @@ export default function TaInfScreen() {
   const [repayOpen, setRepayOpen] = useState(false);
   const [done, setDone] = useState<Done | null>(null);
 
-  if (limit === null) {
-    return (
-      <JourneyScreen title="TA / INF limits" assistant="tainf" showTerms={false}>
-        <Banner tone="info" title="No TA / INF limits" body="Your dealership doesn't have Trade Advance or Inventory Funding with IDFC FIRST. Contact your relationship manager to apply." />
-      </JourneyScreen>
-    );
-  }
+  const [enhanceOpen, setEnhanceOpen] = useState(false);
+
+  if (limit === null) return <AvailScreen dealerId={dealerId} dealerName={session?.name ?? ''} />;
   const title = limit?.name ?? (profile?.facilityType === 'INF' ? 'Inventory Funding' : 'Trade Advance');
   if (!limit) {
     return (
@@ -103,7 +100,7 @@ export default function TaInfScreen() {
           <UtrRow utr={done.utr} onCopy={() => copyUtr(done.utr, show)} />
         </Card>
       )}
-      <LimitCard l={limit} />
+      <LimitCard l={limit} onEnhance={() => setEnhanceOpen(true)} />
       <TrancheList l={limit} selected={sel} onToggle={toggle} onPay={payOne}
         onSelectDue={() => { haptic.select(); setSelected(dueIn30(limit).map((t) => t.id)); }} />
       <View style={{ height: ZIPPY_CLEARANCE }} />
@@ -116,6 +113,8 @@ export default function TaInfScreen() {
           setDone({ kind: 'disburse', amount, utr });
           return utr;
         }} />}
+      <EnhanceSheet visible={enhanceOpen} l={limit} onClose={() => setEnhanceOpen(false)}
+        onSubmitted={(r) => updateTaInf(dealerId, (l) => (l.enhancement ? l : { ...l, enhancement: r }))} />
       <RepaySheet visible={repayOpen} tranches={selTranches} onClose={() => setRepayOpen(false)}
         onConfirm={async (method) => {
           const ids = selTranches.map((t) => t.id);
@@ -142,7 +141,7 @@ function UtrRow({ utr, onCopy }: { utr: string; onCopy: () => void }) {
   );
 }
 
-function LimitCard({ l }: { l: Limit }) {
+function LimitCard({ l, onEnhance }: { l: Limit; onEnhance: () => void }) {
   const reduce = useReducedMotion();
   const pct = l.sanctioned ? l.utilised / l.sanctioned : 0;
   const p = useSharedValue(reduce ? pct : 0);
@@ -165,6 +164,7 @@ function LimitCard({ l }: { l: Limit }) {
         <Metric label="Utilised" value={inrShort(l.utilised)} />
         <Metric label="Available" value={inrShort(availableOf(l))} tone={colors.success} />
       </View>
+      <EnhanceChip l={l} onPress={onEnhance} />
       <View style={{ gap: 4 }} accessibilityLabel={`${Math.round(pct * 100)} percent utilised`}>
         <View style={{ height: 12, borderRadius: 6, backgroundColor: colors.surfaceMuted, overflow: 'hidden' }}>
           <Animated.View style={[{ height: 12, borderRadius: 6, backgroundColor: tone }, bar]} />
@@ -354,5 +354,24 @@ function RepaySheet({ visible, tranches, onClose, onConfirm }: {
         <Text variant="caption" color={colors.textSecondary}>{method === 'upi' ? 'Example: approve the collect request in your UPI app.' : 'Example: pay from your IDFC FIRST current account ••4321.'}</Text>
       </View>
     </Sheet>
+  );
+}
+
+/** No TA / INF yet: "Avail a limit" comparison with Apply for TA / INF (one pending application at a time). */
+function AvailScreen({ dealerId, dealerName }: { dealerId: string | undefined; dealerName: string }) {
+  const app = useWcApplication(dealerId);
+  const [applying, setApplying] = useState<FacilityType | null>(null);
+  const footer = app === null || applying ? (
+    <View style={{ flexDirection: 'row', gap: space.sm }}>
+      <Button label="Apply for TA" style={{ flex: 1 }} onPress={() => setApplying('TA')} accessibilityHint="Register interest in Trade Advance" />
+      <Button label="Apply for INF" variant="secondary" style={{ flex: 1 }} onPress={() => setApplying('INF')} accessibilityHint="Register interest in Inventory Funding" />
+    </View>
+  ) : undefined;
+  return (
+    <JourneyScreen title="Get working capital" assistant="tainf" showTerms={false} footer={footer}>
+      <AvailLimit app={app} />
+      <View style={{ height: ZIPPY_CLEARANCE }} />
+      <ApplySheet facility={applying} dealerName={dealerName} onClose={() => setApplying(null)} onSubmitted={(a) => saveWcApplication(dealerId, a)} />
+    </JourneyScreen>
   );
 }

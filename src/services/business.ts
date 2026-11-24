@@ -150,7 +150,21 @@ export interface Tranche { id: string; label: string; due: Date; amount: number;
 export interface Limit {
   key: FacilityType; name: string; sanctioned: number; utilised: number; tranches: Tranche[];
   tenor: string; tenorDays: number; roi: string; roiPct: number; drawnBy: 'dealer' | 'oem';
+  /** Pending "Enhance my limit" request. The sanctioned limit does not change until the bank approves. */
+  enhancement?: LimitRequest;
 }
+export type EnhanceReason = 'inventory' | 'festive' | 'newOem' | 'other';
+export const ENHANCE_REASONS: { key: EnhanceReason; label: string }[] = [
+  { key: 'inventory', label: 'More inventory' }, { key: 'festive', label: 'Seasonal or festive demand' }, { key: 'newOem', label: 'New OEM' }, { key: 'other', label: 'Other' },
+];
+export interface LimitRequest { ref: string; current: number; requested: number; reason: EnhanceReason; note?: string; docs: number; submittedOn: string; status: 'pending' }
+/** Interest form for a dealer with no facility. One application at a time (a dealer holds TA or INF, never both). */
+export interface WcApplication { ref: string; facility: FacilityType; name: string; requested: number; turnover?: number; submittedOn: string; status: 'submitted' }
+/** Illustrative caps for the mock forms (not bank policy). */
+export const ENHANCE_STEP = 50000;
+export const enhanceCap = (sanctioned: number) => sanctioned * 2;
+export const APPLY_MIN = 100000;
+export const APPLY_MAX = 50000000;
 
 export const MIN_DRAWDOWN = 50000;
 export const DRAWDOWN_STEP = 10000;
@@ -213,6 +227,13 @@ export function applyRepay(l: Limit, ids: string[]): { limit: Limit; total: numb
 }
 /** Mock bank calls (real: LMS drawdown / repayment APIs). */
 export async function requestDrawdown(_amount: number): Promise<{ utr: string }> { await delay(900); return { utr: mockUtr() }; }
+const mockRef = (prefix: string) => `${prefix}-2611-${String(Math.floor(10000 + Math.random() * 90000))}`;
+export async function requestEnhancement(r: Omit<LimitRequest, 'ref' | 'submittedOn' | 'status'>): Promise<LimitRequest> {
+  await delay(900); return { ...r, ref: mockRef('ENH'), submittedOn: fmtDate(TODAY), status: 'pending' };
+}
+export async function applyForFacility(a: Omit<WcApplication, 'ref' | 'submittedOn' | 'status'>): Promise<WcApplication> {
+  await delay(900); return { ...a, ref: mockRef(a.facility === 'TA' ? 'WCTA' : 'WCINF'), submittedOn: fmtDate(TODAY), status: 'submitted' };
+}
 export async function payTranches(_ids: string[], _method: 'upi' | 'netbanking'): Promise<{ utr: string }> { await delay(900); return { utr: mockUtr() }; }
 
 export async function load<T>(fn: () => T, ms = 500): Promise<T> { await delay(ms); return fn(); }

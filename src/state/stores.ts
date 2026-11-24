@@ -1,7 +1,7 @@
 import { fmtDayMonth } from '../services/business';
 /** Tiny shared stores (no extra deps): date filter shared by Payouts / Portfolio / Cases, and RC pendency state for the Home badge. */
 import { useEffect, useSyncExternalStore } from 'react';
-import { Limit, RcCase, TODAY, Tranche, trancheStatus } from '../services/business';
+import { Limit, RcCase, TODAY, Tranche, trancheStatus, WcApplication } from '../services/business';
 import { secureStorage } from '../utils/secureStorage';
 
 function createStore<T>(initial: T) {
@@ -47,7 +47,8 @@ export function useRcCases(dealerId: string, seed: () => RcCase[]): [RcCase[], (
  * seeds a dealer with no saved state, and saved drawdowns / repayments are never re-seeded over.
  */
 export const taInfStore = createStore<Record<string, Limit>>({});
-const TAINF_KEY = (dealerId: string) => `firstgo.tainf.${dealerId.replace(/[^A-Za-z0-9._-]/g, '_')}`;
+const safeKey = (dealerId: string) => dealerId.replace(/[^A-Za-z0-9._-]/g, '_');
+const TAINF_KEY = (dealerId: string) => `firstgo.tainf.${safeKey(dealerId)}`;
 const hydrating = new Set<string>();
 
 type SavedTranche = Omit<Tranche, 'due' | 'paidOn'> & { due: string; paidOn?: string };
@@ -98,4 +99,34 @@ export function updateTaInf(dealerId: string | undefined, fn: (l: Limit) => Limi
   const next = fn(cur);
   taInfStore.set((p) => ({ ...p, [id]: next }));
   secureStorage.set(TAINF_KEY(id), JSON.stringify(next)).catch(() => {});
+}
+
+/*
+ * Working-capital application for a dealer with no TA / INF (keyed by dealer id, persisted). One
+ * application at a time: once submitted, both Apply CTAs show the pending state.
+ */
+export const wcApplyStore = createStore<Record<string, WcApplication | null>>({});
+const WC_KEY = (dealerId: string) => `firstgo.wcapply.${safeKey(dealerId)}`;
+const wcHydrating = new Set<string>();
+function parseApplication(raw: string | null): WcApplication | null {
+  if (!raw) return null;
+  try { const a = JSON.parse(raw) as WcApplication; return a && typeof a.ref === 'string' && (a.facility === 'TA' || a.facility === 'INF') ? a : null; } catch { return null; }
+}
+/** `undefined` while hydrating, `null` when the dealer has not applied. */
+export function useWcApplication(dealerId: string | undefined): WcApplication | null | undefined {
+  const all = useSyncExternalStore(wcApplyStore.subscribe, wcApplyStore.get, wcApplyStore.get);
+  const id = dealerId ?? 'anon';
+  const has = id in all;
+  useEffect(() => {
+    if (has || wcHydrating.has(id)) return;
+    wcHydrating.add(id);
+    const done = (a: WcApplication | null) => { wcHydrating.delete(id); wcApplyStore.set((p) => (id in p ? p : { ...p, [id]: a })); };
+    secureStorage.get(WC_KEY(id)).then((raw) => done(parseApplication(raw)), () => done(null));
+  }, [id, has]);
+  return has ? all[id] : undefined;
+}
+export function saveWcApplication(dealerId: string | undefined, a: WcApplication) {
+  const id = dealerId ?? 'anon';
+  wcApplyStore.set((p) => ({ ...p, [id]: a }));
+  secureStorage.set(WC_KEY(id), JSON.stringify(a)).catch(() => {});
 }
