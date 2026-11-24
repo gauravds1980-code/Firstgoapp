@@ -4,7 +4,7 @@ import { useNavigation, useRoute } from '@react-navigation/native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { casesFor, invoicesFor, rcCasesFor, taInfFor } from '../services/business';
-import { inRange, useDateRange, useRcCases } from '../state/stores';
+import { inRange, useDateRange, useInvoices, useRcCases } from '../state/stores';
 import { inrShort } from '../components/business';
 import type { RootStackParamList } from '../navigation/types';
 import { Badge, ButtonLabel, Card, EmptyState, ErrorState, Icon, IconName, Pill, PressableScale, Segmented, Skeleton, Text } from '../components/ui';
@@ -48,13 +48,19 @@ export default function HomeScreen() {
   const [error, setError] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const utrToast = useToast();
-  const [rc] = useRcCases(session?.dealerId ?? 'anon', () => rcCasesFor(casesFor(profile)));
+  const dealerId = session?.dealerId ?? 'anon';
+  // Same stores as the Payouts / RC screens, so a claim or RC submit updates these tiles immediately.
+  const cases = React.useMemo(() => casesFor(profile), [profile]);
+  const rcSeed = React.useMemo(() => rcCasesFor(cases), [cases]);
+  const invSeed = React.useMemo(() => invoicesFor(cases), [cases]);
+  const [rc] = useRcCases(dealerId, rcSeed);
+  const invoices = useInvoices(dealerId, invSeed);
   // Tiles use the SAME source and date range (shared date filter) as the Payouts / Portfolio / Cases screens,
   // so a tile never says 72 when the screen behind it says 21.
   const [range] = useDateRange();
   const tiles = React.useMemo<Tile[]>(() => {
-    const cs = casesFor(profile).filter((c) => inRange(c.disbursedOn, range));
-    const inv = invoicesFor(casesFor(profile)).filter((i) => inRange(i.date, range));
+    const cs = cases.filter((c) => inRange(c.disbursedOn, range));
+    const inv = invoices.filter((i) => inRange(i.date, range));
     const unclaimed = inv.filter((i) => i.status === 'Not claimed');
     const when = range.preset === 'thisMonth' ? 'this month' : range.preset === 'lastMonth' ? 'last month' : 'in range';
     const t: Tile[] = [
@@ -69,7 +75,7 @@ export default function HomeScreen() {
       t.push({ route: 'TaInf', label: 'TA / INF limits', icon: 'warehouse', color: colors.primaryDark, count: 0, sub: `${inrShort(avail)} available` });
     }
     return t;
-  }, [profile, rc, range]);
+  }, [profile, cases, invoices, rc, range]);
 
   // Section-aware Zippy help: which Home block is in view.
   const sec = useSectionTracker<'start' | 'today' | 'loans' | 'actions' | 'payouts'>('start');

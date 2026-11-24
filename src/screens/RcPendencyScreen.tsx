@@ -24,7 +24,8 @@ interface Draft { reg: string; photo?: string; ocr?: boolean; reading?: boolean 
 export default function RcPendencyScreen() {
   const { profile, session } = useApp();
   const dealerId = session?.dealerId ?? 'anon';
-  const [cases, setCases] = useRcCases(dealerId, () => rcCasesFor(casesFor(profile)));
+  const seed = useMemo(() => rcCasesFor(casesFor(profile)), [profile]);
+  const [cases, setCases] = useRcCases(dealerId, seed);
   const [tab, setTab] = useState<'Pending' | 'Submitted'>('Pending');
   const [selected, setSelected] = useState<string[]>([]);
   const [editing, setEditing] = useState<string[] | null>(null); // lans in the sheet

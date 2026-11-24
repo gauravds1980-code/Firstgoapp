@@ -7,10 +7,9 @@ import { Chip, DateFilterBar, ExampleTag, inrShort, StatCard } from '../componen
 import { Card, EmptyState, Icon, Pill, PressableScale, Text } from '../components/ui';
 import { useSectionTracker, useZippyPending } from '../components/assistant/zippySection';
 import { ZippyAvoid } from '../components/assistant/zippyAvoid';
-import { presetRange } from '../state/stores';
-import { casesFor, claimInvoice, fmtDate, Invoice, invoicesFor, InvoiceStatus, MONTHS, TODAY } from '../services/business';
+import { casesFor, claimInvoice, fmtDate, invoicesFor, InvoiceStatus, MONTHS, TODAY } from '../services/business';
 import { useApp } from '../state/AppState';
-import { inRange, useDateRange } from '../state/stores';
+import { inRange, markInvoiceClaimed, presetRange, useDateRange, useInvoices } from '../state/stores';
 import { useNavigation } from '@react-navigation/native';
 import { colors, radius, space, touch } from '../theme/tokens';
 import { inr } from '../utils/finance';
@@ -24,13 +23,15 @@ export default function PayoutsScreen() {
   const { profile, session } = useApp();
   const nav = useNavigation();
   const [range, setRange] = useDateRange();
-  const base = useMemo(() => invoicesFor(casesFor(profile)), [profile]);
-  const [overrides, setOverrides] = useState<Record<string, Partial<Invoice>>>({});
+  const dealerId = session?.dealerId ?? 'anon';
+  const seed = useMemo(() => invoicesFor(casesFor(profile)), [profile]);
+  // Shared with the Home Payouts tile: claims live in invoiceStore (persisted), not local state.
+  const base = useInvoices(dealerId, seed);
   const [filter, setFilter] = useState<InvoiceStatus | 'All'>('All');
   const [open, setOpen] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const utrToast = useToast();
-  const all = base.map((i) => ({ ...i, ...overrides[i.id] })).filter((i) => inRange(i.date, range));
+  const all = base.filter((i) => inRange(i.date, range));
   const totals = STATUS.map((s) => ({ s, n: all.filter((i) => i.status === s).length, amt: all.filter((i) => i.status === s).reduce((t, i) => t + i.amount, 0) }));
   const shown = filter === 'All' ? all : all.filter((i) => i.status === filter);
   // Last three months; a bar is highlighted when its month overlaps the selected date range
@@ -49,7 +50,7 @@ export default function PayoutsScreen() {
 
   const claim = async (id: string) => {
     setBusy(id); const r = await claimInvoice(id); setBusy(null);
-    if (r.ok) { haptic.success(); setOverrides((o) => ({ ...o, [id]: { status: 'Claimed' } })); }
+    if (r.ok) { haptic.success(); markInvoiceClaimed(dealerId, id, r.ref); }
   };
 
   return (
