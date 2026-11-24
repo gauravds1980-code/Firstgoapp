@@ -95,14 +95,16 @@ const SUGGESTIONS: Record<AssistantContext, { q: string; a: string }[]> = {
 
 type Msg = { from: 'bot' | 'user'; text: string };
 
+/** Short screen names for the sheet subtitle ("Help for Home"), so it stays on one line at 360dp. */
 const CONTEXT_LABEL: Record<AssistantContext, string> = {
-  login: 'sign-in', home: 'Home', profile: 'your profile', scan: 'QR scan', search: 'customer search', offer: 'the offer', asset: 'vehicle & EMI',
-  kyc: 'Face KYC', mandate: 'AutoPay mandate', esign: 'KFS consent & e-sign', docs: 'documents', disbursal: 'disbursal',
+  login: 'sign-in', home: 'Home', profile: 'Profile', scan: 'Scan QR', search: 'search', offer: 'the offer', asset: 'Vehicle & EMI',
+  kyc: 'Face KYC', mandate: 'Mandate', esign: 'e\u2011sign', docs: 'Documents', disbursal: 'Disbursal',
   payouts: 'Payouts', portfolio: 'Portfolio', cases: 'Cases done', rc: 'RC pendency', tainf: 'TA / INF',
 };
 
 /**
- * FIRST.AI-style thread: lavender assistant bubbles, indigo (#434377) user bubbles and suggestion chips.
+ * v1.3.0 brand thread: cream assistant bubbles with ink text, maroon user bubbles, and suggestion chips
+ * with a maroon outline and maroon text (no off-brand indigo / lavender).
  * v1.2.2: section-aware — FAQs for the section in view come first, and anything on the screen that
  * still needs the dealer is shown as a nudge with a quick action (see zippySection.ts).
  */
@@ -140,7 +142,7 @@ export function AssistantSheet({ visible, onClose, context, route, product, dock
           </View>
           <View style={{ flex: 1 }}>
             <Text variant="h3">{ASSISTANT_NAME}</Text>
-            <Text variant="caption" color={colors.textSecondary}>Quick help for {CONTEXT_LABEL[context]}{sec ? ` · ${sec.label}` : ''}</Text>
+            <Text variant="caption" color={colors.textSecondary} numberOfLines={1}>Help for {CONTEXT_LABEL[context]}</Text>
           </View>
           <PressableScale onPress={onClose} accessibilityRole="button" accessibilityLabel="Close" style={{ width: touch.min, height: touch.min, alignItems: 'center', justifyContent: 'center' }}>
             <Icon name="close" size={24} color={colors.text} />
@@ -168,7 +170,8 @@ export function AssistantSheet({ visible, onClose, context, route, product, dock
             </View>
           )}
           {thread.map((m, i) => (
-            <View key={i} style={{ alignSelf: m.from === 'user' ? 'flex-end' : 'flex-start', maxWidth: '86%', backgroundColor: m.from === 'user' ? colors.aiUser : colors.aiThread,
+            <View key={i} style={{ alignSelf: m.from === 'user' ? 'flex-end' : 'flex-start', maxWidth: '86%', backgroundColor: m.from === 'user' ? colors.primary : colors.bg,
+              borderWidth: m.from === 'user' ? 0 : 1, borderColor: colors.border,
               paddingHorizontal: space.md, paddingVertical: space.sm, borderRadius: radius.lg, borderBottomRightRadius: m.from === 'user' ? 4 : radius.lg, borderBottomLeftRadius: m.from === 'bot' ? 4 : radius.lg }}>
               <Text variant="body" color={m.from === 'user' ? colors.onPrimary : colors.text}>{m.text}</Text>
             </View>
@@ -176,18 +179,18 @@ export function AssistantSheet({ visible, onClose, context, route, product, dock
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.xs, justifyContent: 'flex-end', marginTop: space.xs }}>
             {sugs.map((sug) => asked.has(sug.q) ? null : (
               <PressableScale key={sug.q} onPress={() => ask(sug)} accessibilityRole="button" accessibilityLabel={`Ask: ${sug.q}`}
-                style={{ minHeight: touch.min, justifyContent: 'center', paddingHorizontal: space.md, borderRadius: radius.pill, borderWidth: 1.5, borderColor: colors.aiUser, backgroundColor: colors.surface }}>
-                <Text variant="label" color={colors.aiUser}>{sug.q}</Text>
+                style={{ minHeight: touch.min, justifyContent: 'center', paddingHorizontal: space.md, borderRadius: radius.pill, borderWidth: 1.5, borderColor: colors.primary, backgroundColor: colors.surface }}>
+                <Text variant="label" color={colors.primary}>{sug.q}</Text>
               </PressableScale>
             ))}
           </View>
         </ScrollView>
-        {/* Menu option: the single way (besides dragging or long-press) to hide Zippy into the header or float it back out. */}
+        {/* Menu option: the single way (besides dragging or long-press) to dock Zippy into the header or float it back out. */}
         {onToggleDock && (
-          <PressableScale onPress={onToggleDock} accessibilityRole="button" accessibilityLabel={docked ? `Show ${ASSISTANT_NAME} on screen` : `Hide ${ASSISTANT_NAME} in the header`}
+          <PressableScale onPress={onToggleDock} accessibilityRole="button" accessibilityLabel={docked ? `Float ${ASSISTANT_NAME} on screen` : `Dock ${ASSISTANT_NAME} to the header`}
             style={{ minHeight: touch.min, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: space.xs }}>
             <Icon name={docked ? 'arrow-expand-down' : 'arrow-collapse-up'} size={18} color={colors.primary} />
-            <Text variant="label" color={colors.primary}>{docked ? `Show ${ASSISTANT_NAME} on screen` : `Hide ${ASSISTANT_NAME} in the header`}</Text>
+            <Text variant="label" color={colors.primary}>{docked ? `Float ${ASSISTANT_NAME} on screen` : `Dock ${ASSISTANT_NAME} to the header`}</Text>
           </PressableScale>
         )}
         {/* Prototype chrome (disabled chat box, "canned answers" note): tester builds only. */}

@@ -13,6 +13,7 @@ export default function DealerLoginScreen() {
   const nav = useNavigation();
   const route = useRoute<RouteProp<RootStackParamList, 'DealerLogin'>>();
   const [mobile, setMobile] = useState(route.params?.mobile ?? '');
+  // Only Get OTP marks the field touched (not blur), so dismissing a tip never flags an empty field.
   const [touched, setTouched] = useState(false);
   const [loading, setLoading] = useState(false);
   const [err, setErr] = useState<string | null>(null);
@@ -38,7 +39,7 @@ export default function DealerLoginScreen() {
       <Field
         label="Dealer mobile" prefix="+91" placeholder="10-digit registered mobile" keyboardType="number-pad" inputMode="numeric" maxLength={10}
         textContentType="telephoneNumber" autoComplete="tel" autoFocus
-        value={mobile} onChangeText={(t) => { setMobile(t.replace(/\D/g, '')); setErr(null); }} onBlur={() => setTouched(true)} onSubmitEditing={getOtp}
+        value={mobile} onChangeText={(t) => { setMobile(t.replace(/\D/g, '')); setErr(null); }} onSubmitEditing={getOtp}
         error={fieldErr} hint="We'll send a 6-digit OTP to this number."
         right={valid ? <Icon name="check-circle" size={22} color={colors.successBright} style={{ marginRight: space.md }} /> : undefined}
       />

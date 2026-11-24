@@ -27,6 +27,8 @@ const dayOffset = (d: number) => { const x = new Date(TODAY); x.setDate(x.getDat
 export const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 /** Deterministic "24 Nov 2026" (Intl month abbreviations differ between web and Hermes). */
 export const fmtDate = (d: Date) => `${String(d.getDate()).padStart(2, '0')} ${MONTHS[d.getMonth()]} ${d.getFullYear()}`;
+/** "24 Nov" in the demo's current year, "24 Nov 2025" otherwise (list rows stay on one line). */
+export const fmtDateShort = (d: Date) => (d.getFullYear() === TODAY.getFullYear() ? `${String(d.getDate()).padStart(2, '0')} ${MONTHS[d.getMonth()]}` : fmtDate(d));
 export const fmtDayMonth = (d: Date) => `${String(d.getDate()).padStart(2, '0')} ${MONTHS[d.getMonth()]}`;
 
 export interface Case {
@@ -146,9 +148,9 @@ export function taInfFor(profile: DealerProfile | null): Limit[] {
   const big = profile?.type === 'multiBrand';
   const d = (n: number) => { const x = new Date(TODAY); x.setDate(x.getDate() + n); return x; };
   return [
-    { key: 'TA', name: 'Trade Advance', sanctioned: big ? 2500000 : 1000000, utilised: big ? 1380000 : 450000, tenor: '30-day rolling', roi: '10.25% p.a. (example)',
+    { key: 'TA', name: 'Trade Advance', sanctioned: big ? 2500000 : 1000000, utilised: big ? 1380000 : 450000, tenor: '30-day rolling', roi: '10.25% p.a.',
       dues: [{ label: 'TA-2611-07 · 15 vehicles', due: d(3), amount: big ? 420000 : 180000 }, { label: 'TA-2611-12 · 9 vehicles', due: d(11), amount: big ? 360000 : 120000 }] },
-    { key: 'INF', name: 'Inventory Funding', sanctioned: big ? 6000000 : 3000000, utilised: big ? 4950000 : 2120000, tenor: '60-day per drawdown', roi: '10.75% p.a. (example)',
+    { key: 'INF', name: 'Inventory Funding', sanctioned: big ? 6000000 : 3000000, utilised: big ? 4950000 : 2120000, tenor: '60-day per drawdown', roi: '10.75% p.a.',
       dues: [{ label: 'INF drawdown #3381 · OEM invoice', due: d(6), amount: big ? 980000 : 540000 }, { label: 'INF drawdown #3394 · OEM invoice', due: d(19), amount: big ? 1250000 : 610000 }, { label: 'Interest · Nov', due: d(7), amount: big ? 41200 : 18600 }] },
   ];
 }

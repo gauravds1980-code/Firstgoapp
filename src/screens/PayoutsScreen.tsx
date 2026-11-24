@@ -6,6 +6,7 @@ import { copyUtr, useToast } from '../components/Toast';
 import { Chip, DateFilterBar, ExampleTag, inrShort, StatCard } from '../components/business';
 import { Card, EmptyState, Icon, Pill, PressableScale, Text } from '../components/ui';
 import { useSectionTracker, useZippyPending } from '../components/assistant/zippySection';
+import { ZippyAvoid } from '../components/assistant/zippyAvoid';
 import { presetRange } from '../state/stores';
 import { casesFor, claimInvoice, fmtDate, Invoice, invoicesFor, InvoiceStatus, MONTHS, TODAY } from '../services/business';
 import { useApp } from '../state/AppState';
@@ -52,7 +53,7 @@ export default function PayoutsScreen() {
   };
 
   return (
-    <JourneyScreen title="Payouts" assistant="payouts" showTerms={false} onScroll={sec.onScroll} toast={utrToast.toast?.text} toastTone={utrToast.toast?.tone}>
+    <JourneyScreen title="Payouts" titleInBody assistant="payouts" showTerms={false} onScroll={sec.onScroll} toast={utrToast.toast?.text} toastTone={utrToast.toast?.tone}>
       <View style={{ gap: space.xxs }} onLayout={sec.at('summary')}>
         <Text variant="h1">Payouts</Text>
         <Text variant="body" color={colors.textSecondary}>Dealer payout invoices for {session?.name ?? 'your dealership'}</Text>
@@ -61,11 +62,13 @@ export default function PayoutsScreen() {
       {/* Hero figure: what's waiting to be claimed dominates the screen */}
       <Card style={{ gap: 2, backgroundColor: colors.ctaTint, borderColor: colors.cta }}>
         <Text variant="label" color={colors.ctaDark}>READY TO CLAIM</Text>
-        <Text variant="display" style={{ fontVariant: ['tabular-nums'] }}>{inr(toClaim.amt)}</Text>
-        <Text variant="caption" color={colors.textSecondary}>{toClaim.n ? `${toClaim.n} invoice${toClaim.n === 1 ? '' : 's'} in this range · tap Claim on each` : 'Nothing to claim in this range'}</Text>
+        <ZippyAvoid style={{ alignSelf: 'flex-start' }}><Text variant="display" style={{ fontVariant: ['tabular-nums'] }}>{inr(toClaim.amt)}</Text></ZippyAvoid>
+        <Text variant="caption" color={colors.textSecondary}>{toClaim.n ? `${toClaim.n} invoice${toClaim.n === 1 ? '' : 's'} in this range · scroll to claim each invoice` : 'Nothing to claim in this range'}</Text>
       </Card>
       <DateFilterBar />
 
+      {/* The whole chart (bars + their values) is an avoid-rect: Zippy never sits on the Nov bar or its amount. */}
+      <ZippyAvoid>
       <Card style={{ gap: space.sm }}>
         <Text variant="label" color={colors.textSecondary}>MONTHLY PAYOUT</Text>
         <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: space.md, height: 110 }}>
@@ -78,10 +81,11 @@ export default function PayoutsScreen() {
           ))}
         </View>
       </Card>
+      </ZippyAvoid>
 
-      <View style={{ flexDirection: 'row', gap: space.sm, flexWrap: 'wrap' }}>
+      <ZippyAvoid style={{ flexDirection: 'row', gap: space.sm, flexWrap: 'wrap' }}>
         {totals.map((t) => <StatCard key={t.s} label={t.s} sub={`${t.n} invoice${t.n === 1 ? '' : 's'}`} value={inrShort(t.amt)} tone={t.s === 'Paid' ? colors.success : t.s === 'Claimed' ? colors.text : colors.warning} />)}
-      </View>
+      </ZippyAvoid>
 
       <View style={{ flexDirection: 'row', gap: space.xs, flexWrap: 'wrap' }}>
         <Chip label="All" count={String(all.length)} on={filter === 'All'} onPress={() => setFilter('All')} />
@@ -123,11 +127,13 @@ export default function PayoutsScreen() {
                     ) : null}
                   </View>
                   {/* Amount, then the status pill on its own line under it (sized to content, never clipped). */}
-                  <View style={{ alignItems: 'flex-end', gap: 4, flexShrink: 0 }}>
-                    <Text variant="h2" numberOfLines={1} style={{ fontVariant: ['tabular-nums'] }}>{inr(inv.amount)}</Text>
-                    <Pill label={inv.status} tone={TONE[inv.status]} />
-                  </View>
-                  <Icon name={expanded ? 'chevron-up' : 'chevron-down'} size={22} color={colors.textSecondary} />
+                  <ZippyAvoid style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm, flexShrink: 0 }}>
+                    <View style={{ alignItems: 'flex-end', gap: 4, flexShrink: 0 }}>
+                      <Text variant="h2" numberOfLines={1} style={{ fontVariant: ['tabular-nums'] }}>{inr(inv.amount)}</Text>
+                      <Pill label={inv.status} tone={TONE[inv.status]} />
+                    </View>
+                    <Icon name={expanded ? 'chevron-up' : 'chevron-down'} size={22} color={colors.textSecondary} />
+                  </ZippyAvoid>
                 </PressableScale>
                 {expanded && inv.lines.map((l) => (
                   <View key={l.lan} style={{ flexDirection: 'row', borderTopWidth: 1, borderTopColor: colors.border, paddingTop: space.xs, gap: space.sm }}>
@@ -139,11 +145,13 @@ export default function PayoutsScreen() {
                   </View>
                 ))}
                 {inv.status === 'Not claimed' && (
+                  <ZippyAvoid>
                   <PressableScale onPress={() => claim(inv.id)} disabled={busy === inv.id} accessibilityRole="button" accessibilityLabel={`Claim ${inv.id}`}
                     style={{ minHeight: touch.min, borderRadius: radius.pill, backgroundColor: colors.cta, alignItems: 'center', justifyContent: 'center', flexDirection: 'row', gap: 6 }}>
                     <Icon name={busy === inv.id ? 'loading' : 'hand-coin-outline'} size={18} color={colors.text} />
                     <Text variant="label">{busy === inv.id ? 'Claiming…' : 'Claim payout'}</Text>
                   </PressableScale>
+                  </ZippyAvoid>
                 )}
               </Card>
             </Animated.View>

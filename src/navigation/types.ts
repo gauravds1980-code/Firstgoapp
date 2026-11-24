@@ -7,6 +7,10 @@ export type RootStackParamList = {
   // Main stack (session)
   Home: undefined;
   Profile: undefined;
+  /** v1.3.0: Profile rows — Help & support (FAQs), Privacy & terms, and honest coming-soon screens. */
+  HelpSupport: undefined;
+  PrivacyTerms: undefined;
+  ComingSoon: { kind: 'staff' | 'notifications' };
   QuickList: { kind: ListKind };
   ScanQr: undefined;
   SearchMobile: { stage?: 'enter' | 'otp' | 'none' } | undefined;
