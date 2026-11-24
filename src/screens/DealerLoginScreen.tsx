@@ -7,6 +7,7 @@ import type { RootStackParamList } from '../navigation/types';
 import { DEALER_MOBILE_REGEX, requestDealerOtp } from '../services/auth';
 import { colors, space } from '../theme/tokens';
 import { haptic } from '../utils/haptics';
+import { reportValidationError } from '../tutorial/tutorialStore';
 import { SHOW_DEV_UI } from '../config/devFlags';
 
 export default function DealerLoginScreen() {
@@ -21,7 +22,7 @@ export default function DealerLoginScreen() {
 
   const getOtp = async () => {
     setTouched(true); setErr(null);
-    if (!valid) { haptic.error(); return; }
+    if (!valid) { haptic.error(); reportValidationError('DealerLogin'); return; }
     setLoading(true);
     const r = await requestDealerOtp(mobile);
     setLoading(false);

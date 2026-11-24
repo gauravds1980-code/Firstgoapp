@@ -6,6 +6,7 @@ import {
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { button, colors, elevation, fontScaleCap, motion, radius, space, textFix, touch, type } from '../theme/tokens';
 import { haptic } from '../utils/haptics';
+import { reportActivity } from '../tutorial/tutorialStore';
 
 export type IconName = React.ComponentProps<typeof MaterialCommunityIcons>['name'];
 export const Icon = MaterialCommunityIcons;
@@ -207,6 +208,8 @@ export function Field({ label, prefix, error, hint, right, ...input }: TextInput
           accessibilityLabel={label}
           maxFontSizeMultiplier={fontScaleCap.compact}
           {...input}
+          // Typing is activity for Zippy's idle nudge (soft-keyboard keys are not root touches).
+          onChangeText={input.onChangeText ? (t) => { reportActivity(); input.onChangeText?.(t); } : undefined}
           style={[inputText, s.input, { outlineStyle: 'none' } as object]}
         />
         {right}
@@ -265,7 +268,7 @@ export function OtpInput({ value, onChange, length = 6, error, disabled, label =
       })}
       <TextInput
         ref={ref} value={value} autoFocus editable={!disabled} keyboardType="number-pad" textContentType="oneTimeCode" autoComplete="sms-otp"
-        onChangeText={(t) => onChange(t.replace(/\D/g, '').slice(0, length))}
+        onChangeText={(t) => { reportActivity(); onChange(t.replace(/\D/g, '').slice(0, length)); }}
         style={{ position: 'absolute', opacity: 0, width: '100%', height: '100%' }}
         accessibilityLabel={label}
       />

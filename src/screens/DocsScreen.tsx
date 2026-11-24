@@ -12,6 +12,7 @@ import { useApp } from '../state/AppState';
 import { colors, fontScaleCap, radius, space } from '../theme/tokens';
 import { charges } from '../utils/finance';
 import { haptic } from '../utils/haptics';
+import { reportValidationError } from '../tutorial/tutorialStore';
 
 const DOCS: { key: DisbursalDocType; title: string; sub: string; icon: React.ComponentProps<typeof Icon>['name'] }[] = [
   { key: 'invoice', title: 'Invoice', sub: 'Vehicle tax invoice', icon: 'receipt-text-outline' },
@@ -41,7 +42,7 @@ export default function DocsScreen() {
     setBusy(k); setFailed((f) => ({ ...f, [k]: undefined }));
     const r = await disbursal.uploadDisbursalDoc(k);
     setBusy(null);
-    if (!r.ok) { haptic.error(); setFailed((f) => ({ ...f, [k]: r.message })); return; }
+    if (!r.ok) { haptic.error(); reportValidationError('Docs'); setFailed((f) => ({ ...f, [k]: r.message })); return; }
     if (r.ok) {
       haptic.success();
       const docs = { ...journey.docs, [k]: true };

@@ -10,6 +10,7 @@ import { offers } from '../services';
 import { useApp } from '../state/AppState';
 import { colors, radius, space, touch } from '../theme/tokens';
 import { haptic } from '../utils/haptics';
+import { reportValidationError } from '../tutorial/tutorialStore';
 import { HeaderDockSlot } from '../components/assistant/HeaderDockSlot';
 import { HeaderVoiceMic } from '../voice/HeaderVoiceMic';
 import { ZippyTipSlot } from '../components/assistant/ZippyTipSlot';
@@ -59,7 +60,7 @@ export default function ScanQrScreen() {
       // means back from Asset goes Home, not into the camera; OfferReveal owns the haptics.
       startJourney(r.data); nav.dispatch(StackActions.replace('OfferReveal')); setTimeout(() => { locked.current = false; }, 800); return;
     }
-    haptic.error(); setErr(r.message);
+    haptic.error(); setErr(r.message); reportValidationError('ScanQr');
     setTimeout(() => { locked.current = false; }, 1500); // let the dealer re-aim
   };
   const onScan = (res: BarcodeScanningResult) => { if (!locked.current && res.data) resolve(res.data); };

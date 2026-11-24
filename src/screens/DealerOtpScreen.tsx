@@ -8,6 +8,7 @@ import { MAX_OTP_ATTEMPTS, OTP_COOLDOWN_SEC, requestDealerOtp, verifyDealerOtp }
 import { useApp } from '../state/AppState';
 import { colors, space, touch } from '../theme/tokens';
 import { haptic } from '../utils/haptics';
+import { reportValidationError } from '../tutorial/tutorialStore';
 import { maskMobile } from '../utils/finance';
 import { useVoiceDraft, voiceDraft } from '../voice/voiceDraft';
 import { useUndoSource } from '../voice/voiceUndo';
@@ -70,6 +71,7 @@ function DealerOtpForm() {
       return;
     }
     haptic.error();
+    reportValidationError('DealerOtp');
     const left = attemptsLeft - 1;
     setAttemptsLeft(left);
     setOtp('');

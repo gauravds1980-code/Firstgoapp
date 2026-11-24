@@ -11,6 +11,7 @@ import { useApp } from '../state/AppState';
 import { colors, fontScaleCap, radius, space, touch, type } from '../theme/tokens';
 import { charges, emi, inr, maxLoan } from '../utils/finance';
 import { haptic } from '../utils/haptics';
+import { reportValidationError } from '../tutorial/tutorialStore';
 import { waiverPlan } from '../utils/waivers';
 import { NB_HYPHEN } from '../navigation/types';
 import { useVoiceDraft, voiceDraft } from '../voice/voiceDraft';
@@ -28,6 +29,8 @@ export default function AssetScreen() {
   const loan = Math.min(journey.loan, max);
   const monthly = emi(loan, t.annualRate, journey.tenure);
   const overCap = monthly > UPI_MANDATE_EMI_CAP;
+  // v1.3.0: each time the EMI crosses above the UPI cap counts as a validation error (two in a minute → Zippy offers the how-to).
+  React.useEffect(() => { if (overCap) reportValidationError('Asset'); }, [overCap]);
   const offerBinds = journey.offer.amount < t.ltv * journey.asset.onRoadPrice;
 
   useEffect(() => { if (journey.loan > max) update({ loan: max }); }, [max, journey.loan, update]);

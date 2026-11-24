@@ -25,9 +25,13 @@ import PortfolioScreen from '../screens/PortfolioScreen';
 import CasesScreen from '../screens/CasesScreen';
 import RcPendencyScreen from '../screens/RcPendencyScreen';
 import TaInfScreen from '../screens/TaInfScreen';
+import HelpScreen from '../screens/HelpScreen';
 import { navRef } from './navRef';
 import { ZippyBubble } from '../components/assistant/ZippyBubble';
 import { VoiceHost } from '../voice/VoiceHost';
+import { TutorialPlayerHost } from '../components/tutorial/TutorialPlayer';
+import { reportActivity } from '../tutorial/tutorialStore';
+import { useTutorialNudges } from '../tutorial/useTutorialNudges';
 
 const Stack = createNativeStackNavigator<RootStackParamList>();
 
@@ -66,6 +70,7 @@ const linking: LinkingOptions<RootStackParamList> = {
       Cases: 'cases',
       RcPendency: 'rc',
       TaInf: 'ta-inf',
+      Help: 'help',
     },
   },
 };
@@ -81,11 +86,15 @@ const linking: LinkingOptions<RootStackParamList> = {
 export default function RootNavigator() {
   const { session, sessionRestored } = useApp();
   const [route, setRoute] = React.useState<string | undefined>();
-  const sync = () => setRoute(navRef.getCurrentRoute()?.name);
+  // v1.3.0: Zippy's "drop a short" detector follows every route change (and spots back navigations).
+  const onNavState = useTutorialNudges();
+  const sync = () => { setRoute(navRef.getCurrentRoute()?.name); onNavState(navRef.getRootState()); };
   if (!sessionRestored) {
     return <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.bg }}><ActivityIndicator color={colors.primary} /></View>;
   }
   return (
+    // Any touch anywhere restarts the nudge idle clock (capture phase, never claims the responder).
+    <View style={{ flex: 1 }} onTouchStart={reportActivity} onStartShouldSetResponderCapture={() => { reportActivity(); return false; }}>
     <NavigationContainer linking={linking} ref={navRef} onReady={sync} onStateChange={sync}>
       <Stack.Navigator screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.bg }, animation: 'slide_from_right' }}>
         {!session ? (
@@ -113,12 +122,16 @@ export default function RootNavigator() {
             <Stack.Screen name="Cases" component={CasesScreen} />
             <Stack.Screen name="RcPendency" component={RcPendencyScreen} />
             <Stack.Screen name="TaInf" component={TaInfScreen} />
+            <Stack.Screen name="Help" component={HelpScreen} />
           </Stack.Group>
         )}
       </Stack.Navigator>
       <ZippyBubble route={route} />
       {/* One voice session for the whole app, driven by the standalone header mic (HeaderVoiceMic); independent of Zippy. */}
       <VoiceHost route={route} />
+      {/* The one full-screen tutorial player (Help screen, nudge bubble expand, help sheet expand). */}
+      <TutorialPlayerHost />
     </NavigationContainer>
+    </View>
   );
 }

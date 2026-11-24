@@ -16,6 +16,8 @@ import { ZippyCharacter } from './ZippyCharacter';
 import { useRouteHelp } from './zippySection';
 import { measureActiveSlot, useRouteMood, useZippyStore, zippyDock, zippyTip } from './zippyStore';
 import { useApp } from '../../state/AppState';
+import { type NudgeAnchor, TutorialNudgeBubble } from '../tutorial/TutorialNudgeBubble';
+import { useTutorialState } from '../../tutorial/tutorialStore';
 
 const SIZE = 60;
 /** The vehicle mount hangs below the orb box; keep it clear of CTAs too. */
@@ -275,6 +277,22 @@ export function ZippyBubble({ route }: { route?: string }) {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [phase]);
 
+  // v1.3.0: Zippy's "drop a short" bubble, anchored next to the floating orb or under the docked face.
+  const { nudge } = useTutorialState();
+  const [nudgeAnchor, setNudgeAnchor] = useState<NudgeAnchor | null>(null);
+  useEffect(() => {
+    if (!nudge) { setNudgeAnchor(null); return; }
+    zippyTip.hide(); // one Zippy message at a time
+    if (phaseRef.current === 'floating') {
+      clearPeek(); peek.value = withSpring(0, { damping: 16 });
+      setNudgeAnchor({ kind: 'floating', x: x.value, y: y.value, size: SIZE, below: ext.bottom, side: sideRef.current });
+      return;
+    }
+    measureTarget(({ cx, cy }) => setNudgeAnchor({ kind: 'docked', cx, cy, slot: DOCK_SLOT_SIZE }));
+  // Re-anchor when Zippy docks / floats or snaps to the other side while the bubble is up.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [nudge?.id, phase, side, maxY, W, H]);
+
   const openSheet = () => { schedulePeek(); setTapKey((k) => k + 1); haptic.select(); zippyTip.hide(); setTimeout(() => setOpen(true), 160); };
 
   const clearLongPress = () => { if (longPress.current.timer) clearTimeout(longPress.current.timer); longPress.current.timer = null; };
@@ -379,12 +397,13 @@ export function ZippyBubble({ route }: { route?: string }) {
               onAccessibilityAction={(e) => { if (e.nativeEvent.actionName === 'longpress') dock(); }}
               style={[{ width: SIZE, height: SIZE, borderRadius: SIZE / 2, alignItems: 'center', justifyContent: 'center' }, { cursor: 'grab' } as object]}>
               {rideProduct && floating
-                ? <ZippyRide size={SIZE} product={rideProduct} mood={mood} speaking={!!tip || open} tapKey={tapKey} moving={moving} driveKey={driveKey} driveInMax={side === 'right' ? maxX - minX : 0} />
-                : <ZippyCharacter size={SIZE} mood={mood} speaking={!!tip || open} tapKey={tapKey} />}
+                ? <ZippyRide size={SIZE} product={rideProduct} mood={mood} speaking={!!tip || open || !!nudge} tapKey={tapKey} moving={moving} driveKey={driveKey} driveInMax={side === 'right' ? maxX - minX : 0} />
+                : <ZippyCharacter size={SIZE} mood={mood} speaking={!!tip || open || !!nudge} tapKey={tapKey} />}
             </View>
           </Animated.View>
         </Animated.View>
       )}
+      {phase !== 'docking' && phase !== 'returning' && <TutorialNudgeBubble anchor={nudgeAnchor} />}
       <AssistantSheet visible={open} onClose={() => setOpen(false)} context={context} route={route} product={rideProduct}
         docked={!floating} onToggleDock={phase === 'floating' || phase === 'docked' ? toggleDock : undefined} />
     </>

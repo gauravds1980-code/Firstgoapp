@@ -15,6 +15,7 @@ import { rid } from '../services/mock';
 import { useApp } from '../state/AppState';
 import { colors, radius, space } from '../theme/tokens';
 import { haptic } from '../utils/haptics';
+import { reportValidationError } from '../tutorial/tutorialStore';
 
 /** idle = consent + method cards; capturing = front camera, waiting for a blink; verifying = blink seen, success beat + UIDAI fetch. */
 type Stage = 'idle' | 'capturing' | 'verifying' | 'done' | 'error';
@@ -38,7 +39,7 @@ export default function FaceKycScreen() {
     haptic.success(); setStage('verifying'); // liveness passed — short tick beat, then auto-advance
     const pid = { pidBlock: `MOCK_PID_${journey.offer.loanApplicationNumber}`, livenessScore: 0.97, wadh: 'MOCK_WADH_HASH=' };
     const [r] = await Promise.all([ekyc.performEkyc25(pid, true), new Promise((res) => setTimeout(res, SUCCESS_BEAT_MS))]);
-    if (!r.ok) { setStage('error'); setErr(r.message); haptic.error(); return; }
+    if (!r.ok) { setStage('error'); setErr(r.message); haptic.error(); reportValidationError('FaceKyc'); return; }
     update({ ekyc: r.data }); setStage('done');
     if (!leaving.current) { leaving.current = true; nav.navigate('Mandate'); } // auto-advance — no Continue / Next button
   };

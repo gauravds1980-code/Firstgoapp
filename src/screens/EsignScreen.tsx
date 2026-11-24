@@ -11,6 +11,7 @@ import { useApp } from '../state/AppState';
 import { colors, radius, space, touch } from '../theme/tokens';
 import { maskMobile } from '../utils/finance';
 import { haptic, hapticMoment } from '../utils/haptics';
+import { reportValidationError } from '../tutorial/tutorialStore';
 
 /**
  * v1.2.2: there is no dealer KFS screen. The KFS + agreement go to the customer's registered mobile
@@ -65,7 +66,7 @@ export default function EsignScreen() {
     setLoading(true); setErr('');
     const r = await esign.verifyEsignOtp(session.txnId, code);
     setLoading(false);
-    if (!r.ok) { haptic.error(); setErr(r.message); return; }
+    if (!r.ok) { haptic.error(); reportValidationError('Esign'); setErr(r.message); return; }
     haptic.success(); update({ esignDone: true }); nav.navigate('Docs');
   };
 

@@ -11,6 +11,8 @@ import { DEALER_TYPE_LABEL, initials } from '../services/dealer';
 import { maskMobile } from '../utils/finance';
 import { SHOW_DEV_UI } from '../config/devFlags';
 import { setAskBeforeActing, useAskBeforeActing } from '../voice/voiceSettings';
+import { useNavigation } from '@react-navigation/native';
+import { tutorials, useTutorialState } from '../tutorial/tutorialStore';
 
 /** Dealer profile & settings (reached from the Home header avatar). The rollout-phase panel is tester-only (SHOW_DEV_UI). */
 export default function ProfileScreen() {
@@ -19,6 +21,8 @@ export default function ProfileScreen() {
   const doLogout = async () => { setOut(true); await logout(session); await signOut(); /* auth gate swaps to DealerLogin */ };
   const f = featuresFor(phase);
   const askFirst = useAskBeforeActing();
+  const nav = useNavigation();
+  const { nudgesEnabled } = useTutorialState();
   return (
     <JourneyScreen title="Profile" assistant="profile" showTerms={false} footer={<Button label="Log out" variant="secondary" icon="logout" onPress={doLogout} loading={out} />}>
       <Card style={{ flexDirection: 'row', alignItems: 'center', gap: space.md }}>
@@ -72,8 +76,19 @@ export default function ProfileScreen() {
           accessibilityHint="When on, Zippy asks you to confirm every voice command"
           trackColor={{ false: colors.borderStrong, true: colors.primary }} thumbColor={colors.surface} ios_backgroundColor={colors.borderStrong} />
       </View>
-      {[['account-group-outline', 'Manage staff logins'], ['bell-outline', 'Notification settings'], ['lifebuoy', 'Help & support'], ['shield-lock-outline', 'Privacy & terms']].map(([ic, l]) => (
-        <PressableScale key={l} accessibilityRole="button" accessibilityLabel={l} style={{ minHeight: 56, flexDirection: 'row', alignItems: 'center', gap: space.sm, paddingHorizontal: space.md, backgroundColor: colors.surface, borderRadius: radius.lg, borderWidth: 1, borderColor: colors.border }}>
+      {/* v1.3.0: Zippy offers a screen's how-to short on the first visit and when the dealer seems stuck. */}
+      <View style={{ minHeight: 72, flexDirection: 'row', alignItems: 'center', gap: space.sm, paddingHorizontal: space.md, paddingVertical: space.sm, backgroundColor: colors.surface, borderRadius: radius.lg, borderWidth: 1, borderColor: colors.border }}>
+        <Icon name="play-circle-outline" size={22} color={colors.primary} />
+        <View style={{ flex: 1, gap: 2 }}>
+          <Text variant="bodyStrong">Tutorial nudges</Text>
+          <Text variant="caption" color={colors.textSecondary}>Zippy offers a short how-to video on a new screen, or when you seem stuck.</Text>
+        </View>
+        <Switch value={nudgesEnabled} onValueChange={tutorials.setNudgesEnabled} accessibilityLabel="Tutorial nudges" {...({ activeThumbColor: colors.surface } as object)}
+          accessibilityHint="When on, Zippy offers a short how-to video on new screens and when you seem stuck"
+          trackColor={{ false: colors.borderStrong, true: colors.primary }} thumbColor={colors.surface} ios_backgroundColor={colors.borderStrong} />
+      </View>
+      {([['account-group-outline', 'Manage staff logins'], ['bell-outline', 'Notification settings'], ['play-box-multiple-outline', 'Help & tutorials', 'Help'], ['shield-lock-outline', 'Privacy & terms']] as const).map(([ic, l, to]) => (
+        <PressableScale key={l} accessibilityRole="button" accessibilityLabel={l} onPress={to ? () => nav.navigate(to) : undefined} style={{ minHeight: 56, flexDirection: 'row', alignItems: 'center', gap: space.sm, paddingHorizontal: space.md, backgroundColor: colors.surface, borderRadius: radius.lg, borderWidth: 1, borderColor: colors.border }}>
           <Icon name={ic as never} size={22} color={colors.primary} />
           <Text variant="bodyStrong" style={{ flex: 1 }}>{l}</Text>
           <Icon name="chevron-right" size={22} color={colors.textSecondary} />

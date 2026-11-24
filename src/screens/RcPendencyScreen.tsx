@@ -12,6 +12,7 @@ import { useApp } from '../state/AppState';
 import { useRcCases } from '../state/stores';
 import { colors, radius, space, touch } from '../theme/tokens';
 import { haptic, hapticMoment } from '../utils/haptics';
+import { reportValidationError } from '../tutorial/tutorialStore';
 
 const ageTone = (d: number) => (d > 30 ? colors.danger : d > 15 ? colors.cta : colors.successBright);
 const ageLabel = (d: number) => (d > 30 ? 'Overdue' : d > 15 ? 'Due soon' : 'On time');
@@ -72,7 +73,7 @@ export default function RcPendencyScreen() {
   const submit = () => {
     if (!editing) return;
     const ok = editing.filter(valid);
-    if (!ok.length) { haptic.error(); return; }
+    if (!ok.length) { haptic.error(); reportValidationError('RcPendency'); return; }
     haptic.success();
     setCases((cs) => cs.map((c) => (ok.includes(c.lan) ? { ...c, status: 'Submitted', regNo: prettyReg(drafts[c.lan]!.reg), photo: drafts[c.lan]!.photo, submittedOn: TODAY } : c)));
     setSelected((s) => s.filter((x) => !ok.includes(x)));
