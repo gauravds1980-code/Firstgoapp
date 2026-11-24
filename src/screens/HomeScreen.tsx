@@ -187,6 +187,8 @@ export default function HomeScreen() {
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.sm }}>
             {(data ? tiles : [null, null, null, null]).map((a, i) => <ActionTile key={a?.route ?? i} action={a} onPress={() => a && nav.navigate(a.route as never)} />)}
           </View>
+          {/* v1.3.0: Help & tutorials — a slim row under the tiles (the 2x2 grid stays intact on a 360dp phone). */}
+          <HelpRow onPress={() => nav.navigate('Help')} />
           {SHOW_DEV_UI && <Text variant="caption" color={colors.textSecondary}>Example data in Actions screens</Text>}
         </Section>
 
@@ -300,6 +302,23 @@ function ActionTile({ action, onPress }: { action: Tile | null; onPress: () => v
         <Text variant="bodyStrong" color={colors.onPrimary} numberOfLines={1}>{action.label}</Text>
         <Text variant="caption" color="rgba(255,255,255,0.82)" numberOfLines={1}>{action.sub}</Text>
       </View>
+    </PressableScale>
+  );
+}
+
+/** Help & tutorials entry: play glyph, title, one-line hint; the chevron keeps clear of floating Zippy's lane. */
+function HelpRow({ onPress }: { onPress: () => void }) {
+  return (
+    <PressableScale onPress={onPress} accessibilityRole="button" accessibilityLabel="Help and tutorials. Short how-to videos for every step"
+      style={{ minHeight: 64, flexDirection: 'row', alignItems: 'center', gap: space.sm, paddingLeft: space.sm, paddingRight: SECTION_LINK_INSET + space.xs, paddingVertical: space.xs, borderRadius: radius.lg, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border }}>
+      <View style={{ width: 44, height: 44, borderRadius: radius.md, backgroundColor: colors.aiUser, alignItems: 'center', justifyContent: 'center' }}>
+        <Icon name="play-circle" size={26} color={colors.accent} />
+      </View>
+      <View style={{ flex: 1, minWidth: 0 }}>
+        <Text variant="bodyStrong" numberOfLines={1} maxFontSizeMultiplier={fontScaleCap.compact}>Help & tutorials</Text>
+        <Text variant="caption" color={colors.textSecondary} numberOfLines={1} maxFontSizeMultiplier={fontScaleCap.compact}>Short how-to videos for every step</Text>
+      </View>
+      <Icon name="chevron-right" size={22} color={colors.textSecondary} />
     </PressableScale>
   );
 }

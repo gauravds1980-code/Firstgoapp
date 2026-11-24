@@ -25,10 +25,12 @@ export type RootStackParamList = {
   Cases: undefined;
   RcPendency: undefined;
   TaInf: undefined;
+  /** v1.3.0: Help & tutorials. `focus` = a short id to open straight away (e.g. /help?focus=mandate). */
+  Help: { focus?: string } | undefined;
 };
 
 export type JourneyStep = 'offer' | 'asset' | 'kyc' | 'mandate' | 'esign' | 'docs' | 'disbursal';
-export type AssistantContext = JourneyStep | 'search' | 'scan' | 'home' | 'login' | 'payouts' | 'portfolio' | 'cases' | 'rc' | 'tainf' | 'profile';
+export type AssistantContext = JourneyStep | 'search' | 'scan' | 'home' | 'login' | 'payouts' | 'portfolio' | 'cases' | 'rc' | 'tainf' | 'profile' | 'help';
 
 /** Non-breaking hyphen (U+2011): "e‑sign" never splits across lines. */
 export const NB_HYPHEN = '\u2011';

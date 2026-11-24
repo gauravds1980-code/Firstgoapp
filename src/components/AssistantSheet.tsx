@@ -13,6 +13,14 @@ import { colors, radius, space, touch, type } from '../theme/tokens';
 import { Icon, PressableScale, Text } from './ui';
 import { SHOW_DEV_UI } from '../config/devFlags';
 import { voiceSession } from '../voice/voiceSession';
+import { navRef } from '../navigation/navRef';
+import { tutorialForScreen } from '../tutorial/manifest';
+import { formatShortLength } from '../tutorial/stuckDetector';
+import { setNudgeSuppressed, tutorials } from '../tutorial/tutorialStore';
+import { InlineTutorialPlayer } from './tutorial/TutorialPlayer';
+
+/** Help & tutorials is a main-stack screen: reachable once signed in. */
+const canOpenHelp = () => navRef.isReady() && ((navRef.getRootState()?.routeNames as string[] | undefined) ?? []).includes('Help');
 
 /**
  * PLACEHOLDER — assistant (chatbot layer for dealer staff who get stuck).
@@ -87,6 +95,10 @@ const SUGGESTIONS: Record<AssistantContext, { q: string; a: string }[]> = {
     { q: 'Which insurance copy is valid?', a: 'Upload the policy schedule showing IDFC FIRST Bank as hypothecation.' },
     { q: 'When can I release the vehicle?', a: 'Only after invoice, insurance and the delivery photo are uploaded.' },
   ],
+  help: [
+    { q: 'Do the videos use mobile data?', a: 'No. They ship inside the app and play offline.' },
+    { q: 'Can I stop the how-to pop-ups?', a: 'Tap “Don’t show again here” on a pop-up, or turn off Tutorial nudges in Profile.' },
+  ],
   disbursal: [
     { q: 'Where is the money?', a: 'Credited to your dealer account; use the UTR to trace it with your bank.' },
     { q: 'RC still pending', a: 'Share it from Home → Actions → RC pendency once registration is done. Snap the RC and I’ll read the number.' },
@@ -98,7 +110,7 @@ type Msg = { from: 'bot' | 'user'; text: string };
 const CONTEXT_LABEL: Record<AssistantContext, string> = {
   login: 'sign-in', home: 'Home', profile: 'your profile', scan: 'QR scan', search: 'customer search', offer: 'the offer', asset: 'vehicle & EMI',
   kyc: 'Face KYC', mandate: 'AutoPay mandate', esign: 'KFS consent & e-sign', docs: 'documents', disbursal: 'disbursal',
-  payouts: 'Payouts', portfolio: 'Portfolio', cases: 'Cases done', rc: 'RC pendency', tainf: 'TA / INF',
+  payouts: 'Payouts', portfolio: 'Portfolio', cases: 'Cases done', rc: 'RC pendency', tainf: 'TA / INF', help: 'Help & tutorials',
 };
 
 /**
@@ -119,6 +131,11 @@ export function AssistantSheet({ visible, onClose, context, route, product, dock
   const greeting: Msg = { from: 'bot', text: greetingText };
   const [thread, setThread] = useState<Msg[]>([greeting]);
   const [speaking, setSpeaking] = useState(false);
+  // v1.3.0: this screen's how-to short, played inline at the top of the sheet.
+  const short = tutorialForScreen(route);
+  const [howTo, setHowTo] = useState(false);
+  const openHelp = () => { onClose(); setTimeout(() => { if (canOpenHelp()) navRef.navigate('Help'); }, 250); };
+  useEffect(() => { if (!visible) return; tutorials.dismissNudge(); setNudgeSuppressed('assistant-sheet', true); return () => setNudgeSuppressed('assistant-sheet', false); }, [visible]);
   useEffect(() => { if (!visible) return; setSpeaking(true); const t = setTimeout(() => setSpeaking(false), 1400); return () => clearTimeout(t); }, [visible, thread.length]);
   const seen = new Set<string>();
   const sugs: Faq[] = [...(sec?.faqs ?? []), ...SUGGESTIONS[context]].filter((f) => (seen.has(f.q) ? false : (seen.add(f.q), true))).slice(0, 4);
@@ -130,7 +147,7 @@ export function AssistantSheet({ visible, onClose, context, route, product, dock
   // can be drawn above this Modal. Opening / closing never aborts a recording or a Piper read-out.
   useEffect(() => { if (!visible) return; voiceSession.setSheetOpen(true); return () => voiceSession.setSheetOpen(false); }, [visible]);
   return (
-    <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose} onShow={() => setThread([greeting])}>
+    <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose} onShow={() => { setThread([greeting]); setHowTo(false); }}>
       <Pressable style={{ flex: 1, backgroundColor: colors.scrim }} onPress={onClose} accessibilityLabel="Close assistant" />
       <View style={{ backgroundColor: colors.surface, borderTopLeftRadius: radius.xl, borderTopRightRadius: radius.xl, paddingHorizontal: space.lg, paddingTop: space.sm, paddingBottom: space.md + insets.bottom, maxHeight: '85%', gap: space.md }}>
         <View style={{ alignSelf: 'center', width: 40, height: 4, borderRadius: 2, backgroundColor: colors.borderStrong }} />
@@ -146,7 +163,32 @@ export function AssistantSheet({ visible, onClose, context, route, product, dock
             <Icon name="close" size={24} color={colors.text} />
           </PressableScale>
         </View>
+        {/* v1.3.0: how-to videos — this screen's short inline, or the whole Help & tutorials list. */}
+        <View style={{ flexDirection: 'row', gap: space.xs }}>
+          {short && (
+            <PressableScale onPress={() => setHowTo((v) => !v)} accessibilityRole="button" accessibilityState={{ expanded: howTo }}
+              accessibilityLabel={howTo ? 'Hide the how-to video' : `Watch a how-to for this screen, ${formatShortLength(short.durationSec)}`}
+              style={{ flex: 1.4, minHeight: touch.min, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, paddingHorizontal: space.sm, borderRadius: radius.pill, backgroundColor: howTo ? colors.primaryTint : colors.primary }}>
+              <Icon name={howTo ? 'chevron-up' : 'play-circle'} size={20} color={howTo ? colors.primary : colors.onPrimary} />
+              <Text variant="label" color={howTo ? colors.primary : colors.onPrimary} numberOfLines={2} style={{ flexShrink: 1 }}>{howTo ? 'Hide video' : 'Watch a how-to for this screen'}</Text>
+            </PressableScale>
+          )}
+          {canOpenHelp() && (
+            <PressableScale onPress={openHelp} accessibilityRole="button" accessibilityLabel="All tutorials"
+              style={{ flex: 1, minHeight: touch.min, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, paddingHorizontal: space.sm, borderRadius: radius.pill, borderWidth: 1.5, borderColor: colors.primary, backgroundColor: colors.surface }}>
+              <Icon name="play-box-multiple-outline" size={20} color={colors.primary} />
+              <Text variant="label" color={colors.primary} numberOfLines={1}>All tutorials</Text>
+            </PressableScale>
+          )}
+        </View>
         <ScrollView contentContainerStyle={{ gap: space.sm }}>
+          {howTo && short && (
+            <View style={{ gap: space.xxs }}>
+              <InlineTutorialPlayer id={short.id} height={240}
+                onExpand={() => { onClose(); setTimeout(() => tutorials.play(short.id), 300); }} />
+              <Text variant="caption" color={colors.textSecondary}>{short.title} · {short.subtitle}</Text>
+            </View>
+          )}
           {pending.length > 0 && (
             <View style={{ gap: space.xs, padding: space.sm, borderRadius: radius.lg, borderWidth: 1.5, borderColor: colors.cta, backgroundColor: colors.ctaTint }} accessibilityRole="summary">
               <Text variant="label" color={colors.ctaDark}>STILL NEEDED ON THIS SCREEN</Text>
