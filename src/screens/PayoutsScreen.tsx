@@ -7,9 +7,10 @@ import { Chip, DateFilterBar, ExampleTag, inrShort, StatCard } from '../componen
 import { Card, EmptyState, Icon, Pill, PressableScale, Text } from '../components/ui';
 import { useSectionTracker, useZippyPending } from '../components/assistant/zippySection';
 import { ZippyAvoid } from '../components/assistant/zippyAvoid';
-import { casesFor, claimInvoice, fmtDate, invoicesFor, InvoiceStatus, MONTHS, TODAY } from '../services/business';
+import { casesFor, claimInvoice, fmtDate, invoicesFor, InvoiceStatus, payoutMonths } from '../services/business';
 import { useApp } from '../state/AppState';
-import { inRange, markInvoiceClaimed, presetRange, useDateRange, useInvoices } from '../state/stores';
+import { inRange, markInvoiceClaimed, presetRange, useAdvance, useDateRange, useInvoices } from '../state/stores';
+import { AdvancePayoutCard } from '../components/AdvancePayout';
 import { useNavigation } from '@react-navigation/native';
 import { colors, radius, space, touch } from '../theme/tokens';
 import { inr } from '../utils/finance';
@@ -36,12 +37,10 @@ export default function PayoutsScreen() {
   const shown = filter === 'All' ? all : all.filter((i) => i.status === filter);
   // Last three months; a bar is highlighted when its month overlaps the selected date range
   // (This month → Nov, Last month → Oct, a custom range → every month it touches).
-  const months = [2, 1, 0].map((k) => {
-    const d = new Date(TODAY.getFullYear(), TODAY.getMonth() - k, 1);
-    const end = new Date(d.getFullYear(), d.getMonth() + 1, 0, 23, 59, 59);
-    const inv = base.filter((i) => i.date.getMonth() === d.getMonth() && i.date.getFullYear() === d.getFullYear());
-    return { label: MONTHS[d.getMonth()]!, amt: inv.reduce((t, i) => t + i.amount, 0), on: d <= range.to && end >= range.from };
-  });
+  // Same month buckets as the Advance payout limit (payoutMonths), so the card and the bars always agree.
+  const months = payoutMonths(base).map((m) => ({ ...m, on: m.start <= range.to && m.end >= range.from }));
+  // Advance limit: 3 × average of these three months (not filtered by the date range), minus outstanding.
+  const advance = useAdvance(dealerId, base);
   const maxM = Math.max(1, ...months.map((m) => m.amt));
 
   const toClaim = totals.find((t) => t.s === 'Not claimed')!;
@@ -83,6 +82,8 @@ export default function PayoutsScreen() {
         </View>
       </Card>
       </ZippyAvoid>
+
+      <AdvancePayoutCard dealerId={dealerId} a={advance} account={`${session?.name ?? 'Dealer'} · IDFC FIRST ••4321`} />
 
       <ZippyAvoid style={{ flexDirection: 'row', gap: space.sm, flexWrap: 'wrap' }}>
         {totals.map((t) => <StatCard key={t.s} label={t.s} sub={`${t.n} invoice${t.n === 1 ? '' : 's'}`} value={inrShort(t.amt)} tone={t.s === 'Paid' ? colors.success : t.s === 'Claimed' ? colors.text : colors.warning} />)}

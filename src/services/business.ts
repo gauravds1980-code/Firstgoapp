@@ -92,6 +92,48 @@ export async function claimInvoice(id: string): Promise<{ ok: true; ref: string 
   return { ok: true, ref: `CLM-${id.slice(-4)}-${Math.floor(Math.random() * 9000 + 1000)}` };
 }
 
+/** The three calendar months of the Payouts "MONTHLY PAYOUT" chart (two back + this month to date). */
+export function payoutMonths(invoices: Invoice[]): { label: string; start: Date; end: Date; amt: number }[] {
+  return [2, 1, 0].map((k) => {
+    const start = new Date(TODAY.getFullYear(), TODAY.getMonth() - k, 1);
+    const end = new Date(start.getFullYear(), start.getMonth() + 1, 0, 23, 59, 59);
+    const amt = invoices.filter((i) => i.date.getMonth() === start.getMonth() && i.date.getFullYear() === start.getFullYear()).reduce((t, i) => t + i.amount, 0);
+    return { label: MONTHS[start.getMonth()]!, start, end, amt };
+  });
+}
+
+/* ---------------- Advance payout (example terms) ----------------
+ * Limit = 3 × average monthly payout over the chart's last 3 months; available = limit − outstanding.
+ * Recovered by netting off future payouts. Fee is an ILLUSTRATIVE example, not IDFC pricing. */
+export const ADVANCE_MIN = 30000;
+export const ADVANCE_STEP = 1000;
+export const ADVANCE_FEE_PCT = 1;
+export const advanceFee = (amount: number) => Math.round((amount * ADVANCE_FEE_PCT) / 100);
+
+export function advanceLimit(invoices: Invoice[]) {
+  const months = payoutMonths(invoices);
+  const avg = Math.floor(months.reduce((t, m) => t + m.amt, 0) / 3);
+  return { months, avg, limit: avg * 3 };
+}
+
+/** Projected recovery: future monthly payouts (at the 3-month average) netted until `outstanding` is cleared. */
+export function recoverySchedule(outstanding: number, avg: number, maxMonths = 6): { label: string; netted: number; left: number }[] {
+  const out: { label: string; netted: number; left: number }[] = [];
+  let left = outstanding;
+  for (let k = 1; left > 0 && avg > 0 && k <= maxMonths; k++) {
+    const d = new Date(TODAY.getFullYear(), TODAY.getMonth() + k, 1);
+    const netted = Math.min(avg, left); left -= netted;
+    out.push({ label: `${MONTHS[d.getMonth()]} ${d.getFullYear()}`, netted, left });
+  }
+  return out;
+}
+
+/** Mock advance transfer (IMPS to the settlement account). `seq` keeps successive UTRs distinct. */
+export async function transferAdvance(amount: number, seq: number): Promise<{ ok: true; utr: string }> {
+  await delay(1100);
+  return { ok: true, utr: `IDFBA2611${String(40000000 + Math.round(amount / 1000) * 37 + seq * 911 + (Date.now() % 997))}` };
+}
+
 /* ---------------- RC pendency ---------------- */
 export type RcStatus = 'Pending' | 'Submitted';
 export interface RcCase { lan: string; customer: string; vehicle: string; disbursedOn: Date; daysPending: number; status: RcStatus; regNo?: string; photo?: string; submittedOn?: Date }

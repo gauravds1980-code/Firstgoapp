@@ -1,7 +1,7 @@
 import { fmtDayMonth } from '../services/business';
 /** Tiny shared stores (no extra deps): date filter shared by Payouts / Portfolio / Cases, and RC pendency state for the Home badge. */
 import { useCallback, useMemo, useSyncExternalStore } from 'react';
-import { Invoice, InvoiceStatus, RcCase, TODAY } from '../services/business';
+import { advanceLimit, Invoice, InvoiceStatus, RcCase, TODAY } from '../services/business';
 import { secureStorage } from '../utils/secureStorage';
 
 function createStore<T>(initial: T) {
@@ -43,9 +43,13 @@ type Overlay<T> = Record<string, Record<string, T>>;
 
 export const invoiceStore = createStore<Overlay<InvoiceClaim>>({});
 export const rcStore = createStore<Overlay<RcSubmission>>({});
+/** Advance payouts taken, keyed by UTR. `outstanding` is what is still to be netted off future payouts. */
+export interface AdvanceRecord { amount: number; fee: number; net: number; utr: string; takenOn: string; outstanding: number }
+export const advanceStore = createStore<Overlay<AdvanceRecord>>({});
 
 const CLAIMS_KEY = 'boom.payoutClaims.';
 const RC_KEY = 'boom.rcSubmitted.';
+const ADVANCE_KEY = 'boom.payoutAdvances.';
 /** SecureStore keys allow only [A-Za-z0-9._-]. */
 const keyFor = (prefix: string, dealerId: string) => prefix + dealerId.replace(/[^A-Za-z0-9._-]/g, '_');
 const persistable = (dealerId: string) => dealerId !== 'anon';
@@ -58,15 +62,16 @@ function save<T>(key: string, v: Record<string, T>) {
 }
 
 const hydrated = new Map<string, Promise<void>>();
-/** Load a dealer's saved claims + RC submissions once per launch. Await before showing signed-in screens. */
+/** Load a dealer's saved claims, RC submissions and advances once per launch. Await before showing signed-in screens. */
 export function hydrateDealerStores(dealerId: string): Promise<void> {
   if (!persistable(dealerId)) return Promise.resolve();
   let p = hydrated.get(dealerId);
   if (!p) {
-    p = Promise.all([load<InvoiceClaim>(keyFor(CLAIMS_KEY, dealerId)), load<RcSubmission>(keyFor(RC_KEY, dealerId))]).then(([claims, rcs]) => {
+    p = Promise.all([load<InvoiceClaim>(keyFor(CLAIMS_KEY, dealerId)), load<RcSubmission>(keyFor(RC_KEY, dealerId)), load<AdvanceRecord>(keyFor(ADVANCE_KEY, dealerId))]).then(([claims, rcs, adv]) => {
       // Anything changed in memory meanwhile wins over the saved copy.
       invoiceStore.set((o) => ({ ...o, [dealerId]: { ...claims, ...o[dealerId] } }));
       rcStore.set((o) => ({ ...o, [dealerId]: { ...rcs, ...o[dealerId] } }));
+      advanceStore.set((o) => ({ ...o, [dealerId]: { ...adv, ...o[dealerId] } }));
     });
     hydrated.set(dealerId, p);
   }
@@ -115,4 +120,23 @@ export function useRcCases(dealerId: string, seed: RcCase[]): [RcCase[], (fn: (p
     if (persistable(dealerId)) save(keyFor(RC_KEY, dealerId), rcStore.get()[dealerId] ?? {});
   }, [dealerId, seed]);
   return [cases, setCases];
+}
+
+/**
+ * Advance payout position for a dealer, from the same invoices as the Payouts chart (pass useInvoices output).
+ * Not filtered by the shared date range: always the chart's last three calendar months.
+ */
+export function useAdvance(dealerId: string, invoices: Invoice[]) {
+  const all = useSyncExternalStore(advanceStore.subscribe, advanceStore.get, advanceStore.get);
+  const recs = all[dealerId] ?? EMPTY;
+  return useMemo(() => {
+    const { months, avg, limit } = advanceLimit(invoices);
+    const records = Object.values(recs).sort((a, b) => (a.takenOn < b.takenOn ? 1 : -1));
+    const outstanding = records.reduce((t, r) => t + r.outstanding, 0);
+    return { months, avg, limit, outstanding, available: Math.max(0, limit - outstanding), records };
+  }, [invoices, recs]);
+}
+export function recordAdvance(dealerId: string, r: Omit<AdvanceRecord, 'takenOn' | 'outstanding'>) {
+  advanceStore.set((o) => ({ ...o, [dealerId]: { ...o[dealerId], [r.utr]: { ...r, takenOn: new Date().toISOString(), outstanding: r.amount } } }));
+  if (persistable(dealerId)) save(keyFor(ADVANCE_KEY, dealerId), advanceStore.get()[dealerId] ?? {});
 }
