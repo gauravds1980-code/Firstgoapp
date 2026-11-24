@@ -34,11 +34,14 @@ Dealer mobile (10 digits, starting 6–9):
 
 | Number | Result |
 | --- | --- |
-| Any other number | Hero MotoCorp dealer (ABC Motors) — new two-wheeler, TA/INF |
-| Ends in `1111` | Multi-brand dealer — new two-wheeler and new car, TA/INF |
-| Ends in `2222` | Maruti Suzuki sub-dealer — new car only, no TA/INF |
+| Any other number (e.g. `9820012345`) | Hero MotoCorp dealer (ABC Motors) — new two-wheeler, **Trade Advance** (disburse + repay) |
+| Ends in `1111` | Multi-brand dealer (Shree Auto Mall) — new two-wheeler and new car, **Trade Advance** (larger limit) |
+| Ends in `2222` | Maruti Suzuki sub-dealer (Sai Motors) — new car only, no TA / INF |
+| Ends in `3333` | Tata Motors CV dealer (Tata CV Hub) — new commercial vehicle only, **Inventory Funding** (OEM-drawn, repay only) |
 | Ends in `0000` | Not a registered dealer |
 | Ends in `9999` | Network error |
+
+A dealer has either Trade Advance or Inventory Funding, never both. TA / INF balances and tranches (drawdowns, repayments) persist per dealer on the device.
 
 Customer mobile (search, or a QR payload that contains the number):
 

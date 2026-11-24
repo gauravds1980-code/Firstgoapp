@@ -1,7 +1,8 @@
 import { fmtDayMonth } from '../services/business';
 /** Tiny shared stores (no extra deps): date filter shared by Payouts / Portfolio / Cases, and RC pendency state for the Home badge. */
-import { useSyncExternalStore } from 'react';
-import { RcCase, TODAY } from '../services/business';
+import { useEffect, useSyncExternalStore } from 'react';
+import { Limit, RcCase, TODAY, Tranche, trancheStatus } from '../services/business';
+import { secureStorage } from '../utils/secureStorage';
 
 function createStore<T>(initial: T) {
   let value = initial; const subs = new Set<() => void>();
@@ -38,4 +39,63 @@ export function useRcCases(dealerId: string, seed: () => RcCase[]): [RcCase[], (
   const all = useSyncExternalStore(rcStore.subscribe, rcStore.get, rcStore.get);
   if (!all[dealerId]) { const s = seed(); rcStore.seed((p) => ({ ...p, [dealerId]: s })); return [s, (fn) => rcStore.set((p) => ({ ...p, [dealerId]: fn(p[dealerId] ?? s) }))]; }
   return [all[dealerId]!, (fn) => rcStore.set((p) => ({ ...p, [dealerId]: fn(p[dealerId] ?? []) }))];
+}
+
+/*
+ * TA / INF facility (keyed by dealer id). The live Limit — balances and tranches — that the Home tile
+ * and the TA / INF screen both read. Hydrated once per dealer from secureStorage; the mock generator
+ * seeds a dealer with no saved state, and saved drawdowns / repayments are never re-seeded over.
+ */
+export const taInfStore = createStore<Record<string, Limit>>({});
+const TAINF_KEY = (dealerId: string) => `firstgo.tainf.${dealerId.replace(/[^A-Za-z0-9._-]/g, '_')}`;
+const hydrating = new Set<string>();
+
+type SavedTranche = Omit<Tranche, 'due' | 'paidOn'> & { due: string; paidOn?: string };
+function revive(raw: string): Limit | null {
+  try {
+    const l = JSON.parse(raw) as Omit<Limit, 'tranches'> & { tranches: SavedTranche[] };
+    if (!l || !Array.isArray(l.tranches) || typeof l.utilised !== 'number') return null;
+    const tranches = l.tranches.map((t): Tranche => {
+      const x: Tranche = { ...t, due: new Date(t.due), paidOn: t.paidOn ? new Date(t.paidOn) : undefined };
+      return { ...x, status: trancheStatus(x) };
+    });
+    return { ...l, tranches };
+  } catch { return null; }
+}
+
+function hydrateTaInf(dealerId: string, seed: Limit) {
+  if (hydrating.has(dealerId) || taInfStore.get()[dealerId]) return;
+  hydrating.add(dealerId);
+  const done = (saved: Limit | null) => {
+    hydrating.delete(dealerId);
+    // A saved limit for another facility type (profile changed) is stale: start from the seed.
+    const l = saved && saved.key === seed.key ? saved : seed;
+    taInfStore.set((p) => (p[dealerId] ? p : { ...p, [dealerId]: l }));
+  };
+  secureStorage.get(TAINF_KEY(dealerId)).then((raw) => done(raw ? revive(raw) : null), () => done(null));
+}
+
+/**
+ * Live facility for a dealer: `undefined` while hydrating, `null` when the dealer has no TA / INF.
+ * `seed` is the mock generator for that dealer (taInfFor(profile)).
+ */
+export function useTaInf(dealerId: string | undefined, seed: () => Limit | null): Limit | null | undefined {
+  const all = useSyncExternalStore(taInfStore.subscribe, taInfStore.get, taInfStore.get);
+  const id = dealerId ?? 'anon';
+  const live = all[id];
+  const s = live ? null : seed();
+  const want = s?.key;
+  useEffect(() => { if (!live && want) { const l = seed(); if (l) hydrateTaInf(id, l); } }, [id, live, want]); // eslint-disable-line react-hooks/exhaustive-deps
+  if (live) return live;
+  return s ? undefined : null;
+}
+
+/** Apply a drawdown / repayment: subscribers update immediately, then the new state is persisted. */
+export function updateTaInf(dealerId: string | undefined, fn: (l: Limit) => Limit) {
+  const id = dealerId ?? 'anon';
+  const cur = taInfStore.get()[id];
+  if (!cur) return;
+  const next = fn(cur);
+  taInfStore.set((p) => ({ ...p, [id]: next }));
+  secureStorage.set(TAINF_KEY(id), JSON.stringify(next)).catch(() => {});
 }

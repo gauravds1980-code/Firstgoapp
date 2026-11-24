@@ -3,8 +3,8 @@ import { Platform, RefreshControl, ScrollView, View } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { casesFor, invoicesFor, rcCasesFor, taInfFor } from '../services/business';
-import { inRange, useDateRange, useRcCases } from '../state/stores';
+import { availableOf, casesFor, invoicesFor, rcCasesFor, taInfFor } from '../services/business';
+import { inRange, useDateRange, useRcCases, useTaInf } from '../state/stores';
 import { inrShort } from '../components/business';
 import type { RootStackParamList } from '../navigation/types';
 import { Badge, ButtonLabel, Card, EmptyState, ErrorState, Icon, IconName, Pill, PressableScale, Segmented, Skeleton, Text } from '../components/ui';
@@ -44,6 +44,8 @@ export default function HomeScreen() {
   const [refreshing, setRefreshing] = useState(false);
   const utrToast = useToast();
   const [rc] = useRcCases(session?.dealerId ?? 'anon', () => rcCasesFor(casesFor(profile)));
+  // Live TA / INF balances from the shared store (same source as the TA / INF screen).
+  const facility = useTaInf(session?.dealerId, () => taInfFor(profile));
   // Tiles use the SAME source and date range (shared date filter) as the Payouts / Portfolio / Cases screens,
   // so a tile never says 72 when the screen behind it says 21.
   const [range] = useDateRange();
@@ -58,13 +60,13 @@ export default function HomeScreen() {
       { route: 'Cases', label: 'Cases done', icon: 'check-decagram-outline', color: colors.tileNavy, count: 0, sub: `${cs.length} disbursed · ${when}` },
       { route: 'RcPendency', label: 'RC pendency', icon: 'card-account-details-outline', color: colors.tileMaroon, count: rc.filter((c) => c.status === 'Pending').length, sub: 'pending RCs' },
     ];
-    if (profile?.hasTaInf) {
-      const l = taInfFor(profile);
-      const avail = l.reduce((a, x) => a + x.sanctioned - x.utilised, 0);
-      t.push({ route: 'TaInf', label: 'TA / INF limits', icon: 'warehouse', color: colors.primaryDark, count: 0, sub: `${inrShort(avail)} available` });
+    if (profile?.hasTaInf && facility !== null) {
+      const inf = profile.facilityType === 'INF';
+      t.push({ route: 'TaInf', label: inf ? 'Inventory Funding' : 'Trade Advance', icon: inf ? 'warehouse' : 'swap-horizontal-bold', color: colors.primaryDark,
+        count: facility ? facility.tranches.filter((x) => x.status === 'overdue').length : 0, sub: facility ? `${inrShort(availableOf(facility))} available` : 'Loading…' });
     }
     return t;
-  }, [profile, rc, range]);
+  }, [profile, rc, range, facility]);
 
   // Section-aware Zippy help: which Home block is in view.
   const sec = useSectionTracker<'start' | 'today' | 'loans' | 'actions' | 'payouts'>('start');
