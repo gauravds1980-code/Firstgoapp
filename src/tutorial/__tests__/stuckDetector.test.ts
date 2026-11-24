@@ -31,7 +31,7 @@ test('every screen maps to the requested short', () => {
     DealerLogin: 'login', DealerOtp: 'login', ScanQr: 'scan-offer', SearchMobile: 'scan-offer', Offer: 'scan-offer', OfferReveal: 'scan-offer',
     Asset: 'vehicle-emi', FaceKyc: 'ekyc', Mandate: 'mandate', Esign: 'esign', Docs: 'docs-disbursal', Disbursal: 'docs-disbursal',
     Payouts: 'payouts-utr', Portfolio: 'portfolio-cases-rc', Cases: 'portfolio-cases-rc', RcPendency: 'portfolio-cases-rc', QuickList: 'portfolio-cases-rc',
-    TaInf: 'tainf', Home: 'zippy-voice', Profile: 'zippy-voice', Help: null,
+    TaInf: 'tainf', Home: 'zippy-voice', Profile: 'zippy-voice', Help: null, ShortsFeed: null,
   };
   for (const [screen, id] of Object.entries(expect)) assert.equal(screenToShort(screen), id, screen);
   assert.equal(screenToShort('Nope'), null);

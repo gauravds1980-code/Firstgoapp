@@ -29,7 +29,9 @@ import HelpScreen from '../screens/HelpScreen';
 import { navRef } from './navRef';
 import { ZippyBubble } from '../components/assistant/ZippyBubble';
 import { VoiceHost } from '../voice/VoiceHost';
-import { TutorialPlayerHost } from '../components/tutorial/TutorialPlayer';
+import ShortsFeed from '../components/tutorial/ShortsFeed';
+import { loadTutorialManifest } from '../tutorial/manifest';
+import { configureVideoCache } from '../tutorial/useTutorialVideo';
 import { reportActivity } from '../tutorial/tutorialStore';
 import { useTutorialNudges } from '../tutorial/useTutorialNudges';
 
@@ -71,6 +73,7 @@ const linking: LinkingOptions<RootStackParamList> = {
       RcPendency: 'rc',
       TaInf: 'ta-inf',
       Help: 'help',
+      ShortsFeed: 'shorts/:startId?',
     },
   },
 };
@@ -88,6 +91,8 @@ export default function RootNavigator() {
   const [route, setRoute] = React.useState<string | undefined>();
   // v1.3.0: Zippy's "drop a short" detector follows every route change (and spots back navigations).
   const onNavState = useTutorialNudges();
+  // Streaming tutorials: video disk cache (before any player exists) and the remote manifest.
+  React.useEffect(() => { configureVideoCache(); void loadTutorialManifest(); }, []);
   const sync = () => { setRoute(navRef.getCurrentRoute()?.name); onNavState(navRef.getRootState()); };
   if (!sessionRestored) {
     return <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.bg }}><ActivityIndicator color={colors.primary} /></View>;
@@ -125,12 +130,15 @@ export default function RootNavigator() {
             <Stack.Screen name="Help" component={HelpScreen} />
           </Stack.Group>
         )}
+        {/* Reels-style shorts feed: available signed in or out (Zippy can offer the sign-in short). */}
+        <Stack.Group key="shared">
+          <Stack.Screen name="ShortsFeed" component={ShortsFeed}
+            options={{ presentation: 'fullScreenModal', animation: 'fade', gestureEnabled: false, contentStyle: { backgroundColor: '#000' } }} />
+        </Stack.Group>
       </Stack.Navigator>
       <ZippyBubble route={route} />
       {/* One voice session for the whole app, driven by the standalone header mic (HeaderVoiceMic); independent of Zippy. */}
       <VoiceHost route={route} />
-      {/* The one full-screen tutorial player (Help screen, nudge bubble expand, help sheet expand). */}
-      <TutorialPlayerHost />
     </NavigationContainer>
     </View>
   );

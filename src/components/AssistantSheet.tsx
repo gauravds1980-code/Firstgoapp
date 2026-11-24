@@ -17,7 +17,6 @@ import { navRef } from '../navigation/navRef';
 import { tutorialForScreen } from '../tutorial/manifest';
 import { formatShortLength } from '../tutorial/stuckDetector';
 import { setNudgeSuppressed, tutorials } from '../tutorial/tutorialStore';
-import { InlineTutorialPlayer } from './tutorial/TutorialPlayer';
 
 /** Help & tutorials is a main-stack screen: reachable once signed in. */
 const canOpenHelp = () => navRef.isReady() && ((navRef.getRootState()?.routeNames as string[] | undefined) ?? []).includes('Help');
@@ -131,9 +130,9 @@ export function AssistantSheet({ visible, onClose, context, route, product, dock
   const greeting: Msg = { from: 'bot', text: greetingText };
   const [thread, setThread] = useState<Msg[]>([greeting]);
   const [speaking, setSpeaking] = useState(false);
-  // v1.3.0: this screen's how-to short, played inline at the top of the sheet.
+  // v1.3.0: this screen's how-to short opens the shorts feed (full screen) at that short.
   const short = tutorialForScreen(route);
-  const [howTo, setHowTo] = useState(false);
+  const watchHowTo = () => { if (!short) return; onClose(); setTimeout(() => tutorials.openShorts(short.id), 250); };
   const openHelp = () => { onClose(); setTimeout(() => { if (canOpenHelp()) navRef.navigate('Help'); }, 250); };
   useEffect(() => { if (!visible) return; tutorials.dismissNudge(); setNudgeSuppressed('assistant-sheet', true); return () => setNudgeSuppressed('assistant-sheet', false); }, [visible]);
   useEffect(() => { if (!visible) return; setSpeaking(true); const t = setTimeout(() => setSpeaking(false), 1400); return () => clearTimeout(t); }, [visible, thread.length]);
@@ -147,7 +146,7 @@ export function AssistantSheet({ visible, onClose, context, route, product, dock
   // can be drawn above this Modal. Opening / closing never aborts a recording or a Piper read-out.
   useEffect(() => { if (!visible) return; voiceSession.setSheetOpen(true); return () => voiceSession.setSheetOpen(false); }, [visible]);
   return (
-    <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose} onShow={() => { setThread([greeting]); setHowTo(false); }}>
+    <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose} onShow={() => setThread([greeting])}>
       <Pressable style={{ flex: 1, backgroundColor: colors.scrim }} onPress={onClose} accessibilityLabel="Close assistant" />
       <View style={{ backgroundColor: colors.surface, borderTopLeftRadius: radius.xl, borderTopRightRadius: radius.xl, paddingHorizontal: space.lg, paddingTop: space.sm, paddingBottom: space.md + insets.bottom, maxHeight: '85%', gap: space.md }}>
         <View style={{ alignSelf: 'center', width: 40, height: 4, borderRadius: 2, backgroundColor: colors.borderStrong }} />
@@ -166,11 +165,11 @@ export function AssistantSheet({ visible, onClose, context, route, product, dock
         {/* v1.3.0: how-to videos — this screen's short inline, or the whole Help & tutorials list. */}
         <View style={{ flexDirection: 'row', gap: space.xs }}>
           {short && (
-            <PressableScale onPress={() => setHowTo((v) => !v)} accessibilityRole="button" accessibilityState={{ expanded: howTo }}
-              accessibilityLabel={howTo ? 'Hide the how-to video' : `Watch a how-to for this screen, ${formatShortLength(short.durationSec)}`}
-              style={{ flex: 1.4, minHeight: touch.min, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, paddingHorizontal: space.sm, borderRadius: radius.pill, backgroundColor: howTo ? colors.primaryTint : colors.primary }}>
-              <Icon name={howTo ? 'chevron-up' : 'play-circle'} size={20} color={howTo ? colors.primary : colors.onPrimary} />
-              <Text variant="label" color={howTo ? colors.primary : colors.onPrimary} numberOfLines={2} style={{ flexShrink: 1 }}>{howTo ? 'Hide video' : 'Watch a how-to for this screen'}</Text>
+            <PressableScale onPress={watchHowTo} accessibilityRole="button"
+              accessibilityLabel={`Watch a how-to for this screen, ${formatShortLength(short.durationSec)}`}
+              style={{ flex: 1.4, minHeight: touch.min, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, paddingHorizontal: space.sm, borderRadius: radius.pill, backgroundColor: colors.primary }}>
+              <Icon name="play-circle" size={20} color={colors.onPrimary} />
+              <Text variant="label" color={colors.onPrimary} numberOfLines={2} style={{ flexShrink: 1 }}>Watch a how-to for this screen</Text>
             </PressableScale>
           )}
           {canOpenHelp() && (
@@ -182,13 +181,6 @@ export function AssistantSheet({ visible, onClose, context, route, product, dock
           )}
         </View>
         <ScrollView contentContainerStyle={{ gap: space.sm }}>
-          {howTo && short && (
-            <View style={{ gap: space.xxs }}>
-              <InlineTutorialPlayer id={short.id} height={240}
-                onExpand={() => { onClose(); setTimeout(() => tutorials.play(short.id), 300); }} />
-              <Text variant="caption" color={colors.textSecondary}>{short.title} · {short.subtitle}</Text>
-            </View>
-          )}
           {pending.length > 0 && (
             <View style={{ gap: space.xs, padding: space.sm, borderRadius: radius.lg, borderWidth: 1.5, borderColor: colors.cta, backgroundColor: colors.ctaTint }} accessibilityRole="summary">
               <Text variant="label" color={colors.ctaDark}>STILL NEEDED ON THIS SCREEN</Text>

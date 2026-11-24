@@ -36,8 +36,8 @@ export const COOLDOWN_MS = 3 * 60_000;
 export const SESSION_CAP = 3;
 export const FIRST_VISIT_DELAY_MS = 1_500;
 
-/** Never offered on these: the offer celebration and the disbursal success screen. */
-export const NEVER_NUDGE_SCREENS: ReadonlySet<string> = new Set(['OfferReveal', 'Disbursal']);
+/** Never offered on these: the offer celebration, the disbursal success screen and the shorts feed itself. */
+export const NEVER_NUDGE_SCREENS: ReadonlySet<string> = new Set(['OfferReveal', 'Disbursal', 'ShortsFeed']);
 
 export type DetectorOptions = {
   /** Screen → short id, or null when the screen has no short. */

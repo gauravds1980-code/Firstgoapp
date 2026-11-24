@@ -1,6 +1,6 @@
 /**
- * Tutorial shorts: ids, copy, lengths and the screen → short map (v1.3.0). PURE (no React Native, no
- * asset requires) so the map is unit-testable in Node; manifest.ts adds the bundled video / thumbnail.
+ * Tutorial shorts: ids, copy, lengths and the screen → short map (v1.3.0). PURE (no React Native) so the
+ * map is unit-testable in Node. Videos stream from a URL (catalog.ts / manifest.ts); nothing is bundled.
  */
 
 export const SHORT_IDS = [
@@ -17,8 +17,8 @@ export type ShortInfo = {
   title: string;
   subtitle: string;
   /**
-   * Length of the REAL video in seconds (shown as "0:18" and in "Watch a 18s how-to"). Update it when
-   * the final MP4 lands if its length differs; the placeholders are all ~4 s.
+   * Planned length of the video in seconds (shown as "0:18" and in "Watch an 18s how-to"). The remote
+   * manifest.json overrides it once the real render is listed there.
    */
   durationSec: number;
 };
@@ -63,8 +63,9 @@ export const SCREEN_SHORT = {
   Cases: 'portfolio-cases-rc',
   RcPendency: 'portfolio-cases-rc',
   TaInf: 'tainf',
-  // The tutorials screen itself has nothing to offer.
+  // The tutorials screen and the shorts feed themselves have nothing to offer.
   Help: null,
+  ShortsFeed: null,
 } as const satisfies Record<string, ShortId | null>;
 
 export type ScreenName = keyof typeof SCREEN_SHORT;

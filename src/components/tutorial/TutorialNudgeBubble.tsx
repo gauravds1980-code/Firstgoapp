@@ -1,15 +1,16 @@
 import React, { useEffect, useState } from 'react';
-import { Image, useWindowDimensions, View } from 'react-native';
+import { useWindowDimensions, View } from 'react-native';
 import Animated, { useAnimatedStyle, useReducedMotion, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ASSISTANT_NAME } from '../../config/brand';
 import { colors, elevation, fontScaleCap, radius, space, touch } from '../../theme/tokens';
-import { TUTORIALS, isShortId } from '../../tutorial/manifest';
+import { isComingSoon, useTutorialCatalog } from '../../tutorial/manifest';
+import { PreloadTutorial } from '../../tutorial/useTutorialVideo';
 import { formatClock, nudgeHeadline } from '../../tutorial/stuckDetector';
 import { tutorials, useTutorialState } from '../../tutorial/tutorialStore';
 import { haptic } from '../../utils/haptics';
 import { Icon, PressableScale, Text } from '../ui';
-import { InlineTutorialPlayer } from './TutorialPlayer';
+import { TutorialPoster } from './TutorialPoster';
 
 /**
  * Where Zippy is, in the overlay's coordinates:
@@ -25,15 +26,15 @@ const GAP = 10;
 const MAX_W = 340;
 const THUMB_W = 72;
 const THUMB_H = 128;
-const PLAYER_H = 240;
 const CARET = 14;
 
 /**
  * Zippy's "drop a short" bubble (v1.3.0). Anchored next to Zippy — above / below a floating orb on its
  * side of the screen, or under the docked face in the header — and always fully on screen (clamped to
- * the safe area after measuring its own height, so it also fits a 360dp phone and the taller "watching"
- * state). Thumbnail + play glyph, "Watch" (compact inline player with expand-to-full-screen), "Not now",
- * and "Don't show again here". Pops in (instant with reduced motion) with a light haptic.
+ * the safe area after measuring its own height, so it also fits a 360dp phone). Streamed thumbnail +
+ * play glyph, "Watch" (opens the Reels-style shorts feed at this short), "Not now" and "Don't show
+ * again here". Pops in (instant with reduced motion) with a light haptic. While it is up, the short's
+ * player is preloaded (paused) so Watch starts fast.
  */
 export function TutorialNudgeBubble({ anchor }: { anchor: NudgeAnchor | null }) {
   const { nudge } = useTutorialState();
@@ -41,11 +42,11 @@ export function TutorialNudgeBubble({ anchor }: { anchor: NudgeAnchor | null }) 
   const insets = useSafeAreaInsets();
   const reduce = useReducedMotion();
   const [h, setH] = useState(0);
-  const [watching, setWatching] = useState(false);
   const pop = useSharedValue(0);
   const id = nudge?.id;
 
-  useEffect(() => { setWatching(false); setH(0); pop.value = 0; }, [id, pop]);
+  const { byId, failed } = useTutorialCatalog();
+  useEffect(() => { setH(0); pop.value = 0; }, [id, pop]);
   // Pop once measured (so it never flashes in the wrong place).
   const ready = !!nudge && !!anchor && h > 0;
   useEffect(() => {
@@ -56,8 +57,8 @@ export function TutorialNudgeBubble({ anchor }: { anchor: NudgeAnchor | null }) 
   }, [ready, id]);
   const popStyle = useAnimatedStyle(() => ({ opacity: Math.min(1, pop.value * 1.4), transform: [{ scale: 0.86 + 0.14 * pop.value }] }));
 
-  if (!nudge || !anchor || !isShortId(nudge.shortId)) return null;
-  const entry = TUTORIALS[nudge.shortId];
+  const entry = nudge ? byId[nudge.shortId] : undefined;
+  if (!nudge || !anchor || !entry) return null;
   const headline = nudgeHeadline(nudge.reason, entry.durationSec);
 
   // ---- placement (overlay coordinates) ----
@@ -91,7 +92,7 @@ export function TutorialNudgeBubble({ anchor }: { anchor: NudgeAnchor | null }) 
   }
 
   const close = () => { haptic.select(); tutorials.dismissNudge(); };
-  const watch = () => { haptic.tap(); setWatching(true); };
+  const watch = () => { haptic.tap(); tutorials.openShorts(entry.id); };
   return (
     <Animated.View
       onLayout={(e) => { const nh = Math.round(e.nativeEvent.layout.height); if (Math.abs(nh - h) > 1) setH(nh); }}
@@ -123,13 +124,12 @@ export function TutorialNudgeBubble({ anchor }: { anchor: NudgeAnchor | null }) 
         </View>
       </View>
 
-      {watching ? (
-        <InlineTutorialPlayer id={entry.id} height={PLAYER_H} onExpand={() => { tutorials.dismissNudge(); tutorials.play(entry.id); }} />
-      ) : (
+      {!isComingSoon(entry, failed) && <PreloadTutorial entry={entry} />}
+      {(
         <View style={{ flexDirection: 'row', gap: space.sm, alignItems: 'center' }}>
           <PressableScale onPress={watch} accessibilityRole="button" accessibilityLabel={`Watch ${entry.title}, ${formatClock(entry.durationSec)}`}
             style={{ width: THUMB_W, height: THUMB_H, borderRadius: radius.md, overflow: 'hidden', backgroundColor: colors.primaryDark }}>
-            <Image source={entry.thumb} resizeMode="cover" style={{ width: '100%', height: '100%' }} accessibilityIgnoresInvertColors />
+            <TutorialPoster entry={entry} variant="thumb" mark={0} style={{ width: '100%', height: '100%' }} />
             <View pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, bottom: space.xs, alignItems: 'center' }}>
               <View style={{ width: 36, height: 36, borderRadius: 18, backgroundColor: 'rgba(0,0,0,0.5)', borderWidth: 2, borderColor: 'rgba(255,255,255,0.9)', alignItems: 'center', justifyContent: 'center' }}>
                 <Icon name="play" size={20} color={colors.onPrimary} style={{ marginLeft: 2 }} />
@@ -148,9 +148,9 @@ export function TutorialNudgeBubble({ anchor }: { anchor: NudgeAnchor | null }) 
       )}
 
       <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: space.xs }}>
-        <PressableScale onPress={close} accessibilityRole="button" accessibilityLabel={watching ? 'Close the how-to' : 'Not now'}
+        <PressableScale onPress={close} accessibilityRole="button" accessibilityLabel="Not now"
           style={{ minHeight: touch.min - 8, justifyContent: 'center', paddingHorizontal: space.sm, borderRadius: radius.pill, borderWidth: 1.5, borderColor: colors.border }}>
-          <Text variant="label" color={colors.text} maxFontSizeMultiplier={fontScaleCap.control}>{watching ? 'Close' : 'Not now'}</Text>
+          <Text variant="label" color={colors.text} maxFontSizeMultiplier={fontScaleCap.control}>Not now</Text>
         </PressableScale>
         <PressableScale onPress={() => { haptic.select(); tutorials.dontShowAgain(nudge.screen); }} accessibilityRole="button"
           accessibilityLabel="Don't show again here" accessibilityHint="Zippy won't offer how-to videos on this screen again"

@@ -379,7 +379,8 @@ export function ZippyBubble({ route }: { route?: string }) {
   });
 
   const floating = phase === 'floating';
-  const showOverlay = floating || phase === 'docking' || phase === 'returning';
+  // The shorts feed is full-screen video: no floating Zippy (or nudge bubble) over it.
+  const showOverlay = (floating || phase === 'docking' || phase === 'returning') && route !== 'ShortsFeed';
   // Sheet menu: dock (hide) a floating Zippy, or float a docked one.
   const toggleDock = () => {
     setOpen(false);
