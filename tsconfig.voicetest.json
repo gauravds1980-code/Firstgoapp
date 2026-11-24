@@ -7,8 +7,8 @@
     "esModuleInterop": true,
     "skipLibCheck": true,
     "types": ["node"],
-    "rootDir": "src/voice",
+    "rootDir": "src",
     "outDir": ".voicetest"
   },
-  "files": ["src/voice/__tests__/voiceLogic.test.ts"]
+  "files": ["src/voice/__tests__/voiceLogic.test.ts", "src/tutorial/__tests__/stuckDetector.test.ts"]
 }
