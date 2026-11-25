@@ -3,8 +3,8 @@ import { Platform, RefreshControl, ScrollView, View } from 'react-native';
 import { useNavigation, useRoute } from '@react-navigation/native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { casesFor, invoicesFor, rcCasesFor, taInfFor } from '../services/business';
-import { inRange, useDateRange, useInvoices, useRcCases } from '../state/stores';
+import { availableOf, casesFor, invoicesFor, rcCasesFor, taInfFor } from '../services/business';
+import { inRange, useDateRange, useInvoices, useRcCases, useTaInf, useWcApplication } from '../state/stores';
 import { inrShort } from '../components/business';
 import type { RootStackParamList } from '../navigation/types';
 import { Badge, ButtonLabel, Card, EmptyState, ErrorState, Icon, IconName, Pill, PressableScale, Segmented, Skeleton, Text } from '../components/ui';
@@ -55,6 +55,9 @@ export default function HomeScreen() {
   const invSeed = React.useMemo(() => invoicesFor(cases), [cases]);
   const [rc] = useRcCases(dealerId, rcSeed);
   const invoices = useInvoices(dealerId, invSeed);
+  // Live TA / INF balances from the shared store (same source as the TA / INF screen).
+  const facility = useTaInf(session?.dealerId, () => taInfFor(profile));
+  const wcApp = useWcApplication(session?.dealerId);
   // Tiles use the SAME source and date range (shared date filter) as the Payouts / Portfolio / Cases screens,
   // so a tile never says 72 when the screen behind it says 21.
   const [range] = useDateRange();
@@ -69,13 +72,18 @@ export default function HomeScreen() {
       { route: 'Cases', label: 'Cases done', icon: 'check-decagram-outline', color: colors.tileNavy, count: 0, sub: `${cs.length} disbursed · ${when}` },
       { route: 'RcPendency', label: 'RC pendency', icon: 'card-account-details-outline', color: colors.tileMaroon, count: rc.filter((c) => c.status === 'Pending').length, sub: 'pending RCs' },
     ];
-    if (profile?.hasTaInf) {
-      const l = taInfFor(profile);
-      const avail = l.reduce((a, x) => a + x.sanctioned - x.utilised, 0);
-      t.push({ route: 'TaInf', label: 'TA / INF limits', icon: 'warehouse', color: colors.primaryDark, count: 0, sub: `${inrShort(avail)} available` });
+    if (profile?.hasTaInf && facility !== null) {
+      const inf = profile.facilityType === 'INF';
+      t.push({ route: 'TaInf', label: inf ? 'Inventory Funding' : 'Trade Advance', icon: inf ? 'warehouse' : 'swap-horizontal-bold', color: colors.primaryDark,
+        count: facility ? facility.tranches.filter((x) => x.status === 'overdue').length : 0, sub: facility ? `${inrShort(availableOf(facility))} available` : 'Loading…',
+        chip: facility ? (facility.enhancement ? 'Enhancement requested' : 'Enhance my limit') : undefined });
+    } else if (profile) {
+      // No TA / INF yet: the same route opens the "Avail a limit" comparison and apply flow.
+      t.push({ route: 'TaInf', label: 'Get working capital', icon: 'cash-plus', color: colors.primaryDark, count: 0,
+        sub: wcApp ? `Application submitted · ${wcApp.facility}` : 'Apply for Trade Advance or INF', chip: wcApp ? 'Pending' : undefined });
     }
     return t;
-  }, [profile, cases, invoices, rc, range]);
+  }, [profile, cases, invoices, rc, range, facility, wcApp]);
 
   // Section-aware Zippy help: which Home block is in view.
   const sec = useSectionTracker<'start' | 'today' | 'loans' | 'actions' | 'payouts'>('start');
@@ -310,22 +318,30 @@ function Section({ title, link, onLink, children, onLayout }: { title: string; l
   );
 }
 
-type Tile = { route: keyof RootStackParamList; label: string; icon: IconName; color: string; count: number; sub: string };
+type Tile = { route: keyof RootStackParamList; label: string; icon: IconName; color: string; count: number; sub: string; chip?: string };
 
 function ActionTile({ action, onPress }: { action: Tile | null; onPress: () => void }) {
   if (!action) return <View style={{ width: '48%', flexGrow: 1 }}><Skeleton h={104} r={radius.lg} /></View>;
   return (
-    <PressableScale onPress={onPress} accessibilityRole="button" accessibilityLabel={`${action.label}${action.count ? `, ${action.count} pending` : ''}`}
+    <PressableScale onPress={onPress} accessibilityRole="button" accessibilityLabel={`${action.label}${action.count ? `, ${action.count} pending` : ''}${action.chip ? `, ${action.chip}` : ''}`}
       style={[{ width: '48%', flexGrow: 1, minHeight: 104, backgroundColor: action.color, borderRadius: radius.lg, padding: space.md, justifyContent: 'space-between', overflow: IOS ? 'visible' : 'hidden' }, elevation.card as object]}>
       <View style={{ flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between' }}>
         <View style={{ width: 40, height: 40, borderRadius: radius.md, backgroundColor: 'rgba(255,255,255,0.18)', alignItems: 'center', justifyContent: 'center' }}>
           <Icon name={action.icon} size={22} color={colors.onPrimary} />
         </View>
-        {action.count > 0 && (
-          <View style={{ minWidth: 26, height: 26, borderRadius: 13, paddingHorizontal: 7, backgroundColor: colors.accent, alignItems: 'center', justifyContent: 'center' }}>
-            <Text variant="label" color={colors.text}>{action.count}</Text>
-          </View>
-        )}
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs, flexShrink: 1 }}>
+          {action.chip ? (
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, flexShrink: 1, paddingHorizontal: space.xs, paddingVertical: 2, borderRadius: radius.pill, backgroundColor: 'rgba(255,255,255,0.18)' }}>
+              <Icon name={action.chip === 'Enhance my limit' ? 'trending-up' : 'clock-outline'} size={14} color={colors.onPrimary} />
+              <Text variant="caption" color={colors.onPrimary} numberOfLines={1} maxFontSizeMultiplier={fontScaleCap.compact} style={{ flexShrink: 1 }}>{action.chip}</Text>
+            </View>
+          ) : null}
+          {action.count > 0 && (
+            <View style={{ minWidth: 26, height: 26, borderRadius: 13, paddingHorizontal: 7, backgroundColor: colors.accent, alignItems: 'center', justifyContent: 'center' }}>
+              <Text variant="label" color={colors.text}>{action.count}</Text>
+            </View>
+          )}
+        </View>
       </View>
       <View>
         <Text variant="bodyStrong" color={colors.onPrimary} numberOfLines={1}>{action.label}</Text>

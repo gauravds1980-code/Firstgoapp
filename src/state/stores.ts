@@ -1,7 +1,7 @@
 import { fmtDayMonth } from '../services/business';
 /** Tiny shared stores (no extra deps): date filter shared by Payouts / Portfolio / Cases, and RC pendency state for the Home badge. */
-import { useCallback, useMemo, useSyncExternalStore } from 'react';
-import { Invoice, InvoiceStatus, RcCase, TODAY } from '../services/business';
+import { useCallback, useEffect, useMemo, useSyncExternalStore } from 'react';
+import { Invoice, InvoiceStatus, Limit, RcCase, TODAY, Tranche, trancheStatus, WcApplication } from '../services/business';
 import { secureStorage } from '../utils/secureStorage';
 
 function createStore<T>(initial: T) {
@@ -58,15 +58,23 @@ function save<T>(key: string, v: Record<string, T>) {
 }
 
 const hydrated = new Map<string, Promise<void>>();
-/** Load a dealer's saved claims + RC submissions once per launch. Await before showing signed-in screens. */
+/** Load a dealer's saved claims, RC submissions, TA / INF facility and working-capital application once per launch. Await before showing signed-in screens. */
 export function hydrateDealerStores(dealerId: string): Promise<void> {
   if (!persistable(dealerId)) return Promise.resolve();
   let p = hydrated.get(dealerId);
   if (!p) {
-    p = Promise.all([load<InvoiceClaim>(keyFor(CLAIMS_KEY, dealerId)), load<RcSubmission>(keyFor(RC_KEY, dealerId))]).then(([claims, rcs]) => {
+    const raw = (key: string) => secureStorage.get(key).catch(() => null);
+    p = Promise.all([
+      load<InvoiceClaim>(keyFor(CLAIMS_KEY, dealerId)), load<RcSubmission>(keyFor(RC_KEY, dealerId)),
+      raw(TAINF_KEY(dealerId)), raw(WC_KEY(dealerId)),
+    ]).then(([claims, rcs, tainf, wc]) => {
       // Anything changed in memory meanwhile wins over the saved copy.
       invoiceStore.set((o) => ({ ...o, [dealerId]: { ...claims, ...o[dealerId] } }));
       rcStore.set((o) => ({ ...o, [dealerId]: { ...rcs, ...o[dealerId] } }));
+      const limit = reviveLimit(tainf);
+      if (limit) taInfStore.set((o) => (o[dealerId] ? o : { ...o, [dealerId]: limit }));
+      const app = parseApplication(wc);
+      wcApplyStore.set((o) => (o[dealerId] ? o : { ...o, [dealerId]: app }));
     });
     hydrated.set(dealerId, p);
   }
@@ -115,4 +123,83 @@ export function useRcCases(dealerId: string, seed: RcCase[]): [RcCase[], (fn: (p
     if (persistable(dealerId)) save(keyFor(RC_KEY, dealerId), rcStore.get()[dealerId] ?? {});
   }, [dealerId, seed]);
   return [cases, setCases];
+}
+
+/*
+ * TA / INF facility (keyed by dealer id). The live Limit — balances and tranches — that the Home tile
+ * and the TA / INF screen both read. The saved copy is loaded by hydrateDealerStores before the first
+ * signed-in paint; a dealer with no saved state starts from the mock generator, and saved drawdowns /
+ * repayments are never re-seeded over (no flash of the full seeded limit).
+ */
+export const taInfStore = createStore<Record<string, Limit>>({});
+const safeKey = (dealerId: string) => dealerId.replace(/[^A-Za-z0-9._-]/g, '_');
+const TAINF_KEY = (dealerId: string) => `firstgo.tainf.${safeKey(dealerId)}`;
+
+type SavedTranche = Omit<Tranche, 'due' | 'paidOn'> & { due: string; paidOn?: string };
+export function reviveLimit(raw: string | null): Limit | null {
+  if (!raw) return null;
+  try {
+    const l = JSON.parse(raw) as Omit<Limit, 'tranches'> & { tranches: SavedTranche[] };
+    if (!l || (l.key !== 'TA' && l.key !== 'INF') || !Array.isArray(l.tranches) || typeof l.utilised !== 'number') return null;
+    const tranches = l.tranches.map((t): Tranche => {
+      const x: Tranche = { ...t, due: new Date(t.due), paidOn: t.paidOn ? new Date(t.paidOn) : undefined };
+      return { ...x, status: trancheStatus(x) };
+    });
+    return { ...l, tranches };
+  } catch { return null; }
+}
+
+/**
+ * The facility to show: the live (saved / updated) one when it matches the dealer's facility type,
+ * else the seed. A saved limit for another facility type (profile changed) is stale. PURE.
+ */
+export function pickLimit(live: Limit | undefined, seed: Limit | null): Limit | null {
+  if (!seed) return null;
+  return live && live.key === seed.key ? live : seed;
+}
+
+/**
+ * Live facility for a dealer: `null` when the dealer has no TA / INF. `seed` is the mock generator for
+ * that dealer (taInfFor(profile)). Kept as `Limit | null | undefined` for callers' loading states.
+ */
+export function useTaInf(dealerId: string | undefined, seed: () => Limit | null): Limit | null | undefined {
+  const all = useSyncExternalStore(taInfStore.subscribe, taInfStore.get, taInfStore.get);
+  const id = dealerId ?? 'anon';
+  const live = all[id];
+  const s = seed();
+  const shown = pickLimit(live, s);
+  // Put the seed in the store so drawdowns / repayments have a base to apply to.
+  useEffect(() => { if (shown && shown !== live) taInfStore.set((p) => (p[id] === live ? { ...p, [id]: shown } : p)); }, [id, shown, live]);
+  return shown;
+}
+
+/** Apply a drawdown / repayment: subscribers update immediately, then the new state is persisted. */
+export function updateTaInf(dealerId: string | undefined, fn: (l: Limit) => Limit) {
+  const id = dealerId ?? 'anon';
+  const cur = taInfStore.get()[id];
+  if (!cur) return;
+  const next = fn(cur);
+  taInfStore.set((p) => ({ ...p, [id]: next }));
+  if (persistable(id)) secureStorage.set(TAINF_KEY(id), JSON.stringify(next)).catch(() => {});
+}
+
+/*
+ * Working-capital application for a dealer with no TA / INF (keyed by dealer id, persisted, hydrated
+ * in hydrateDealerStores). One application at a time: once submitted, both Apply CTAs show the pending state.
+ */
+export const wcApplyStore = createStore<Record<string, WcApplication | null>>({});
+const WC_KEY = (dealerId: string) => `firstgo.wcapply.${safeKey(dealerId)}`;
+export function parseApplication(raw: string | null): WcApplication | null {
+  if (!raw) return null;
+  try { const a = JSON.parse(raw) as WcApplication; return a && typeof a.ref === 'string' && (a.facility === 'TA' || a.facility === 'INF') ? a : null; } catch { return null; }
+}
+/** The dealer's pending application, or `null` when they have not applied. */
+export function useWcApplication(dealerId: string | undefined): WcApplication | null | undefined {
+  const all = useSyncExternalStore(wcApplyStore.subscribe, wcApplyStore.get, wcApplyStore.get);
+  return all[dealerId ?? 'anon'] ?? null;
+}
+export function saveWcApplication(dealerId: string | undefined, a: WcApplication) {
+  const id = dealerId ?? 'anon';
+  wcApplyStore.set((p) => ({ ...p, [id]: a }));
+  if (persistable(id)) secureStorage.set(WC_KEY(id), JSON.stringify(a)).catch(() => {});
 }

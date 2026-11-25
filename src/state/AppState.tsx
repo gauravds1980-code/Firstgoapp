@@ -55,9 +55,16 @@ function defaultProduct(p: DealerProfile | null | undefined): ProductId {
 }
 const oemOf = (p: DealerProfile | null | undefined) => (p && p.type !== 'multiBrand' ? p.oem : undefined);
 
-/** Sessions saved before v1.1 have no profile — derive it from the mock dealer master. */
+/**
+ * Sessions saved before v1.1 have no profile — derive it from the mock dealer master. Sessions saved
+ * before v1.3.0 have no `facilityType` — backfill it (and keep `hasTaInf` in sync with it).
+ */
 function withProfile(s: DealerSession): DealerSession {
-  return s.profile && 'hasTaInf' in s.profile ? s : { ...s, profile: mockDealerProfile(s.mobile).profile };
+  if (!s.profile || !('hasTaInf' in s.profile)) return { ...s, profile: mockDealerProfile(s.mobile).profile };
+  const profile: DealerProfile = s.profile;
+  if (profile.facilityType !== undefined) return s;
+  const facilityType = mockDealerProfile(s.mobile).profile.facilityType;
+  return { ...s, profile: { ...profile, facilityType, hasTaInf: facilityType != null } };
 }
 
 interface Ctx {
