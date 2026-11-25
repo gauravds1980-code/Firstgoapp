@@ -239,7 +239,7 @@ export default function HomeScreen() {
                 <Icon name="bank-transfer-in" size={24} color={colors.success} />
               </View>
               <View style={{ flex: 1, minWidth: 0 }}>
-                <Text variant="caption" color={colors.textSecondary}>Credited today · settlement a/c ••4321</Text>
+                <ZippyAvoid style={{ alignSelf: 'flex-start', maxWidth: '100%' }}><Text variant="caption" color={colors.textSecondary}>Credited today · settlement a/c ••4321</Text></ZippyAvoid>
                 {data ? <ZippyAvoid style={{ alignSelf: 'flex-start', maxWidth: '100%' }}><Text variant="display" color={colors.text} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7} maxFontSizeMultiplier={fontScaleCap.compact}>{inr(payoutsToday)}</Text></ZippyAvoid> : <Skeleton w={120} h={32} />}
               </View>
             </View>
@@ -247,7 +247,7 @@ export default function HomeScreen() {
             <PressableScale onPress={() => nav.navigate('Payouts')} accessibilityRole="button"
               accessibilityLabel={`Advance payout: ${inr(advance.available)} available${advance.outstanding > 0 ? `, ${inr(advance.outstanding)} outstanding` : ''}. Open Payouts`}
               style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm, borderTopWidth: 1, borderTopColor: colors.border, paddingTop: space.sm, minHeight: touch.min }}>
-              <Icon name="cash-fast" size={22} color={colors.primary} />
+              <ZippyAvoid weight="soft"><Icon name="cash-fast" size={22} color={colors.primary} /></ZippyAvoid>
               <View style={{ flex: 1, minWidth: 0 }}>
                 <Text variant="label" numberOfLines={1}>Advance payout · {inrShort(advance.available)} available</Text>
                 <Text variant="caption" color={colors.textSecondary} numberOfLines={1}>{advance.outstanding > 0 ? `${inr(advance.outstanding)} outstanding` : `Up to 3 × your monthly average`}</Text>
@@ -260,7 +260,7 @@ export default function HomeScreen() {
             {payouts?.slice(0, 2).map((po) => (
               <View key={po.utr} style={{ flexDirection: 'row', alignItems: 'center', borderTopWidth: 1, borderTopColor: colors.border, paddingTop: space.sm, gap: space.sm }}>
                 <View style={{ flex: 1, minWidth: 0 }}>
-                  <Text variant="label" numberOfLines={1}>{inr(po.amount)} · {po.lan}</Text>
+                  <ZippyAvoid style={{ alignSelf: 'flex-start', maxWidth: '100%' }}><Text variant="label" numberOfLines={1}>{inr(po.amount)} · {po.lan}</Text></ZippyAvoid>
                   <Text variant="caption" color={colors.textSecondary} numberOfLines={1}>{po.when}</Text>
                   {po.utr ? (
                     <ZippyAvoid style={{ alignSelf: 'flex-start', maxWidth: '100%' }}>

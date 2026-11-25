@@ -43,8 +43,13 @@ export default function PortfolioScreen() {
         </View>
         {split.map((s) => (
           <View key={s.b} style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
-            <View style={{ width: 12, height: 12, borderRadius: 3, backgroundColor: BUCKET_COLOR[s.b] }} />
-            <Text variant="body" style={{ flex: 1 }}>{s.b === 'Current' ? 'Current (0 DPD)' : `${s.b} DPD`}</Text>
+            {/* Legend swatch + bucket name: an avoid-rect hugging the text, like the value column. */}
+            <View style={{ flex: 1, alignItems: 'flex-start' }}>
+              <ZippyAvoid style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
+                <View style={{ width: 12, height: 12, borderRadius: 3, backgroundColor: BUCKET_COLOR[s.b] }} />
+                <Text variant="body">{s.b === 'Current' ? 'Current (0 DPD)' : `${s.b} DPD`}</Text>
+              </ZippyAvoid>
+            </View>
             {/* Value column is an avoid-rect, so floating Zippy never covers "21 · ₹…". */}
             <ZippyAvoid><Text variant="label" color={colors.textSecondary}>{s.n} · {inrShort(s.pos)}</Text></ZippyAvoid>
           </View>

@@ -61,10 +61,10 @@ export default function HelpScreen() {
         </ZippyAvoid>
       </PressableScale>
 
-      <View style={{ gap: space.xs }}>
+      <ZippyAvoid style={{ gap: space.xs, alignSelf: 'flex-start', maxWidth: '100%' }}>
         <Text variant="h2" accessibilityRole="header">Short how-tos</Text>
         <Text variant="caption" color={colors.textSecondary}>One for every step. Swipe through them like reels.</Text>
-      </View>
+      </ZippyAvoid>
 
       {grid ? (
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.sm }}>

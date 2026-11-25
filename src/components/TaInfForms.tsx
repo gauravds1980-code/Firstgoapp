@@ -136,7 +136,7 @@ const COMPARE: { label: string; ta: string; inf: string }[] = [
   { label: 'Can you disburse?', ta: 'Yes, in tranches', inf: 'No, OEM-drawn' },
   { label: 'Repayment', ta: 'Per tranche, in full', inf: 'Per tranche, in full' },
   { label: 'Suits', ta: 'Dealers who buy inventory themselves', inf: 'Dealers whose OEM pulls funding on invoice' },
-  { label: 'Tenure (example)', ta: 'e.g. 30-day rolling', inf: 'e.g. 60 days per drawdown' },
+  { label: 'Typical tenure', ta: 'e.g. 30-day rolling', inf: 'e.g. 60 days per drawdown' },
   { label: 'Interest-free days', ta: 'Set at sanction (if any)', inf: 'Set at sanction (if any)' },
 ];
 
