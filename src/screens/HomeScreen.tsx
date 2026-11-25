@@ -72,7 +72,7 @@ export default function HomeScreen() {
     const t: Tile[] = [
       { route: 'Payouts', label: 'Payouts', icon: 'cash-multiple', color: colors.tileMustard, count: unclaimed.length, sub: `${inrShort(unclaimed.reduce((a, i) => a + i.amount, 0))} to claim`, sub2: advanceLine },
       { route: 'Portfolio', label: 'Portfolio', icon: 'chart-donut', color: colors.tileTeal, count: 0, sub: `${cs.filter((c) => c.pos > 0).length} active · ${when}` },
-      { route: 'Cases', label: 'Cases done', icon: 'check-decagram-outline', color: colors.tileNavy, count: 0, sub: `${cs.length} disbursed · ${when}` },
+      { route: 'Cases', label: 'Cases done', icon: 'check-decagram-outline', color: colors.tileNavy, count: 0, sub: `${cs.length} loans · ${when}` },
       { route: 'RcPendency', label: 'RC pendency', icon: 'card-account-details-outline', color: colors.tileMaroon, count: rc.filter((c) => c.status === 'Pending').length, sub: 'pending RCs' },
     ];
     if (profile?.hasTaInf && facility !== null) {
@@ -317,7 +317,9 @@ function Section({ title, link, onLink, children, onLayout }: { title: string; l
       {/* v1.3.0: the link is an avoid-rect, so floating Zippy moves off it (no reserved right lane any more).
           Rows without a link drop the 48dp touch height to keep Home compact. */}
       <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: link ? touch.min : 0 }}>
-        <Text variant="h2" accessibilityRole="header" numberOfLines={1} maxFontSizeMultiplier={fontScaleCap.compact} style={{ flexShrink: 1 }}>{title}</Text>
+        <ZippyAvoid weight="soft" style={{ flexShrink: 1 }}>
+          <Text variant="h2" accessibilityRole="header" numberOfLines={1} maxFontSizeMultiplier={fontScaleCap.compact}>{title}</Text>
+        </ZippyAvoid>
         {link && (
           <ZippyAvoid style={{ flexShrink: 0 }}>
             <PressableScale onPress={onLink} accessibilityRole="link" accessibilityLabel={`${link} ${title}`} style={{ flexDirection: 'row', alignItems: 'center', minHeight: touch.min, paddingLeft: space.md }}>
@@ -366,19 +368,24 @@ function ActionTile({ action, onPress }: { action: Tile | null; onPress: () => v
   );
 }
 
-/** Help & tutorials entry: play glyph, title, one-line hint; floating Zippy keeps off the chevron (ZippyAvoid). */
+/**
+ * Help & tutorials entry: play glyph, title, one-line hint. Floating Zippy keeps off the title, hint and
+ * chevron (hard) and only rests on the decorative play glyph if nothing else is free (soft).
+ */
 function HelpRow({ onPress }: { onPress: () => void }) {
   return (
     <PressableScale onPress={onPress} accessibilityRole="button" accessibilityLabel="Help and tutorials. Short how-to videos for every step"
       style={{ minHeight: 64, flexDirection: 'row', alignItems: 'center', gap: space.sm, paddingLeft: space.sm, paddingRight: space.sm, paddingVertical: space.xs, borderRadius: radius.lg, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border }}>
-      <View style={{ width: 44, height: 44, borderRadius: radius.md, backgroundColor: colors.aiUser, alignItems: 'center', justifyContent: 'center' }}>
+      <ZippyAvoid weight="soft" style={{ width: 44, height: 44, borderRadius: radius.md, backgroundColor: colors.aiUser, alignItems: 'center', justifyContent: 'center' }}>
         <Icon name="play-circle" size={26} color={colors.accent} />
-      </View>
-      <View style={{ flex: 1, minWidth: 0 }}>
-        <Text variant="bodyStrong" numberOfLines={1} maxFontSizeMultiplier={fontScaleCap.compact}>Help & tutorials</Text>
-        <Text variant="caption" color={colors.textSecondary} numberOfLines={1} maxFontSizeMultiplier={fontScaleCap.compact}>Short how-to videos for every step</Text>
-      </View>
-      <ZippyAvoid><Icon name="chevron-right" size={22} color={colors.textSecondary} /></ZippyAvoid>
+      </ZippyAvoid>
+      <ZippyAvoid style={{ flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
+        <View style={{ flex: 1, minWidth: 0 }}>
+          <Text variant="bodyStrong" numberOfLines={1} maxFontSizeMultiplier={fontScaleCap.compact}>Help & tutorials</Text>
+          <Text variant="caption" color={colors.textSecondary} numberOfLines={1} maxFontSizeMultiplier={fontScaleCap.compact}>Short how-to videos for every step</Text>
+        </View>
+        <Icon name="chevron-right" size={22} color={colors.textSecondary} />
+      </ZippyAvoid>
     </PressableScale>
   );
 }

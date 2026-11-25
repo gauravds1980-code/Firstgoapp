@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { View } from 'react-native';
-import { ADVANCE_FEE_PCT, ADVANCE_MIN, ADVANCE_STEP, advanceFee, recoverySchedule, transferAdvance } from '../services/business';
+import { ADVANCE_FEE_PCT, ADVANCE_MIN, ADVANCE_STEP, advanceFee, advanceRange, recoverySchedule, transferAdvance } from '../services/business';
 import { AdvanceRecord, recordAdvance } from '../state/stores';
 import { colors, radius, space, touch } from '../theme/tokens';
 import { inr } from '../utils/finance';
@@ -15,8 +15,6 @@ import { Button, Card, Field, Icon, PressableScale, ReadOnlyRow, Text } from './
 export interface AdvanceState { months: { label: string; amt: number }[]; avg: number; limit: number; outstanding: number; available: number; records: AdvanceRecord[] }
 
 const tab = { fontVariant: ['tabular-nums' as const] };
-/** 50% of available, snapped down to the step; null when that is under the minimum. */
-const halfOf = (avail: number) => { const h = Math.floor(avail / 2 / ADVANCE_STEP) * ADVANCE_STEP; return h >= ADVANCE_MIN ? h : null; };
 
 /**
  * Advance payout on the Payouts screen: transparent limit (3 × average of the chart's last 3 months),
@@ -25,7 +23,7 @@ const halfOf = (avail: number) => { const h = Math.floor(avail / 2 / ADVANCE_STE
  */
 export function AdvancePayoutCard({ dealerId, a, account }: { dealerId: string; a: AdvanceState; account: string }) {
   const avail = a.available;
-  const enabled = avail >= ADVANCE_MIN;
+  const { enabled, half } = advanceRange(avail);
   const [amount, setAmount] = useState(ADVANCE_MIN);
   const [text, setText] = useState(String(ADVANCE_MIN));
   const [open, setOpen] = useState(false);
@@ -34,18 +32,22 @@ export function AdvancePayoutCard({ dealerId, a, account }: { dealerId: string; 
   useEffect(() => { if (amount > avail) set(Math.max(ADVANCE_MIN, avail)); }, [avail]); // eslint-disable-line react-hooks/exhaustive-deps
   const valid = enabled && Number.isInteger(amount) && amount >= ADVANCE_MIN && amount <= avail;
   const error = !enabled ? undefined : !text ? 'Enter an amount' : amount < ADVANCE_MIN ? `Minimum advance is ${inr(ADVANCE_MIN)}` : amount > avail ? `Only ${inr(avail)} is available` : undefined;
-  const half = halfOf(avail);
   const pick = (v: number) => { haptic.select(); set(v); };
 
   return (
     <Card style={{ gap: space.sm }}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
-        <View style={{ width: 40, height: 40, borderRadius: radius.md, backgroundColor: colors.primaryTint, alignItems: 'center', justifyContent: 'center' }}>
+        {/* Decorative icon: Zippy may rest on it only if nothing better is free (soft). */}
+        <ZippyAvoid weight="soft" style={{ width: 40, height: 40, borderRadius: radius.md, backgroundColor: colors.primaryTint, alignItems: 'center', justifyContent: 'center' }}>
           <Icon name="cash-fast" size={22} color={colors.primary} />
-        </View>
+        </ZippyAvoid>
+        {/* Two short lines so neither wraps mid-phrase at 360dp. The avoid-rect hugs the text (not the
+            empty space to its right), so Zippy never covers it but can still use that whitespace. */}
         <View style={{ flex: 1, minWidth: 0 }}>
-          <Text variant="label" color={colors.textSecondary}>ADVANCE PAYOUT</Text>
-          <Text variant="caption" color={colors.textSecondary}>Get future payouts early, recovered from them</Text>
+          <ZippyAvoid style={{ alignSelf: 'flex-start', maxWidth: '100%' }}>
+            <Text variant="label" color={colors.textSecondary}>ADVANCE PAYOUT</Text>
+            <Text variant="caption" color={colors.textSecondary}>{'Take future payouts early.\nRecovered from later credits.'}</Text>
+          </ZippyAvoid>
         </View>
       </View>
 
@@ -60,30 +62,33 @@ export function AdvancePayoutCard({ dealerId, a, account }: { dealerId: string; 
       </ZippyAvoid>
 
       {enabled ? (
-        <ZippyAvoid weight="soft" style={{ gap: space.sm }}>
-          <Text variant="display" style={tab} accessibilityLiveRegion="polite">{inr(amount)}</Text>
+        <View style={{ gap: space.sm }}>
+          <ZippyAvoid style={{ alignSelf: 'flex-start' }}><Text variant="display" style={tab} accessibilityLiveRegion="polite">{inr(amount)}</Text></ZippyAvoid>
           {avail > ADVANCE_MIN ? (
             <>
               <ZippyAvoid>
                 <Slider label="Advance amount" value={Math.min(Math.max(amount, ADVANCE_MIN), avail)} min={ADVANCE_MIN} max={avail} step={ADVANCE_STEP}
                   onChange={(v) => set(v >= avail - ADVANCE_STEP / 2 ? avail : v)} />
               </ZippyAvoid>
-              <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+              {/* Min / Max labels, the amount field and the quick chips are all avoid-rects (Max stays visible and tappable). */}
+              <ZippyAvoid style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
                 <Text variant="caption" color={colors.textSecondary}>Min {inrShort(ADVANCE_MIN)}</Text>
                 <Text variant="caption" color={colors.textSecondary}>Max {inrShort(avail)}</Text>
-              </View>
-              <Field label="Amount" prefix="₹" keyboardType="number-pad" value={text} maxLength={9} error={error}
-                onChangeText={(v) => { const d = v.replace(/\D/g, ''); setText(d); setAmount(d ? Number(d) : 0); }} />
-              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.xs }}>
+              </ZippyAvoid>
+              <ZippyAvoid>
+                <Field label="Amount" prefix="₹" keyboardType="number-pad" value={text} maxLength={9} error={error}
+                  onChangeText={(v) => { const d = v.replace(/\D/g, ''); setText(d); setAmount(d ? Number(d) : 0); }} />
+              </ZippyAvoid>
+              <ZippyAvoid style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.xs }}>
                 <Chip label="₹30k" on={amount === ADVANCE_MIN} onPress={() => pick(ADVANCE_MIN)} />
                 {half !== null && <Chip label="50%" on={amount === half} onPress={() => pick(half)} />}
                 <Chip label="Max" on={amount === avail} onPress={() => pick(avail)} />
-              </View>
+              </ZippyAvoid>
             </>
           ) : (
             <Text variant="caption" color={colors.textSecondary}>Your available limit is exactly the {inr(ADVANCE_MIN)} minimum.</Text>
           )}
-        </ZippyAvoid>
+        </View>
       ) : (
         <View style={{ flexDirection: 'row', gap: space.xs, alignItems: 'flex-start', backgroundColor: colors.surfaceMuted, borderRadius: radius.md, padding: space.sm }}>
           <Icon name="information-outline" size={18} color={colors.textSecondary} />
@@ -94,7 +99,7 @@ export function AdvancePayoutCard({ dealerId, a, account }: { dealerId: string; 
       <ZippyAvoid>
         <Button label="Transfer funds" icon="bank-transfer-out" variant="brand" disabled={!valid} onPress={() => setOpen(true)} />
       </ZippyAvoid>
-      <Text variant="caption" color={colors.textSecondary}>Example terms. Recovered by netting off your future payouts.</Text>
+      <ZippyAvoid weight="soft"><Text variant="caption" color={colors.textSecondary}>Example terms. Recovered by netting off your future payouts.</Text></ZippyAvoid>
 
       <AdvanceSheet visible={open} amount={amount} a={a} account={account} dealerId={dealerId} onClose={() => setOpen(false)} />
     </Card>

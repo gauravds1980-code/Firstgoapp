@@ -13,8 +13,9 @@ import type { WindowRect } from './zippyStore';
  * Also here: per-route "hide floating Zippy" (e.g. Face KYC capture), restored when the flag clears.
  */
 
-/** Clearance (dp) kept between Zippy's body and an avoid-rect: the safe gutter around controls. */
-export const ZIPPY_AVOID_GAP = 8;
+import { type AvoidRect, ZIPPY_AVOID_GAP } from './zippyRest';
+export { ZIPPY_AVOID_GAP };
+export type { AvoidRect };
 
 type Entry = { route: string; weight: number; measure: (cb: (r: WindowRect | null) => void) => void };
 const entries = new Map<string, Entry>();
@@ -42,8 +43,6 @@ export function scrollZippyAvoid() {
 export function useZippyAvoidVersion(): number {
   return useSyncExternalStore(subscribe, getVersion, getVersion);
 }
-
-export type AvoidRect = WindowRect & { weight: number };
 
 /** Measure every avoid-rect registered for `route` (window coordinates). Zero-size rects are dropped. */
 export function measureZippyAvoid(route: string | undefined, cb: (rects: AvoidRect[]) => void) {
@@ -103,71 +102,6 @@ export function useZippyHidden(on: boolean) {
 }
 export function isZippyHidden(route?: string) { return !!route && (hidden.get(route) ?? 0) > 0; }
 
-// ---- Rest-spot picker (pure) --------------------------------------------------------------------
-
-export type Box = { left: number; top: number; right: number; bottom: number };
-export type RestInput = {
-  /** Avoid-rects in the overlay's coordinates. */
-  rects: AvoidRect[];
-  minX: number; maxX: number; minY: number; maxY: number;
-  /** Orb (top-left x, y) → everything Zippy draws (ride overhang, bob, shadow). */
-  body: (x: number, y: number) => Box;
-  /** Preferred side first. */
-  side: 'left' | 'right';
-  /** 'default': fresh screen, try the lowest spot on `side`, then upwards, then the other side.
-   *  'nudge':   stay put unless the current spot covers something, else move to the nearest clear spot. */
-  mode: 'default' | 'nudge';
-  from?: { x: number; y: number };
-  step?: number;
-  gap?: number;
-};
-export type Rest = { x: number; y: number; side: 'left' | 'right'; score: number };
-
-const overlap = (a: Box, b: Box) => Math.max(0, Math.min(a.right, b.right) - Math.max(a.left, b.left)) * Math.max(0, Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top));
-
-/** Weighted area of avoid-rects (inflated by the gutter) that Zippy's body would cover at (x, y). */
-export function zippyCoverScore(input: Pick<RestInput, 'rects' | 'body' | 'gap'>, x: number, y: number) {
-  const g = input.gap ?? ZIPPY_AVOID_GAP;
-  const b = input.body(x, y);
-  let s = 0;
-  for (const r of input.rects) s += r.weight * overlap(b, { left: r.x - g, top: r.y - g, right: r.x + r.width + g, bottom: r.y + r.height + g });
-  return s;
-}
-
-/**
- * Pick a resting spot for floating Zippy that covers no avoid-rect. Candidates sit on the two side
- * edges (Zippy always snaps to an edge) every `step` dp between minY and maxY. Returns null when
- * Zippy should stay where it is ('nudge' and the current spot is already clear or nothing is better).
- */
-export function pickZippyRest(input: RestInput): Rest | null {
-  const { minX, maxX, minY, maxY, side, mode, from } = input;
-  const step = input.step ?? 8;
-  const ys: number[] = [];
-  for (let y = maxY; y > minY; y -= step) ys.push(y);
-  ys.push(minY);
-  const sides: ('left' | 'right')[] = side === 'right' ? ['right', 'left'] : ['left', 'right'];
-  const xOf = (s: 'left' | 'right') => (s === 'right' ? maxX : minX);
-  let cands = sides.flatMap((s) => ys.map((y) => ({ x: xOf(s), y, side: s })));
-  if (mode === 'nudge') {
-    if (!from) return null;
-    const cur = zippyCoverScore(input, from.x, from.y);
-    if (cur === 0) return null;
-    // Nearest first; switching sides costs a little extra so Zippy prefers sliding along its own edge.
-    const cost = (c: { x: number; y: number; side: string }) => Math.abs(c.y - from.y) + (c.side === side ? 0 : 120);
-    cands = [...cands].sort((a, b) => cost(a) - cost(b));
-    let best: Rest | null = null;
-    for (const c of cands) {
-      const score = zippyCoverScore(input, c.x, c.y);
-      if (score === 0) return { ...c, score };
-      if (!best || score < best.score) best = { ...c, score };
-    }
-    return best && best.score < cur ? best : null;
-  }
-  let best: Rest | null = null;
-  for (const c of cands) {
-    const score = zippyCoverScore(input, c.x, c.y);
-    if (score === 0) return { ...c, score };
-    if (!best || score < best.score) best = { ...c, score };
-  }
-  return best;
-}
+// ---- Rest-spot picker: pure, in zippyRest.ts (unit-tested in Node) ----------------------------
+export { pickZippyRest, zippyCoverScore } from './zippyRest';
+export type { Box, Rest, RestInput } from './zippyRest';

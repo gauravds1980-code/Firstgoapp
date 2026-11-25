@@ -116,6 +116,22 @@ export function advanceLimit(invoices: Invoice[]) {
   return { months, avg, limit: avg * 3 };
 }
 
+/** Limit, outstanding (sum of open advances) and available = limit − outstanding (never negative). */
+export function advancePosition(invoices: Invoice[], outstandings: number[]) {
+  const { months, avg, limit } = advanceLimit(invoices);
+  const outstanding = outstandings.reduce((t, o) => t + o, 0);
+  return { months, avg, limit, outstanding, available: Math.max(0, limit - outstanding) };
+}
+
+/**
+ * What the Advance payout card offers: enabled only from ADVANCE_MIN; slider / field from ADVANCE_MIN
+ * to `available`; the 50% chip (snapped down to the step) only when it is at least ADVANCE_MIN.
+ */
+export function advanceRange(available: number): { enabled: boolean; min: number; max: number; half: number | null } {
+  const half = Math.floor(available / 2 / ADVANCE_STEP) * ADVANCE_STEP;
+  return { enabled: available >= ADVANCE_MIN, min: ADVANCE_MIN, max: available, half: half >= ADVANCE_MIN ? half : null };
+}
+
 /** Projected recovery: future monthly payouts (at the 3-month average) netted until `outstanding` is cleared. */
 export function recoverySchedule(outstanding: number, avg: number, maxMonths = 6): { label: string; netted: number; left: number }[] {
   const out: { label: string; netted: number; left: number }[] = [];
@@ -249,6 +265,9 @@ export function taInfFor(profile: DealerProfile | null): Limit | null {
     tranches: [tr('INF-3365', 'INF drawdown #3365 · OEM invoice', -12, 450000, true), tr('INF-3372', 'INF drawdown #3372 · OEM invoice', -3, 320000),
       tr('INF-3381', 'INF drawdown #3381 · OEM invoice', 6, 540000), tr('INF-3394', 'INF drawdown #3394 · OEM invoice', 19, 610000), tr('INF-3402', 'INF drawdown #3402 · OEM invoice', 41, 650000)] };
 }
+
+/** Only Trade Advance is drawn down by the dealer; Inventory Funding is drawn by the OEM (repay only). */
+export const canDisburse = (l: Pick<Limit, 'key' | 'drawnBy'>) => l.key === 'TA' && l.drawnBy === 'dealer';
 
 /** Interest for one drawdown over the facility tenor (simple interest, rounded to the rupee). */
 export const drawdownInterest = (l: Limit, amount: number) => Math.round((amount * l.roiPct * l.tenorDays) / (100 * 365));

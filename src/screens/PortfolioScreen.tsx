@@ -50,10 +50,11 @@ export default function PortfolioScreen() {
           </View>
         ))}
       </Card>
-      <View style={{ flexDirection: 'row', gap: space.xs, flexWrap: 'wrap' }}>
+      {/* Bucket filter chips: an avoid-rect, so floating Zippy never covers a chip. */}
+      <ZippyAvoid style={{ flexDirection: 'row', gap: space.xs, flexWrap: 'wrap' }}>
         <Chip label="All" on={bucket === 'All'} onPress={() => setBucket('All')} count={String(cases.length)} />
         {split.filter((s) => s.n > 0).map((s) => <Chip key={s.b} label={s.b} on={bucket === s.b} onPress={() => setBucket(s.b)} count={String(s.n)} />)}
-      </View>
+      </ZippyAvoid>
       <Card style={{ padding: 0 }}>
         {shown.length === 0 && (cases.length === 0
           ? <EmptyState icon="chart-donut" title="No active loans in this range" body="Loans you source appear here after disbursal. Widen the date range to see older loans."

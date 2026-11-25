@@ -9,7 +9,7 @@ import { copyUtr, useToast } from '../components/Toast';
 import { Chip, ExampleTag, inrShort } from '../components/business';
 import { Button, Card, Field, Icon, Pill, PressableScale, ReadOnlyRow, Segmented, Skeleton, Text } from '../components/ui';
 import {
-  applyDisburse, applyRepay, availableOf, FacilityType, daysFromToday, dueAfter, drawdownInterest, DRAWDOWN_STEP, dueIn30, fmtDate, Limit, MIN_DRAWDOWN,
+  applyDisburse, applyRepay, availableOf, canDisburse, FacilityType, daysFromToday, dueAfter, drawdownInterest, DRAWDOWN_STEP, dueIn30, fmtDate, Limit, MIN_DRAWDOWN,
   payTranches, requestDrawdown, sumOf, taInfFor, Tranche, TrancheStatus,
 } from '../services/business';
 import { useApp } from '../state/AppState';
@@ -53,7 +53,7 @@ export default function TaInfScreen() {
     );
   }
 
-  const isTA = limit.key === 'TA';
+  const isTA = canDisburse(limit);
   const avail = availableOf(limit);
   const unpaidIds = new Set(limit.tranches.filter((t) => t.status !== 'paid').map((t) => t.id));
   const sel = selected.filter((id) => unpaidIds.has(id));
@@ -84,7 +84,9 @@ export default function TaInfScreen() {
     <JourneyScreen title={title} titleInBody assistant="tainf" showTerms={false} footer={footer} toast={toast?.text} toastTone={toast?.tone}>
       <View style={{ gap: space.xxs }}>
         <Text variant="h1">{limit.name}</Text>
-        <Text variant="body" color={colors.textSecondary}>{isTA ? 'Trade Advance with IDFC FIRST' : 'Inventory Funding with IDFC FIRST · drawn by your OEM'}</Text>
+        <ZippyAvoid weight="soft" style={{ alignSelf: 'flex-start', maxWidth: '100%' }}>
+          <Text variant="body" color={colors.textSecondary}>{isTA ? 'Trade Advance with IDFC FIRST' : 'Inventory Funding with IDFC FIRST · drawn by your OEM'}</Text>
+        </ZippyAvoid>
         <ExampleTag />
       </View>
       {done && (
@@ -152,31 +154,35 @@ function LimitCard({ l, onEnhance }: { l: Limit; onEnhance: () => void }) {
   return (
     <Card style={{ gap: space.sm }}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
-        <View style={{ width: 44, height: 44, borderRadius: radius.md, backgroundColor: colors.primaryTint, alignItems: 'center', justifyContent: 'center' }}>
+        <ZippyAvoid weight="soft" style={{ width: 44, height: 44, borderRadius: radius.md, backgroundColor: colors.primaryTint, alignItems: 'center', justifyContent: 'center' }}>
           <Icon name={l.key === 'TA' ? 'swap-horizontal-bold' : 'warehouse'} size={22} color={colors.primary} />
-        </View>
+        </ZippyAvoid>
+        {/* Facility title, sanctioned / utilised / available, Enhance: floating Zippy keeps off all of them.
+            The title rect hugs the text, so the whitespace to its right stays usable. */}
         <View style={{ flex: 1 }}>
-          <Text variant="h3">{l.name} ({l.key})</Text>
-          <Text variant="caption" color={colors.textSecondary}>{l.tenor} · {l.roi}</Text>
+          <ZippyAvoid style={{ alignSelf: 'flex-start', maxWidth: '100%' }}>
+            <Text variant="h3">{l.name} ({l.key})</Text>
+            <Text variant="caption" color={colors.textSecondary}>{l.tenor} · {l.roi}</Text>
+          </ZippyAvoid>
         </View>
       </View>
-      <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+      <ZippyAvoid style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
         <Metric label="Sanctioned" value={inrShort(l.sanctioned)} />
         <Metric label="Utilised" value={inrShort(l.utilised)} />
         <Metric label="Available" value={inrShort(availableOf(l))} tone={colors.success} />
-      </View>
-      <EnhanceChip l={l} onPress={onEnhance} />
+      </ZippyAvoid>
+      <ZippyAvoid style={{ alignSelf: 'flex-start' }}><EnhanceChip l={l} onPress={onEnhance} /></ZippyAvoid>
       <View style={{ gap: 4 }} accessibilityLabel={`${Math.round(pct * 100)} percent utilised`}>
-        <View style={{ height: 12, borderRadius: 6, backgroundColor: colors.surfaceMuted, overflow: 'hidden' }}>
+        <ZippyAvoid weight="soft" style={{ height: 12, borderRadius: 6, backgroundColor: colors.surfaceMuted, overflow: 'hidden' }}>
           <Animated.View style={[{ height: 12, borderRadius: 6, backgroundColor: tone }, bar]} />
-        </View>
-        <Text variant="caption" color={colors.textSecondary}>{Math.round(pct * 100)}% utilised</Text>
+        </ZippyAvoid>
+        <ZippyAvoid style={{ alignSelf: 'flex-start' }}><Text variant="caption" color={colors.textSecondary}>{Math.round(pct * 100)}% utilised</Text></ZippyAvoid>
       </View>
       {l.drawnBy === 'oem' && (
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs, backgroundColor: colors.primaryTint, borderRadius: radius.sm, padding: space.xs }}>
+        <ZippyAvoid weight="soft" style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs, backgroundColor: colors.primaryTint, borderRadius: radius.sm, padding: space.xs }}>
           <Icon name="factory" size={18} color={colors.primary} />
           <Text variant="caption" color={colors.text} style={{ flex: 1 }}>Drawn by OEM on invoice. You repay each drawdown here.</Text>
-        </View>
+        </ZippyAvoid>
       )}
     </Card>
   );
@@ -199,12 +205,14 @@ function TrancheList({ l, selected, onToggle, onPay, onSelectDue }: { l: Limit; 
   return (
     <Card style={{ gap: space.xs }}>
       <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: space.sm }}>
-        <Text variant="label" color={colors.textSecondary}>TRANCHES</Text>
+        <ZippyAvoid weight="soft"><Text variant="label" color={colors.textSecondary}>TRANCHES</Text></ZippyAvoid>
         {due.length > 0 && (
-          <PressableScale onPress={onSelectDue} disabled={allDueOn} accessibilityRole="button" accessibilityLabel={`Select all due, ${plural(due.length)}`}
-            style={{ minHeight: touch.min, justifyContent: 'center', paddingHorizontal: space.xs, opacity: allDueOn ? 0.5 : 1 }}>
-            <Text variant="label" color={colors.primary}>Select all due ({due.length})</Text>
-          </PressableScale>
+          <ZippyAvoid>
+            <PressableScale onPress={onSelectDue} disabled={allDueOn} accessibilityRole="button" accessibilityLabel={`Select all due, ${plural(due.length)}`}
+              style={{ minHeight: touch.min, justifyContent: 'center', paddingHorizontal: space.xs, opacity: allDueOn ? 0.5 : 1 }}>
+              <Text variant="label" color={colors.primary}>Select all due ({due.length})</Text>
+            </PressableScale>
+          </ZippyAvoid>
         )}
       </View>
       {rows.map((t) => {
@@ -219,18 +227,21 @@ function TrancheList({ l, selected, onToggle, onPay, onSelectDue }: { l: Limit; 
                 <Icon name="check-circle" size={24} color={colors.success} />
               </View>
             ) : (
-              <PressableScale onPress={() => onToggle(t.id)} accessibilityRole="checkbox" accessibilityState={{ checked: on }}
-                accessibilityLabel={`Select ${t.label}, ${inr(t.amount)}, ${dueText(t)}`}
-                style={{ width: touch.min, height: touch.min, alignItems: 'center', justifyContent: 'center' }}>
-                <Icon name={on ? 'checkbox-marked' : 'checkbox-blank-outline'} size={26} color={on ? colors.primary : colors.textSecondary} />
-              </PressableScale>
+              <ZippyAvoid>
+                <PressableScale onPress={() => onToggle(t.id)} accessibilityRole="checkbox" accessibilityState={{ checked: on }}
+                  accessibilityLabel={`Select ${t.label}, ${inr(t.amount)}, ${dueText(t)}`}
+                  style={{ width: touch.min, height: touch.min, alignItems: 'center', justifyContent: 'center' }}>
+                  <Icon name={on ? 'checkbox-marked' : 'checkbox-blank-outline'} size={26} color={on ? colors.primary : colors.textSecondary} />
+                </PressableScale>
+              </ZippyAvoid>
             )}
-            <View style={{ flex: 1, gap: 2 }}>
+            <ZippyAvoid weight="soft" style={{ flex: 1, gap: 2 }}>
               <Text variant="label">{t.label}</Text>
               <Text variant="caption" color={paid ? colors.textSecondary : accent}>{dueText(t)}</Text>
               <View style={{ flexDirection: 'row' }}><Pill label={st.label} tone={st.tone} /></View>
-            </View>
-            <View style={{ alignItems: 'flex-end', gap: 2 }}>
+            </ZippyAvoid>
+            {/* Tranche amount + Pay: an avoid-rect, so Zippy never cuts the figure or covers Pay. */}
+            <ZippyAvoid style={{ alignItems: 'flex-end', gap: 2 }}>
               <Text variant="label" style={paid ? { textDecorationLine: 'line-through' } : undefined}>{inr(t.amount)}</Text>
               {!paid && (
                 <PressableScale onPress={() => onPay(t.id)} accessibilityRole="button" accessibilityLabel={`Pay ${t.label}, ${inr(t.amount)}`}
@@ -238,11 +249,11 @@ function TrancheList({ l, selected, onToggle, onPay, onSelectDue }: { l: Limit; 
                   <Text variant="label" color={colors.primary}>Pay</Text>
                 </PressableScale>
               )}
-            </View>
+            </ZippyAvoid>
           </View>
         );
       })}
-      <ReadOnlyRow label="Total due next 30 days" value={inr(sumOf(due))} strong />
+      <ZippyAvoid><ReadOnlyRow label="Total due next 30 days" value={inr(sumOf(due))} strong /></ZippyAvoid>
     </Card>
   );
 }

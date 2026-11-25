@@ -5,6 +5,7 @@ import { DateRange, Preset, presetRange, rangeLabel, useDateRange } from '../sta
 import { TODAY } from '../services/business';
 import { inr } from '../utils/finance';
 import { Sheet } from './Sheet';
+import { ZippyAvoid } from './assistant/zippyAvoid';
 import { SHOW_DEV_UI } from '../config/devFlags';
 import { Button, Icon, IconName, PressableScale, Text } from './ui';
 
@@ -42,11 +43,14 @@ export function DateFilterBar() {
   const pick = (p: Preset) => (p === 'custom' ? setOpen(true) : setRange(presetRange(p)));
   return (
     <View style={{ gap: space.xs }}>
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ flexDirection: 'row', gap: space.xs }}>
-        <Chip compact label="This month" on={range.preset === 'thisMonth'} onPress={() => pick('thisMonth')} />
-        <Chip compact label="Last month" on={range.preset === 'lastMonth'} onPress={() => pick('lastMonth')} />
-        <Chip compact label="Custom" icon="calendar-range" on={range.preset === 'custom'} onPress={() => pick('custom')} />
-      </ScrollView>
+      {/* The chip row is an avoid-rect: floating Zippy never covers a chip ("Custom" stays readable). */}
+      <ZippyAvoid>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ flexDirection: 'row', gap: space.xs }}>
+          <Chip compact label="This month" on={range.preset === 'thisMonth'} onPress={() => pick('thisMonth')} />
+          <Chip compact label="Last month" on={range.preset === 'lastMonth'} onPress={() => pick('lastMonth')} />
+          <Chip compact label="Custom" icon="calendar-range" on={range.preset === 'custom'} onPress={() => pick('custom')} />
+        </ScrollView>
+      </ZippyAvoid>
       <Text variant="caption" color={colors.textSecondary}>{rangeLabel(range)}</Text>
       <DateRangeSheet visible={open} initial={range} onClose={() => setOpen(false)} onApply={(r) => { setRange(r); setOpen(false); }} />
     </View>

@@ -1,7 +1,7 @@
 import { fmtDayMonth } from '../services/business';
 /** Tiny shared stores (no extra deps): date filter shared by Payouts / Portfolio / Cases, and RC pendency state for the Home badge. */
 import { useCallback, useEffect, useMemo, useSyncExternalStore } from 'react';
-import { advanceLimit, Invoice, InvoiceStatus, Limit, RcCase, TODAY, Tranche, trancheStatus, WcApplication } from '../services/business';
+import { advancePosition, Invoice, InvoiceStatus, Limit, RcCase, TODAY, Tranche, trancheStatus, WcApplication } from '../services/business';
 import { secureStorage } from '../utils/secureStorage';
 
 function createStore<T>(initial: T) {
@@ -141,10 +141,8 @@ export function useAdvance(dealerId: string, invoices: Invoice[]) {
   const all = useSyncExternalStore(advanceStore.subscribe, advanceStore.get, advanceStore.get);
   const recs = all[dealerId] ?? EMPTY;
   return useMemo(() => {
-    const { months, avg, limit } = advanceLimit(invoices);
     const records = Object.values(recs).sort((a, b) => (a.takenOn < b.takenOn ? 1 : -1));
-    const outstanding = records.reduce((t, r) => t + r.outstanding, 0);
-    return { months, avg, limit, outstanding, available: Math.max(0, limit - outstanding), records };
+    return { ...advancePosition(invoices, records.map((r) => r.outstanding)), records };
   }, [invoices, recs]);
 }
 export function recordAdvance(dealerId: string, r: Omit<AdvanceRecord, 'takenOn' | 'outstanding'>) {

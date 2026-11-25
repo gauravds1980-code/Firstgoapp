@@ -43,7 +43,9 @@ export default function HelpSupportScreen() {
     <JourneyScreen title="Help & support" titleInBody assistant="profile" showTerms={false}>
       <View style={{ gap: space.xxs }}>
         <Text variant="h1" accessibilityRole="header">Help & support</Text>
-        <Text variant="body" color={colors.textSecondary}>Quick answers for the showroom floor.</Text>
+        <ZippyAvoid weight="soft" style={{ alignSelf: 'flex-start', maxWidth: '100%' }}>
+          <Text variant="body" color={colors.textSecondary}>Quick answers for the showroom floor.</Text>
+        </ZippyAvoid>
       </View>
 
       {GROUPS.map((g) => (
