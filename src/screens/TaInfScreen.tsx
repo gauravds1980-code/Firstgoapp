@@ -2,6 +2,7 @@ import React, { useEffect } from 'react';
 import { View } from 'react-native';
 import Animated, { Easing, useAnimatedStyle, useReducedMotion, useSharedValue, withDelay, withTiming } from 'react-native-reanimated';
 import { JourneyScreen } from '../components/Screen';
+import { ZippyAvoid } from '../components/assistant/zippyAvoid';
 import { ExampleTag, inrShort } from '../components/business';
 import { Banner, Card, Icon, ReadOnlyRow, Text } from '../components/ui';
 import { fmtDate, Limit, taInfFor, TODAY } from '../services/business';
@@ -21,7 +22,7 @@ export default function TaInfScreen() {
   }
   const limits = taInfFor(profile);
   return (
-    <JourneyScreen title="TA / INF limits" assistant="tainf" showTerms={false}>
+    <JourneyScreen title="TA / INF limits" titleInBody assistant="tainf" showTerms={false}>
       <View style={{ gap: space.xxs }}>
         <Text variant="h1">TA / INF limits</Text>
         <Text variant="body" color={colors.textSecondary}>Trade Advance and Inventory Funding with IDFC FIRST</Text>
@@ -50,11 +51,11 @@ function LimitCard({ l, index }: { l: Limit; index: number }) {
           <Text variant="caption" color={colors.textSecondary}>{l.tenor} · {l.roi}</Text>
         </View>
       </View>
-      <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+      <ZippyAvoid style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
         <Metric label="Sanctioned" value={inrShort(l.sanctioned)} />
         <Metric label="Utilised" value={inrShort(l.utilised)} />
         <Metric label="Available" value={inrShort(l.sanctioned - l.utilised)} tone={colors.success} />
-      </View>
+      </ZippyAvoid>
       <View style={{ gap: 4 }} accessibilityLabel={`${Math.round(pct * 100)} percent utilised`}>
         <View style={{ height: 12, borderRadius: 6, backgroundColor: colors.surfaceMuted, overflow: 'hidden' }}>
           <Animated.View style={[{ height: 12, borderRadius: 6, backgroundColor: tone }, bar]} />
@@ -70,11 +71,12 @@ function LimitCard({ l, index }: { l: Limit; index: number }) {
               <Text variant="label">{d.label}</Text>
               <Text variant="caption" color={days <= 5 ? colors.danger : colors.textSecondary}>Due {fmtDate(d.due)} · in {days} day{days === 1 ? '' : 's'}</Text>
             </View>
-            <Text variant="label">{inr(d.amount)}</Text>
+            <ZippyAvoid><Text variant="label">{inr(d.amount)}</Text></ZippyAvoid>
           </View>
         );
       })}
-      <ReadOnlyRow label="Total due next 30 days" value={inr(l.dues.reduce((t, d) => t + d.amount, 0))} strong />
+      {/* The total is an avoid-rect: floating Zippy never cuts the amount. */}
+      <ZippyAvoid><ReadOnlyRow label="Total due next 30 days" value={inr(l.dues.reduce((t, d) => t + d.amount, 0))} strong /></ZippyAvoid>
     </Card>
   );
 }

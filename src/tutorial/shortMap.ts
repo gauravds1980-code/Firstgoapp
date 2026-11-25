@@ -66,6 +66,10 @@ export const SCREEN_SHORT = {
   // The tutorials screen and the shorts feed themselves have nothing to offer.
   Help: null,
   ShortsFeed: null,
+  // Profile's FAQs, privacy and coming-soon screens: static pages, no how-to.
+  HelpSupport: null,
+  PrivacyTerms: null,
+  ComingSoon: null,
 } as const satisfies Record<string, ShortId | null>;
 
 export type ScreenName = keyof typeof SCREEN_SHORT;

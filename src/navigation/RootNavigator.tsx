@@ -26,6 +26,9 @@ import CasesScreen from '../screens/CasesScreen';
 import RcPendencyScreen from '../screens/RcPendencyScreen';
 import TaInfScreen from '../screens/TaInfScreen';
 import HelpScreen from '../screens/HelpScreen';
+import HelpSupportScreen from '../screens/HelpSupportScreen';
+import PrivacyTermsScreen from '../screens/PrivacyTermsScreen';
+import ComingSoonScreen from '../screens/ComingSoonScreen';
 import { navRef } from './navRef';
 import { ZippyBubble } from '../components/assistant/ZippyBubble';
 import { VoiceHost } from '../voice/VoiceHost';
@@ -56,6 +59,9 @@ const linking: LinkingOptions<RootStackParamList> = {
       DealerOtp: 'login/otp',
       Home: '',
       Profile: 'profile',
+      HelpSupport: 'support',
+      PrivacyTerms: 'privacy',
+      ComingSoon: 'soon/:kind',
       QuickList: 'list/:kind',
       ScanQr: 'scan',
       SearchMobile: 'search/:stage?',
@@ -111,6 +117,9 @@ export default function RootNavigator() {
           <Stack.Group key="main">
             <Stack.Screen name="Home" component={HomeScreen} />
             <Stack.Screen name="Profile" component={ProfileScreen} />
+            <Stack.Screen name="HelpSupport" component={HelpSupportScreen} />
+            <Stack.Screen name="PrivacyTerms" component={PrivacyTermsScreen} />
+            <Stack.Screen name="ComingSoon" component={ComingSoonScreen} />
             <Stack.Screen name="QuickList" component={QuickListScreen} />
             <Stack.Screen name="ScanQr" component={ScanQrScreen} options={SCAN_OPTIONS} />
             <Stack.Screen name="SearchMobile" component={SearchMobileScreen} />
