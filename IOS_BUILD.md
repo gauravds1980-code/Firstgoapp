@@ -1,4 +1,4 @@
-# FIRSTgo on iOS (v1.3.0)
+# FIRSTgo on iOS (v1.3.1)
 
 FIRSTgo (Expo SDK 58, React Native 0.88) runs on iPhone from the same code as the Android APK and the web build. This page covers the iOS settings, how voice (Zippy) works on a real iPhone, and the exact steps to test, build and ship.
 
@@ -11,10 +11,10 @@ FIRSTgo (Expo SDK 58, React Native 0.88) runs on iPhone from the same code as th
 | | iOS | Android |
 |---|---|---|
 | App ID | `com.idfcfirst.firstgo.dealer` (bundle id) | `com.idfcfirst.boom.dealer` (package) |
-| Marketing version | `1.3.0` (`expo.version`) | `1.3.0` |
-| Build number | `ios.buildNumber` = `"1"` | `android.versionCode` = `15` |
+| Marketing version | `1.3.1` (`expo.version`) | `1.3.1` |
+| Build number | `ios.buildNumber` = `"1"` | `android.versionCode` = `16` |
 
-**Why the iOS build number is "1".** v1.3.0 is the first iOS binary ever, and Apple only requires the build number to be unique and increasing *within one marketing version*. So `1.3.0 (1)` is correct. It doesn't need to match Android's `versionCode` 15, because the two stores count separately. Android reached 15 through earlier APKs; iOS has no history yet.
+**Why the iOS build number is "1".** No iOS binary of v1.3.0 was ever shipped, so v1.3.1 is the first iOS binary, and Apple only requires the build number to be unique and increasing *within one marketing version*. So `1.3.1 (1)` is correct. It doesn't need to match Android's `versionCode` 16, because the two stores count separately. Android reached 16 through earlier APKs; iOS has no history yet.
 
 **Who owns the number after the first build.** `eas.json` sets `"appVersionSource": "remote"`. That means EAS keeps the build number on its servers. The first EAS build reads it from `app.json` (iOS `1`, Android `15`). After that, the `production` profile (`autoIncrement: true`) adds 1 on every build, and the value in `app.json` is no longer used. This is needed because the config is dynamic (`app.config.js`), so EAS can't write the new number back to a file. To check or set it: `npx eas-cli@latest build:version:get -p ios` / `build:version:set -p ios`.
 
@@ -191,7 +191,7 @@ npx expo export -p ios --output-dir /tmp/firstgo-export-ios    # pass (Hermes bu
 git archive HEAD | tar -x -C /tmp/firstgo-ios-prebuild
 ln -s "$PWD/node_modules" /tmp/firstgo-ios-prebuild/node_modules
 (cd /tmp/firstgo-ios-prebuild && npx expo prebuild -p ios --no-install)
-# Expected Info.plist: CFBundleShortVersionString 1.3.0, CFBundleVersion 1, camera / microphone / photo strings,
+# Expected Info.plist: CFBundleShortVersionString 1.3.1, CFBundleVersion 1, camera / microphone / photo strings,
 # no speech-recognition / location / Face ID strings, empty UIBackgroundModes, ATS default.
 # project.pbxproj: PRODUCT_BUNDLE_IDENTIFIER com.idfcfirst.firstgo.dealer, TARGETED_DEVICE_FAMILY 1,
 # IPHONEOS_DEPLOYMENT_TARGET 16.4. AppIcon: one 1024×1024 image.
