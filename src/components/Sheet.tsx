@@ -27,6 +27,8 @@ export function Sheet({ visible, onClose, title, subtitle, children, footer }: {
   const style = useAnimatedStyle(() => ({ transform: [{ translateY: y.value }] }));
   const { height: winH } = useWindowDimensions();
   const kb = useKeyboardForm({ assumeHeight: winH });
+  const { reset } = kb;
+  useEffect(() => { if (!visible) reset(); }, [visible, reset]);
   // The Modal's own height (layout viewport on web, where the window dims follow the visual viewport).
   const [boxH, setBoxH] = useState(0);
   const maxHeight = boxH ? sheetMaxHeight(boxH, kb.lift, insets.top) : '88%';

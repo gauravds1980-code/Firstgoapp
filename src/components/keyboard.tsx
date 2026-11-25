@@ -98,8 +98,11 @@ const RevealContext = createContext<RevealApi | null>(null);
 export function useRevealOnFocus() {
   const api = useContext(RevealContext);
   const ref = useRef<React.ComponentRef<typeof View>>(null);
-  const onFocus = useCallback(() => api?.onFocus(ref.current as unknown as Measurable), [api]);
-  const onBlur = useCallback(() => api?.onBlur(ref.current as unknown as Measurable), [api]);
+  /** The node reported on focus; cleared on blur. An input unmounted while focused (its Sheet closed) still reports a blur. */
+  const focusedNode = useRef<Measurable | null>(null);
+  const onFocus = useCallback(() => { focusedNode.current = ref.current as unknown as Measurable; api?.onFocus(focusedNode.current); }, [api]);
+  const onBlur = useCallback(() => { api?.onBlur(focusedNode.current); focusedNode.current = null; }, [api]);
+  useEffect(() => () => { if (focusedNode.current) api?.onBlur(focusedNode.current); }, [api]);
   return { ref, onFocus, onBlur };
 }
 
@@ -147,5 +150,7 @@ export function useKeyboardForm(opts?: { assumeHeight?: number; revealBelow?: nu
   }), [reveal]);
 
   const onScroll = useCallback((e: NativeSyntheticEvent<NativeScrollEvent>) => { offset.current = e.nativeEvent.contentOffset.y; }, []);
-  return { lift, scrollRef, onScroll, api };
+  /** Forget any focused input (e.g. the Sheet was hidden). */
+  const reset = useCallback(() => { focusedNode.current = null; offset.current = 0; setFocused(false); }, []);
+  return { lift, scrollRef, onScroll, api, reset };
 }
