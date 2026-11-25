@@ -2,7 +2,7 @@
 
 Dealer first go app.
 
-FIRSTgo v1.2.0 is the IDFC FIRST Bank dealer-side two-wheeler and car loan origination prototype. Dealers log in, pull a pre-qualified offer (scan the customer’s QR or search by mobile), and walk a new-vehicle journey through KYC, mandate, agreement, and disbursal. All data is mock. There are no real bank APIs — the integrations in `src/services/` are typed stubs.
+FIRSTgo v1.2.0 is the IDFC FIRST Bank dealer-side vehicle loan origination prototype for the bank's wheels business (two-wheeler, car and commercial vehicle). Dealers log in, pull a pre-qualified offer (scan the customer’s QR or search by mobile), and walk a new-vehicle journey through KYC, mandate, agreement, and disbursal. All data is mock. There are no real bank APIs — the integrations in `src/services/` are typed stubs.
 
 ## Download the Android APK
 
@@ -15,7 +15,7 @@ Direct link: https://github.com/gauravds1980-code/Firstgoapp/raw/main/releases/F
 - Dealer login and OTP
 - Dealer profile with type, OEM, and enabled products
 - Single-scroll home with a floating Scan QR button
-- New-vehicle journeys (two-wheeler and car, depending on the dealer)
+- New-vehicle journeys (two-wheeler, car or commercial vehicle, depending on the dealer)
 - ETB KYC and mandate waivers, with animations when a step is already on file
 - Face KYC, UPI AutoPay mandate, and e-sign mocks
 - Payouts and invoices

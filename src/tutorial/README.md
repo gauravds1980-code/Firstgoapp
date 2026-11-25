@@ -24,9 +24,10 @@ The app reads the manifest at launch (4 s timeout, cached), marks listed shorts 
 their durations / paths from it. Unlisted shorts show "Coming soon". New ids in the manifest (not
 `promo-*` / `sample-*` / `draft-*`) are appended to the feed.
 
-`ASSET_ALIAS` in `catalog.ts` points `scan-offer` at `sample-scan-qr` for now. Delete that line once
-`scan-offer.mp4` exists. Without a readable manifest (offline, or web with no CORS on the tunnel),
-`BUILTIN_AVAILABLE_ASSETS` decides what is tried.
+`ASSET_ALIAS` in `catalog.ts` can point a short at another server file while its own render is
+missing. It is empty: every short, `scan-offer` included, now streams under its own id. Without a
+readable manifest (offline, or web with no CORS on the tunnel), `BUILTIN_AVAILABLE_ASSETS` (all 12
+rendered shorts) decides what is tried.
 
 ## Playback
 - Native: HLS, one automatic swap to the MP4 on error or a 12 s load stall; web: MP4.

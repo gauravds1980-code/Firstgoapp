@@ -1,5 +1,5 @@
 /**
- * Streaming catalogue: URL building, alias table, remote manifest merge, source fallback, probe. Pure Node.
+ * Streaming catalogue: URL building, (empty) alias table, remote manifest merge, source fallback, probe. Pure Node.
  */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -20,22 +20,21 @@ test('URLs: base + relative paths with the server-side names', () => {
   });
 });
 
-test('alias: scan-offer streams sample-scan-qr until its own render exists', () => {
-  assert.equal(ASSET_ALIAS['scan-offer'], 'sample-scan-qr');
-  assert.equal(assetIdFor('scan-offer'), 'sample-scan-qr');
+test('no alias: scan-offer streams its own render (not sample-scan-qr)', () => {
+  assert.equal(ASSET_ALIAS['scan-offer'], undefined);
+  assert.equal(assetIdFor('scan-offer'), 'scan-offer');
   assert.equal(assetIdFor('mandate'), 'mandate');
-  assert.equal(tutorialPaths('scan-offer').mp4, 'sample-scan-qr.mp4');
-  assert.equal(tutorialPaths('scan-offer').hls, 'hls/sample-scan-qr/master.m3u8');
-  assert.equal(tutorialPaths('scan-offer').thumb, 'posters/sample-scan-qr-thumb.jpg');
+  assert.equal(tutorialPaths('scan-offer').mp4, 'scan-offer.mp4');
+  assert.equal(tutorialPaths('scan-offer').hls, 'hls/scan-offer/master.m3u8');
+  assert.equal(tutorialPaths('scan-offer').thumb, 'posters/scan-offer-thumb.jpg');
 });
 
-test('no manifest: only built-in known assets are available, the rest are coming soon', () => {
+test('no manifest: the built-in rendered shorts are available', () => {
   const c = buildCatalog(null);
-  const avail = c.filter((i) => i.availability === 'available').map((i) => i.id);
-  assert.deepEqual(avail, ['scan-offer']);
-  assert.ok(BUILTIN_AVAILABLE_ASSETS.has('sample-scan-qr'));
-  assert.equal(c.find((i) => i.id === 'mandate')?.availability, 'missing');
   assert.equal(c.length, 12);
+  assert.ok(c.every((i) => i.availability === 'available'));
+  assert.ok(BUILTIN_AVAILABLE_ASSETS.has('scan-offer'));
+  assert.ok(!BUILTIN_AVAILABLE_ASSETS.has('sample-scan-qr'));
   assert.ok(c.every((i) => i.builtin));
 });
 
@@ -51,6 +50,7 @@ test('manifest: parses JSON, rejects the tunnel HTML fallback and bad shapes', (
 test('manifest merge: availability, durations and paths from the server; new shorts appended; drafts hidden', () => {
   const m = parseRemoteManifest(JSON.stringify({ items: [
     { id: 'sample-scan-qr', durationSec: 21, title: 'Sample' },
+    { id: 'scan-offer', durationSec: 20.4 },
     { id: 'promo-draft', durationSec: 40 },
     { id: 'mandate', durationSec: 17, poster: 'posters/mandate-v2.jpg' },
     { id: 'rc-upload', title: 'RC upload', durationSec: 12 },
@@ -61,11 +61,11 @@ test('manifest merge: availability, durations and paths from the server; new sho
   assert.equal(byId.mandate!.durationSec, 17);
   assert.equal(byId.mandate!.paths.poster, 'posters/mandate-v2.jpg');
   assert.equal(byId['scan-offer']!.availability, 'available');
-  assert.equal(byId['scan-offer']!.durationSec, 21, 'the length of the aliased file that actually plays');
-  assert.equal(byId.esign!.durationSec, 15, 'unlisted: planned length');
+  assert.equal(byId['scan-offer']!.durationSec, 20.4, 'its own render, not the sample');
+  assert.equal(byId.esign!.durationSec, 19, 'unlisted: catalogue length');
   assert.equal(byId.esign!.availability, 'missing', 'listed nowhere → coming soon');
   assert.equal(byId['promo-draft'], undefined);
-  assert.equal(byId['sample-scan-qr'], undefined, 'alias targets are not duplicated');
+  assert.equal(byId['sample-scan-qr'], undefined, 'sample-* drafts are hidden');
   assert.equal(byId['rc-upload']!.builtin, false);
   assert.equal(byId['rc-upload']!.paths.mp4, 'rc-upload.mp4');
   assert.ok(condenseManifest(m).length < 2048, 'cached copy fits secure storage');

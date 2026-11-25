@@ -17,15 +17,13 @@ import { SHORT_IDS, SHORT_INFO, type ShortId } from './shortMap';
  * App short id → server asset id, for shorts whose final render is not there yet. ONE place to edit:
  * delete a line once `<id>.mp4` exists on the server under its own name.
  */
-export const ASSET_ALIAS: Readonly<Partial<Record<string, string>>> = {
-  'scan-offer': 'sample-scan-qr',
-};
+export const ASSET_ALIAS: Readonly<Partial<Record<string, string>>> = {};
 
 /**
  * Assets known to exist server-side when the remote manifest can't be read (offline, timeout, the
  * tunnel's HTML fallback). Everything else is "coming soon" until manifest.json lists it.
  */
-export const BUILTIN_AVAILABLE_ASSETS: ReadonlySet<string> = new Set(['sample-scan-qr']);
+export const BUILTIN_AVAILABLE_ASSETS: ReadonlySet<string> = new Set<string>(SHORT_IDS);
 
 /** Remote manifest items with these prefixes are drafts / samples, never shown as new shorts. */
 const HIDDEN_REMOTE = /^(promo|sample|draft)[-_]/i;

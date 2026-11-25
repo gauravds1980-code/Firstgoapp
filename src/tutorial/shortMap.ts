@@ -17,25 +17,25 @@ export type ShortInfo = {
   title: string;
   subtitle: string;
   /**
-   * Planned length of the video in seconds (shown as "0:18" and in "Watch an 18s how-to"). The remote
-   * manifest.json overrides it once the real render is listed there.
+   * Length of the rendered video in seconds (shown as "0:18" and in "Watch an 18s how-to"), as listed in
+   * the server's manifest.json; a newer manifest still overrides it at launch.
    */
   durationSec: number;
 };
 
 export const SHORT_INFO: Readonly<Record<ShortId, ShortInfo>> = {
-  full: { id: 'full', title: 'FIRSTgo full tutorial', subtitle: 'A whole loan, from QR scan to disbursal', durationSec: 90 },
-  login: { id: 'login', title: 'Sign in', subtitle: 'Dealer mobile and OTP', durationSec: 15 },
-  'scan-offer': { id: 'scan-offer', title: 'Scan QR & get the offer', subtitle: 'QR or mobile search, consent OTP, pre-approved offer', durationSec: 18 },
-  'vehicle-emi': { id: 'vehicle-emi', title: 'Vehicle & EMI', subtitle: 'Pick the model, slide the amount, stay under the UPI cap', durationSec: 18 },
-  ekyc: { id: 'ekyc', title: `Face e${NBH}KYC`, subtitle: 'Face in the oval, one blink', durationSec: 15 },
-  mandate: { id: 'mandate', title: 'AutoPay mandate', subtitle: 'Customer scans the UPI QR and approves', durationSec: 16 },
-  esign: { id: 'esign', title: `KFS consent & e${NBH}sign`, subtitle: 'Link to the customer, six-digit OTP', durationSec: 15 },
-  'docs-disbursal': { id: 'docs-disbursal', title: 'Documents & disbursal', subtitle: 'Invoice, insurance, delivery photo', durationSec: 17 },
-  'payouts-utr': { id: 'payouts-utr', title: 'Payouts & UTR', subtitle: 'Claim invoices, copy the UTR', durationSec: 15 },
-  'portfolio-cases-rc': { id: 'portfolio-cases-rc', title: 'Portfolio, cases & RC', subtitle: 'DPD buckets, cases done, RC pendency', durationSec: 18 },
-  tainf: { id: 'tainf', title: 'TA / INF limits', subtitle: 'Read the limit bar and dues', durationSec: 14 },
-  'zippy-voice': { id: 'zippy-voice', title: 'Zippy & voice', subtitle: 'Ask Zippy, hold the mic to talk', durationSec: 16 },
+  full: { id: 'full', title: 'FIRSTgo full tutorial', subtitle: 'A whole loan, from QR scan to disbursal', durationSec: 148.77 },
+  login: { id: 'login', title: 'Sign in', subtitle: 'Dealer mobile and OTP', durationSec: 20 },
+  'scan-offer': { id: 'scan-offer', title: 'Scan QR & get the offer', subtitle: 'QR or mobile search, consent OTP, pre-approved offer', durationSec: 20 },
+  'vehicle-emi': { id: 'vehicle-emi', title: 'Vehicle & EMI', subtitle: 'Pick the model, slide the amount, stay under the UPI cap', durationSec: 20 },
+  ekyc: { id: 'ekyc', title: `Face e${NBH}KYC`, subtitle: 'Face in the oval, one blink', durationSec: 19 },
+  mandate: { id: 'mandate', title: 'AutoPay mandate', subtitle: 'Customer scans the UPI QR and approves', durationSec: 19 },
+  esign: { id: 'esign', title: 'E-sign', subtitle: 'Link to the customer, six-digit OTP', durationSec: 19 },
+  'docs-disbursal': { id: 'docs-disbursal', title: 'Documents & disbursal', subtitle: 'Invoice, insurance, delivery photo', durationSec: 19 },
+  'payouts-utr': { id: 'payouts-utr', title: 'Payouts & UTR', subtitle: 'Claim invoices, copy the UTR', durationSec: 18 },
+  'portfolio-cases-rc': { id: 'portfolio-cases-rc', title: 'Portfolio, cases & RC', subtitle: 'DPD buckets, cases done, RC pendency', durationSec: 20 },
+  tainf: { id: 'tainf', title: 'TA / INF limits', subtitle: 'Read the limit bar and dues', durationSec: 15 },
+  'zippy-voice': { id: 'zippy-voice', title: 'Zippy & voice', subtitle: 'Ask Zippy, hold the mic to talk', durationSec: 20 },
 };
 
 /**
