@@ -3,8 +3,8 @@ import { Platform, RefreshControl, ScrollView, View } from 'react-native';
 import { useNavigation, useRoute } from '@react-navigation/native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { availableOf, casesFor, invoicesFor, rcCasesFor, taInfFor } from '../services/business';
-import { inRange, useDateRange, useInvoices, useRcCases, useTaInf, useWcApplication } from '../state/stores';
+import { ADVANCE_MIN, availableOf, casesFor, invoicesFor, rcCasesFor, taInfFor } from '../services/business';
+import { inRange, useAdvance, useDateRange, useInvoices, useRcCases, useTaInf, useWcApplication } from '../state/stores';
 import { inrShort } from '../components/business';
 import type { RootStackParamList } from '../navigation/types';
 import { Badge, ButtonLabel, Card, EmptyState, ErrorState, Icon, IconName, Pill, PressableScale, Segmented, Skeleton, Text } from '../components/ui';
@@ -58,6 +58,9 @@ export default function HomeScreen() {
   // Live TA / INF balances from the shared store (same source as the TA / INF screen).
   const facility = useTaInf(session?.dealerId, () => taInfFor(profile));
   const wcApp = useWcApplication(session?.dealerId);
+  // Advance payout position (same store as Payouts; NOT date-filtered: always the last 3 months).
+  const advance = useAdvance(dealerId, invoices);
+  const advanceLine = advance.outstanding > 0 ? `${inrShort(advance.outstanding)} advance o/s` : advance.available >= ADVANCE_MIN ? `${inrShort(advance.available)} advance` : undefined;
   // Tiles use the SAME source and date range (shared date filter) as the Payouts / Portfolio / Cases screens,
   // so a tile never says 72 when the screen behind it says 21.
   const [range] = useDateRange();
@@ -67,7 +70,7 @@ export default function HomeScreen() {
     const unclaimed = inv.filter((i) => i.status === 'Not claimed');
     const when = range.preset === 'thisMonth' ? 'this month' : range.preset === 'lastMonth' ? 'last month' : 'in range';
     const t: Tile[] = [
-      { route: 'Payouts', label: 'Payouts', icon: 'cash-multiple', color: colors.tileMustard, count: unclaimed.length, sub: `${inrShort(unclaimed.reduce((a, i) => a + i.amount, 0))} to claim` },
+      { route: 'Payouts', label: 'Payouts', icon: 'cash-multiple', color: colors.tileMustard, count: unclaimed.length, sub: `${inrShort(unclaimed.reduce((a, i) => a + i.amount, 0))} to claim`, sub2: advanceLine },
       { route: 'Portfolio', label: 'Portfolio', icon: 'chart-donut', color: colors.tileTeal, count: 0, sub: `${cs.filter((c) => c.pos > 0).length} active · ${when}` },
       { route: 'Cases', label: 'Cases done', icon: 'check-decagram-outline', color: colors.tileNavy, count: 0, sub: `${cs.length} disbursed · ${when}` },
       { route: 'RcPendency', label: 'RC pendency', icon: 'card-account-details-outline', color: colors.tileMaroon, count: rc.filter((c) => c.status === 'Pending').length, sub: 'pending RCs' },
@@ -83,7 +86,7 @@ export default function HomeScreen() {
         sub: wcApp ? `Application submitted · ${wcApp.facility}` : 'Apply for Trade Advance or INF', chip: wcApp ? 'Pending' : undefined });
     }
     return t;
-  }, [profile, cases, invoices, rc, range, facility, wcApp]);
+  }, [profile, cases, invoices, rc, range, advanceLine, facility, wcApp]);
 
   // Section-aware Zippy help: which Home block is in view.
   const sec = useSectionTracker<'start' | 'today' | 'loans' | 'actions' | 'payouts'>('start');
@@ -240,6 +243,17 @@ export default function HomeScreen() {
                 {data ? <ZippyAvoid style={{ alignSelf: 'flex-start', maxWidth: '100%' }}><Text variant="display" color={colors.text} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7} maxFontSizeMultiplier={fontScaleCap.compact}>{inr(payoutsToday)}</Text></ZippyAvoid> : <Skeleton w={120} h={32} />}
               </View>
             </View>
+            {/* Advance payout position, live from the shared advance store. */}
+            <PressableScale onPress={() => nav.navigate('Payouts')} accessibilityRole="button"
+              accessibilityLabel={`Advance payout: ${inr(advance.available)} available${advance.outstanding > 0 ? `, ${inr(advance.outstanding)} outstanding` : ''}. Open Payouts`}
+              style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm, borderTopWidth: 1, borderTopColor: colors.border, paddingTop: space.sm, minHeight: touch.min }}>
+              <Icon name="cash-fast" size={22} color={colors.primary} />
+              <View style={{ flex: 1, minWidth: 0 }}>
+                <Text variant="label" numberOfLines={1}>Advance payout · {inrShort(advance.available)} available</Text>
+                <Text variant="caption" color={colors.textSecondary} numberOfLines={1}>{advance.outstanding > 0 ? `${inr(advance.outstanding)} outstanding` : `Up to 3 × your monthly average`}</Text>
+              </View>
+              <ZippyAvoid><Icon name="chevron-right" size={22} color={colors.textSecondary} /></ZippyAvoid>
+            </PressableScale>
             {payouts && payouts.length === 0 && (
               <Text variant="caption" color={colors.textSecondary}>No credits yet today. Payouts land here minutes after each disbursal.</Text>
             )}
@@ -318,7 +332,7 @@ function Section({ title, link, onLink, children, onLayout }: { title: string; l
   );
 }
 
-type Tile = { route: keyof RootStackParamList; label: string; icon: IconName; color: string; count: number; sub: string; chip?: string };
+type Tile = { route: keyof RootStackParamList; label: string; icon: IconName; color: string; count: number; sub: string; sub2?: string; chip?: string };
 
 function ActionTile({ action, onPress }: { action: Tile | null; onPress: () => void }) {
   if (!action) return <View style={{ width: '48%', flexGrow: 1 }}><Skeleton h={104} r={radius.lg} /></View>;
@@ -346,6 +360,7 @@ function ActionTile({ action, onPress }: { action: Tile | null; onPress: () => v
       <View>
         <Text variant="bodyStrong" color={colors.onPrimary} numberOfLines={1}>{action.label}</Text>
         <Text variant="caption" color="rgba(255,255,255,0.82)" numberOfLines={1}>{action.sub}</Text>
+        {action.sub2 ? <Text variant="caption" color="rgba(255,255,255,0.82)" numberOfLines={1}>{action.sub2}</Text> : null}
       </View>
     </PressableScale>
   );

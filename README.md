@@ -19,6 +19,7 @@ Direct link: https://github.com/gauravds1980-code/Firstgoapp/raw/main/releases/F
 - ETB KYC and mandate waivers, with animations when a step is already on file
 - Face KYC, UPI AutoPay mandate, and e-sign mocks
 - Payouts and invoices
+- Advance payout (Payouts screen): limit = 3 × average monthly payout of the last 3 chart months, minus advance outstanding; ₹30,000 minimum, slider + amount + ₹30k / 50% / Max chips, confirm with an illustrative 1% fee and an example recovery schedule (netted from future payouts). Example data; persisted per dealer.
 - Portfolio
 - Cases done
 - RC pendency
