@@ -31,6 +31,8 @@ import { getVoiceOptions } from './voiceOptions';
 import { guardAnswer, NO_CONNECTION, offlineReading, offlineVerdict, optionAsConfirm, resolveOnPhone, serverOrOption } from './optionResolver';
 import { isFieldAnswer } from './fieldResolver';
 import { answerPending, parseYesNo, subscribeVoiceAsk } from './voiceAsk';
+import { decideOtpTurn, ESIGN_VERIFY_TEXT, otpMaskFor, otpOfflineCommand, planOtpTurn } from './otpParse';
+import { voiceDraft } from './voiceDraft';
 import { getVoiceSettings, subscribeVoiceSettings } from './voiceSettings';
 import { captureUndo, runUndo, type UndoRecord } from './voiceUndo';
 import { cueKindFor, replyMode, type VoiceCueKind } from './voiceCues';
@@ -278,6 +280,30 @@ export function useVoiceCommand({ readOut }: {
     if (!t || t.id !== id) return;
     // v1.4.5: every answer (server, Whisper check, phone) — an amount never navigates, "pay …" is never the mandate.
     if (!t.otp) command = guardAnswer(command, command.transcript, t.ctx);
+    // v1.4.5 OTP turn: a wrong-length code is never filled, a transcript with digits is never shown.
+    const otpDecision = t.otp ? decideOtpTurn(command, t.ctx.screen) : null;
+    if (otpDecision) command = otpDecision.command;
+    // v1.4.5 REQUIREMENT CHANGE (Gaurav): the e-sign OTP step is fully hands-off. Exactly 6 digits in this turn
+    // (server or phone) → fill the boxes AND verify at once: no Confirm card, no "Did you mean", no tap. Only the
+    // masked "OTP entered, verifying" is shown / spoken. The Esign screen takes slots.otp + otpSubmit and verifies.
+    const esignCode = otpDecision?.kind === 'esign_auto' ? otpDecision.code : null;
+    if (esignCode) {
+      t.result = command;
+      t.stage = 'acted';
+      setThinking(false);
+      setLive({ text: maskOtp(6), final: true, checking: false, source: how.path === 'server' ? 'server' : 'device', turn: id });
+      voiceMetrics.tag(t.metric, { path: how.path, matcher: how.matcher, note: 'otp:esign-auto' });
+      voiceDraft.merge({ intent: 'UNKNOWN', transcript: '[otp utterance]', slots: { otp: esignCode, otpSubmit: true } });
+      undoRef.current = null; altRef.current = null;
+      setPreview(null);
+      const tid = Date.now();
+      t.toastId = tid;
+      setToast({ id: tid, text: ESIGN_VERIFY_TEXT, icon: 'fill' });
+      haptic.success();
+      voiceRespond({ text: ESIGN_VERIFY_TEXT, cue: cueKindFor({ didAct: true, status: 'ok', hasCandidates: false, kind: 'acted' }), metric: t.metric, haptic: false });
+      voiceMetrics.end(t.metric, { outcome: 'auto' }); logDelivered(t, command, how.path, true); // OTP turn: logDelivered posts nothing
+      return;
+    }
     t.result = command;
     expectNextRef.current = command.expectNext ? { expect: command.expectNext, screen: t.ctx.screen, at: Date.now() } : null;
     setThinking(false);
@@ -444,6 +470,17 @@ export function useVoiceCommand({ readOut }: {
     if (!t || t.id !== id) return;
     const ctx = t.ctx;
     if (via === 'typed' && answerTurn(id, text)) return;
+    // v1.4.5 OTP turn, local first: a digit-only utterance is read on the phone (works offline, the code never
+    // leaves the phone). Exactly 6 digits → fill (Esign: fill + verify, see deliver); any other count → masked
+    // "Say all 6 digits or type them.". A sentence (not digits) still asks the server as before.
+    if (t.otp) {
+      const plan = planOtpTurn(text);
+      if (plan.kind === 'local') {
+        voiceMetrics.tag(t.metric, { note: 'otp:local' });
+        deliver(id, plan.command, { path: via === 'typed' ? 'device+text' : 'device', matcher: 'keyword' });
+        return;
+      }
+    }
     const local = opts.local ?? localCommand(text, matchCommand(text), confidence);
     const matcher = (local.matcher === 'keyword' ? 'keyword' : local.matcher === 'fuzzy' ? 'fuzzy' : 'none') as TurnMatcher;
     const serverText = needsServerText(text, ctx) || local.status === 'retry';
@@ -501,6 +538,10 @@ export function useVoiceCommand({ readOut }: {
         // v1.4.5: no route at all and nothing sure on the phone → "No connection" instead of a fuzzy guess.
         if (offlineVerdict(off, voiceRoutes.allDown() && routeFailureKind(e) !== 'app') === 'no_connection') { noConnection(id); return; }
         deliver(id, off === option && opts.guard ? optionAsConfirm(off) : off, { path: 'device', matcher: off === option ? 'keyword' : matcher });
+      } else if (t.otp) {
+        // OTP turn, server unreachable: masked "Say all 6 digits or type them." (a digit-free plain command still works).
+        voiceMetrics.tag(t.metric, { note: 'otp:offline' });
+        deliver(id, otpOfflineCommand(text, local), { path: 'device', matcher });
       } else fail(id, e);
     }
   }, [deliver, fail, noConnection, answerTurn]);
@@ -523,7 +564,7 @@ export function useVoiceCommand({ readOut }: {
     if (!text) { fail(id, new VoiceError('no_speech')); return; }
     deviceFails.current = 0;
     voiceMetrics.mark(t.metric, 'finalText');
-    setLive({ text: t.otp ? maskOtp(text.replace(/\D/g, '').length) : text, final: true, checking: t.wantCheck, source: 'device', turn: id });
+    setLive({ text: t.otp ? otpMaskFor(text) : text, final: true, checking: t.wantCheck, source: 'device', turn: id });
     // The second check is best-effort: never leave "checking" up if the audio or Whisper never answers.
     if (t.wantCheck) t.timers.push(setTimeout(() => setLive((l) => (l && current(id) ? { ...l, checking: false } : l)), 8000));
     const conf = normalizeAsrConfidence(rawConfidence, Platform.OS);
@@ -729,7 +770,7 @@ export function useVoiceCommand({ readOut }: {
           t.partial = text;
           if (t.partials[t.partials.length - 1] !== text) { t.partials.push(text); if (t.partials.length > MAX_PARTIALS) t.partials.shift(); }
           countAsrPartial(now());
-          setLive({ text: t.otp ? maskOtp(text.replace(/\D/g, '').length) : text, final: false, checking: false, source: 'device', turn: id });
+          setLive({ text: t.otp ? otpMaskFor(text) : text, final: false, checking: false, source: 'device', turn: id });
         },
         onSpeechEnd: () => { if (current(id) && t.mode === 'handsfree' && !t.released) { t.released = true; voiceMetrics.mark(metric, 'release'); releaseParallel(t); } },
         onFinal: (text, conf) => onDeviceFinal(id, text, conf),
@@ -844,7 +885,7 @@ export function useVoiceCommand({ readOut }: {
     }
     // Show what was heard right away; the recognizer's final result replaces it in a moment.
     setListening(false);
-    if (t.partial) { voiceMetrics.mark(t.metric, 'finalText'); setLive({ text: t.otp ? maskOtp(t.partial.replace(/\D/g, '').length) : t.partial, final: true, checking: true, source: 'device', turn: t.id }); }
+    if (t.partial) { voiceMetrics.mark(t.metric, 'finalText'); setLive({ text: t.otp ? otpMaskFor(t.partial) : t.partial, final: true, checking: true, source: 'device', turn: t.id }); }
     releaseParallel(t); // finish() now, so Whisper's answer is ready by the time the gate asks
     t.asr.stop();
     const id = t.id;
@@ -962,14 +1003,16 @@ export function useVoiceCommand({ readOut }: {
     setPreview(null);
     const id = ++req.current;
     const metric = voiceMetrics.start({ mode: getVoiceSettings().mode, path: 'device+text', note: 'typed' });
+    const ctx = currentCommandContext();
+    const otp = ctx.expect === 'otp';
     turnRef.current = {
-      id, metric, mode: getVoiceSettings().mode, path: 'device', ctx: currentCommandContext(), otp: false, pressedAt: now(), released: true, asr: null, partial: '',
+      id, metric, mode: getVoiceSettings().mode, path: 'device', ctx, otp, pressedAt: now(), released: true, asr: null, partial: '',
       handled: true, result: null, stage: 'nothing', toastId: null, audioUri: null, checkStarted: false, wantCheck: false, timers: [],
       partials: [], gate: 'none', gateResolve: null,
     };
     voiceMetrics.mark(metric, 'release');
     voiceMetrics.mark(metric, 'finalText');
-    setLive({ text: clean, final: true, checking: false, source: 'typed', turn: id });
+    setLive({ text: otp ? otpMaskFor(clean) : clean, final: true, checking: false, source: 'typed', turn: id });
     void handleText(id, clean, 1, 'typed');
   }, [handleText, setPreview]);
 

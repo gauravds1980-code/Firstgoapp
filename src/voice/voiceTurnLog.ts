@@ -117,7 +117,7 @@ export type TurnEndInput = {
 
 /** /log record for a dropped / error turn, or null for OTP turns. Transcript = final device text, else the partial. */
 export function turnEndRecord(i: TurnEndInput): DeviceTurnRecord | null {
-  if (i.otp || isOtpTurn({ expect: i.expect })) return null;
+  if (i.otp || isOtpTurn({ expect: i.expect, screen: i.screen, route: i.route })) return null;
   const heard = (i.deviceText ?? '').trim() || (i.partial ?? '').trim();
   return {
     turnId: i.turnId,
@@ -269,13 +269,17 @@ export function newTurnId(nowMs: number = Date.now(), random: () => number = Mat
 
 // ---- OTP --------------------------------------------------------------------------
 
-export function isOtpTurn(r: { expect?: string; otp?: boolean; hasOtpField?: boolean }): boolean {
-  return r.otp === true || r.hasOtpField === true || (r.expect ?? '').trim().toLowerCase() === 'otp';
+/** v1.4.5: screens that only ever take an OTP by voice: a turn there is an OTP turn even without `expect`. */
+const OTP_ONLY_SCREENS: ReadonlySet<string> = new Set(['Esign', 'DealerOtp']);
+
+export function isOtpTurn(r: { expect?: string; otp?: boolean; hasOtpField?: boolean; screen?: string; route?: string }): boolean {
+  return r.otp === true || r.hasOtpField === true || (r.expect ?? '').trim().toLowerCase() === 'otp'
+    || OTP_ONLY_SCREENS.has(r.screen ?? '') || OTP_ONLY_SCREENS.has(r.route ?? '');
 }
 
 /** JSON body for POST /log, or null for OTP turns (never posted). Drops empty keys. */
 export function buildLogBody(rec: DeviceTurnRecord): Record<string, unknown> | null {
-  if (isOtpTurn(rec)) return null;
+  if (isOtpTurn({ ...rec, route: rec.context?.route })) return null;
   const { otp: _otp, hasOtpField: _h, audioBase64, mimeType, candidates, ...rest } = rec;
   const body: Record<string, unknown> = {};
   for (const [k, v] of Object.entries(rest)) if (v !== undefined && v !== null && v !== '') body[k] = v;

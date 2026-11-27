@@ -20,6 +20,8 @@ export interface VoiceSlots {
    * Never display it unmasked and never log it; the OTP screens take it out of the draft on use.
    */
   otp?: string;
+  /** v1.4.5: Esign hands-off — verify the drafted `otp` at once (set only for exactly 6 digits on the Esign OTP step). */
+  otpSubmit?: boolean;
   /** v1.4.5: Asset loan-amount slider value set by voice (SET_LOAN_AMOUNT). */
   loanAmount?: number;
   /** v1.4.5: TA repay amount / "repay the full outstanding" (TA_REPAY; the TaInf repay sheet reads them). */

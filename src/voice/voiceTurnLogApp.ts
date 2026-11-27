@@ -80,7 +80,8 @@ function infoFor(t: object): TurnInfo {
   return i;
 }
 
-const otpTurn = (t: TurnLike, cmd?: CommandResponse | null) => t.otp || isOtpTurn({ expect: t.ctx.expect }) || (!!cmd && isOtpCommand(cmd));
+const otpTurn = (t: TurnLike, cmd?: CommandResponse | null) =>
+  t.otp || isOtpTurn({ expect: t.ctx.expect, screen: t.ctx.screen, route: t.ctx.context?.route }) || (!!cmd && isOtpCommand(cmd));
 
 /** Remember the phone recogniser's final text for this turn (sent with later requests). */
 export function noteDeviceText(t: TurnLike, text: string, confidence: number | null | undefined): void {

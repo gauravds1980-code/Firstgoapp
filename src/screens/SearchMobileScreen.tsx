@@ -14,6 +14,7 @@ import { haptic, hapticMoment } from '../utils/haptics';
 import { reportValidationError } from '../tutorial/tutorialStore';
 import { maskMobile } from '../utils/finance';
 import { SHOW_DEV_UI } from '../config/devFlags';
+import { otpFromDraft } from '../voice/otpParse';
 import { useVoiceDraft, voiceDraft } from '../voice/voiceDraft';
 import { useUndoSource } from '../voice/voiceUndo';
 
@@ -60,9 +61,10 @@ export default function SearchMobileScreen() {
     if (stage === 'enter' && draft.slots.mobileNumber && /^[6-9]\d{9}$/.test(draft.slots.mobileNumber)) {
       const m = voiceDraft.take('mobileNumber');
       if (m) { setMobile(m); setTouched(true); }
-    } else if (stage === 'otp' && draft.slots.otp && /^\d{4,6}$/.test(draft.slots.otp)) {
-      const code = voiceDraft.take('otp');
-      if (code) { setOtp(code.slice(0, 6)); setErr(null); }
+    } else if (stage === 'otp' && draft.slots.otp) {
+      voiceDraft.take('otpSubmit'); // never auto-verified here: the dealer taps Verify
+      const code = otpFromDraft(voiceDraft.take('otp'), false); // exactly 6 digits (v1.4.5), else dropped
+      if (code) { setOtp(code); setErr(null); }
     }
   }, [draft, stage, loading]);
 

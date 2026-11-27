@@ -191,7 +191,8 @@ export function safeTranscript(cmd: CommandResponse): string {
 }
 
 const PHONE_RE = /^[6-9]\d{9}$/;
-const OTP_RE = /^\d{4,6}$/;
+/** v1.4.5: every OTP screen verifies exactly 6 digits (a 4-digit fill would never verify). */
+const OTP_RE = /^\d{6}$/;
 
 /** Draft slots from the VALID fields of a confirmed command. PHONE → mobileNumber, AMOUNT → downPayment, OTP → otp. */
 export function slotsFromFields(fields: NormalizedField[]): VoiceSlots {
@@ -226,7 +227,7 @@ export function typedField(type: NormalizedField['type'], text: string): Normali
   const digits = text.replace(/\D/g, '');
   if (type === 'OTP') {
     const ok = OTP_RE.test(digits);
-    return { type, value: digits, valid: ok, display: maskOtp(digits.length), raw: '[otp]', ...(ok ? {} : { error: 'Enter the 4 or 6 digit OTP.' }) };
+    return { type, value: digits, valid: ok, display: maskOtp(digits.length), raw: '[otp]', ...(ok ? {} : { error: 'Enter the 6-digit OTP.' }) };
   }
   if (type === 'PHONE') {
     const ok = PHONE_RE.test(digits);
@@ -330,7 +331,8 @@ export function candidateLabel(c: IntentCandidate): string {
  * SearchMobile mirrors its stage into route params so this stays cheap.
  */
 export function expectFor(route: string | undefined, params?: unknown): VoiceExpect | undefined {
-  if (route === 'DealerOtp') return 'otp';
+  // v1.4.5: the Esign screen IS its OTP step (the KFS part has no voice fields), like DealerOtp.
+  if (route === 'DealerOtp' || route === 'Esign') return 'otp';
   if (route === 'SearchMobile') {
     const stage = typeof params === 'object' && params !== null ? (params as { stage?: unknown }).stage : undefined;
     if (stage === 'otp') return 'otp';

@@ -34,6 +34,7 @@
     "src/voice/__tests__/amountParse.test.ts",
     "src/voice/__tests__/loanAmount.test.ts",
     "src/voice/__tests__/taRepay.test.ts",
+    "src/voice/__tests__/otpParse.test.ts",
     "src/tutorial/__tests__/stuckDetector.test.ts",
     "src/tutorial/__tests__/catalog.test.ts",
     "src/tutorial/__tests__/feed.test.ts",
