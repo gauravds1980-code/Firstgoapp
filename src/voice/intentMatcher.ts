@@ -353,6 +353,30 @@ export function preferServerOnConfirm(local: CommandResponse, server: CommandRes
     && server.autoExecute === true && server.confidenceBand === 'auto' && !isDestructiveCommand(server);
 }
 
+/**
+ * v1.4.2 (useVoiceCommand-confirm-to-server.patch): race the server's text reading against
+ * CONFIRM_SERVER_BUDGET_MS for a plain local "Did you mean". Returns the server answer when it should replace
+ * the local one, else null (keep the local "Did you mean"). Never asked when the confidence gate already
+ * guarded this text (`guard`), when a matcher guard set the confirm, or when the local band is not 'confirm'.
+ * A server error or a late answer is null. `ask` is getSttProvider().text(...).
+ */
+export async function serverOverConfirm(
+  local: CommandResponse,
+  match: LocalMatch,
+  ask: () => Promise<CommandResponse>,
+  opts: { guard?: boolean; budgetMs?: number } = {},
+): Promise<CommandResponse | null> {
+  if (opts.guard || !shouldAskServerOnConfirm(match)) return null;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<null>((resolve) => { timer = setTimeout(() => resolve(null), opts.budgetMs ?? CONFIRM_SERVER_BUDGET_MS); });
+  try {
+    const server = await Promise.race([ask().catch(() => null), timeout]);
+    return server && preferServerOnConfirm(local, server) ? server : null;
+  } finally {
+    if (timer !== undefined) clearTimeout(timer);
+  }
+}
+
 /** Words that carry slots / numbers the server must parse (names, amounts, tenure, phone, OTP). */
 const SLOT_RE = /\d|\b(?:for|down payment|months?|tenure|rupees|rs|lakh|lakhs|thousand|mahine|saal|years?|number|otp)\b/;
 /** Should this device transcript go to the server's text path (slots, numbers, on-screen options)? */

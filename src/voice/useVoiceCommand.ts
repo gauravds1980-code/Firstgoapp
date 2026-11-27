@@ -8,7 +8,7 @@ import { assessDeviceResult, downgradeCommand, gateDiagText, MAX_PARTIALS, norma
 import { countAsrPartial, markAsrStarted, resetAsrTurn, updateAsrDiag } from './asrDiag';
 import { getEarlyWhisper } from './earlyWhisper';
 import { deviceAsrPermission, deviceAsrSupport, markOnDeviceBroken, markPersistBroken, startDeviceAsr, warmDeviceAsr, type DeviceAsrHandle } from './deviceAsr';
-import { chooseCandidate, localCommand, matchCommand, needsServerText } from './intentMatcher';
+import { chooseCandidate, localCommand, matchCommand, needsServerText, serverOverConfirm, shouldAskServerOnConfirm } from './intentMatcher';
 import { isReadingOut, playReply } from './piper';
 import { playVoiceCue } from './playVoiceCue';
 import { getSttProvider } from './sttClient';
@@ -229,6 +229,12 @@ export function useVoiceCommand({ readOut }: {
     t.result = command;
     setThinking(false);
     voiceMetrics.tag(t.metric, { path: how.path, matcher: how.matcher });
+    // v1.4.2: a server / Whisper reading replaces the phone's words in the pill and the live transcript.
+    if (how.path === 'server' && command.transcript.trim()) {
+      const masked = t.otp || isOtpCommand(command);
+      setLive((l) => (l && l.turn === id && l.source === 'server') ? l
+        : { text: masked ? maskOtp(6) : command.transcript.trim(), final: true, checking: false, source: 'server', turn: id });
+    }
     const plan = planCommand(command);
     if (isActed(plan.kind) && shouldAutoExecute(command, getVoiceSettings().askBeforeActing)) {
       const target = planTarget(command);
@@ -338,7 +344,25 @@ export function useVoiceCommand({ readOut }: {
     const local = opts.local ?? localCommand(text, matchCommand(text), confidence);
     const matcher = (local.matcher === 'keyword' ? 'keyword' : local.matcher === 'fuzzy' ? 'fuzzy' : 'none') as TurnMatcher;
     const serverText = needsServerText(text, ctx) || local.status === 'retry';
-    if (!serverText) { deliver(id, local, { path: via === 'typed' ? 'device+text' : 'device', matcher }); return; }
+    if (!serverText) {
+      // v1.4.2: a plain local "Did you mean" (no negation / question / vehicle guard) also asks the server's
+      // text path (LaBSE + cues on the full sentence, ~15–100 ms). Its answer replaces the local one only when
+      // it is auto (sure, not destructive) and arrives within CONFIRM_SERVER_BUDGET_MS; otherwise the local
+      // "Did you mean" stands. Never for OTP / expected fields (those already went to the server above).
+      // The confidence gate is not weakened: shaky phone text never reaches here unguarded (the gate delivers
+      // its own result, or calls back with guard: true, which skips this ask).
+      const match = matchCommand(text);
+      if (!opts.guard && shouldAskServerOnConfirm(match)) {
+        const server = await serverOverConfirm(local, match, () => getSttProvider().text(text, ctx, { skipTts: true }), { guard: opts.guard });
+        if (!current(id)) return;
+        if (server) {
+          deliver(id, server, { path: 'device+text', matcher: server.matcher === 'labse' || server.method === 'semantic' ? 'labse' : 'server' });
+          return;
+        }
+      }
+      deliver(id, local, { path: via === 'typed' ? 'device+text' : 'device', matcher });
+      return;
+    }
     setThinking(true);
     try {
       const cmd = await getSttProvider().text(text, ctx, { skipTts: true });
@@ -373,7 +397,7 @@ export function useVoiceCommand({ readOut }: {
     if (!text) { fail(id, new VoiceError('no_speech')); return; }
     deviceFails.current = 0;
     voiceMetrics.mark(t.metric, 'finalText');
-    setLive({ text: t.otp ? maskOtp(text.replace(/\D/g, '').length) : text, final: true, checking: t.wantCheck });
+    setLive({ text: t.otp ? maskOtp(text.replace(/\D/g, '').length) : text, final: true, checking: t.wantCheck, source: 'device', turn: id });
     // The second check is best-effort: never leave "checking" up if the audio or Whisper never answers.
     if (t.wantCheck) t.timers.push(setTimeout(() => setLive((l) => (l && current(id) ? { ...l, checking: false } : l)), 8000));
     const conf = normalizeAsrConfidence(rawConfidence, Platform.OS);
@@ -438,11 +462,11 @@ export function useVoiceCommand({ readOut }: {
       if (r.kind === 'permission_prompted') { setListening(false); setLive(null); setInfo('Microphone is on. Hold the mic and say a command.'); voiceMetrics.end(t.metric, { outcome: 'prompted' }); return; }
       setListening(false);
       setThinking(true);
-      setLive({ text: '', final: true, checking: true });
+      setLive({ text: '', final: true, checking: true, source: 'server', turn: id });
       const command = await getSttProvider().command(r.base64, r.mimeType, t.ctx, { skipTts: true });
       if (!current(id)) return;
       voiceMetrics.mark(t.metric, 'finalText');
-      setLive(command.transcript.trim() ? { text: isOtpCommand(command) || t.otp ? maskOtp(6) : command.transcript, final: true, checking: false } : null);
+      setLive(command.transcript.trim() ? { text: isOtpCommand(command) || t.otp ? maskOtp(6) : command.transcript, final: true, checking: false, source: 'server', turn: id } : null);
       deliver(id, command, { path: 'server', matcher: command.matcher === 'labse' || command.method === 'semantic' ? 'labse' : 'server' });
     } catch (e) {
       fail(id, e);
@@ -474,7 +498,7 @@ export function useVoiceCommand({ readOut }: {
     turnRef.current = t;
     setError(null); setInfo(null); setPreview(null); setThinking(false);
     setListening(true);
-    setLive({ text: '', final: false, checking: false });
+    setLive({ text: '', final: false, checking: false, source: path === 'device' ? 'device' : 'server', turn: id });
 
     if (path === 'server') {
       ptt.pressIn(s.mode === 'handsfree' ? (d) => {
@@ -529,7 +553,7 @@ export function useVoiceCommand({ readOut }: {
           t.partial = text;
           if (t.partials[t.partials.length - 1] !== text) { t.partials.push(text); if (t.partials.length > MAX_PARTIALS) t.partials.shift(); }
           countAsrPartial(now());
-          setLive({ text: t.otp ? maskOtp(text.replace(/\D/g, '').length) : text, final: false, checking: false });
+          setLive({ text: t.otp ? maskOtp(text.replace(/\D/g, '').length) : text, final: false, checking: false, source: 'device', turn: id });
         },
         onSpeechEnd: () => { if (current(id) && t.mode === 'handsfree' && !t.released) { t.released = true; voiceMetrics.mark(metric, 'release'); } },
         onFinal: (text, conf) => onDeviceFinal(id, text, conf),
@@ -590,21 +614,34 @@ export function useVoiceCommand({ readOut }: {
     }
     // Show what was heard right away; the recognizer's final result replaces it in a moment.
     setListening(false);
-    if (t.partial) { voiceMetrics.mark(t.metric, 'finalText'); setLive({ text: t.otp ? maskOtp(t.partial.replace(/\D/g, '').length) : t.partial, final: true, checking: true }); }
+    if (t.partial) { voiceMetrics.mark(t.metric, 'finalText'); setLive({ text: t.otp ? maskOtp(t.partial.replace(/\D/g, '').length) : t.partial, final: true, checking: true, source: 'device', turn: t.id }); }
     t.asr.stop();
     const id = t.id;
     t.timers.push(setTimeout(() => { if (current(id) && !t.handled) onDeviceFinal(id, t.partial, 0.5); }, FINAL_GRACE_MS));
   }, [sendRecording, onDeviceFinal]);
 
   /** Cancel any recording / request in flight, drop the preview and stop speech. */
-  const abort = useCallback(() => {
+  const abort = useCallback((outcome: string = 'cancelled') => {
     const t = turnRef.current;
     req.current += 1;
-    if (t) { clearTurnTimers(t); t.asr?.abort(); if (!t.handled) voiceMetrics.end(t.metric, { outcome: 'cancelled' }); }
+    if (t) { clearTurnTimers(t); t.asr?.abort(); if (!t.handled || t.stage === 'nothing') voiceMetrics.end(t.metric, { outcome }); }
     void ptt.cancel();
     void stopSpeaking();
     setThinking(false); setListening(false); setLive(null); setError(null); setInfo(null); setPreview(null);
   }, [ptt.cancel, setPreview]);
+
+  /**
+   * v1.4.2 double-tap: drop the turn the first tap started WITHOUT side effects — no delivery (every async step
+   * checks `current(id)`, which this bumps), no banner / hint / cue / read-out, metric outcome 'double_tap'
+   * (never counted as a success). Returns the dropped turn id so the live transcript can forget its line.
+   */
+  const discard = useCallback((): number | null => {
+    const t = turnRef.current;
+    const id = t && t.id === req.current && t.stage === 'nothing' && !t.result ? t.id : null;
+    if (id === null) return null; // nothing in flight: leave an earlier result / toast alone
+    abort('double_tap');
+    return id;
+  }, [abort]);
 
   useEffect(() => () => { req.current += 1; turnRef.current?.asr?.abort(); void stopSpeaking(); }, []);
 
@@ -697,7 +734,7 @@ export function useVoiceCommand({ readOut }: {
     };
     voiceMetrics.mark(metric, 'release');
     voiceMetrics.mark(metric, 'finalText');
-    setLive({ text: clean, final: true, checking: false });
+    setLive({ text: clean, final: true, checking: false, source: 'typed', turn: id });
     void handleText(id, clean, 1, 'typed');
   }, [handleText, setPreview]);
 
@@ -727,6 +764,6 @@ export function useVoiceCommand({ readOut }: {
 
   return {
     phase, live, error, info, preview, toast, undo, chooseAlt, dismissToast, pressIn, pressOut, tap, confirm, cancel, choose, editField, editTranscript, sayAgain,
-    abort, stagePreview,
+    abort, discard, stagePreview,
   };
 }
