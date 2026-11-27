@@ -6,7 +6,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { resolveOnPhone } from '../optionResolver';
 import { parseResponse } from '../sttClient';
-import { autoToastText, planTarget, shouldAutoExecute, slotsForSelect, undoSlotsFor } from '../voiceLogic';
+import { AutoAdvancer, AUTO_ADVANCE_MS } from '../autoAdvance';
+import { autoToastText, expectFor, planTarget, shouldAutoExecute, slotsForSelect, slotsFromFields, undoSlotsFor, validFields } from '../voiceLogic';
 import { decideAdvance, resolveAdvance, type VoiceStepSpec } from '../voiceStep';
 
 const asset = (blocked = false): VoiceStepSpec => ({ route: 'Asset', extra: { loanAmount: 100000 },
@@ -87,4 +88,56 @@ test('TA drawdown steps: Continue by voice (plain, guarded), final disburse and 
   const repay: VoiceStepSpec = { route: 'TaInf', sheet: 'repay',
     cta: { id: 'repay-pay', label: 'Pay ₹80,000', destructive: true, enabled: true, confirmPrompt: 'Pay ₹80,000 now?', press: () => { paid++; } } };
   for (const t of ['pay', 'haan', 'proceed']) assert.equal(decideAdvance(resolveAdvance(t, repay)!, repay).kind, 'confirm', t);
+});
+
+function clock() {
+  let now = 0; let seq = 0;
+  const q = new Map<number, { at: number; fn: () => void }>();
+  return {
+    api: { set: (fn: () => void, ms: number) => { const id = ++seq; q.set(id, { at: now + ms, fn }); return id; }, clear: (h: unknown) => { q.delete(h as number); } },
+    tick(ms: number) { now += ms; for (const [id, t] of [...q]) if (t.at <= now) { q.delete(id); t.fn(); } },
+  };
+}
+
+test('SearchMobile / DealerLogin: a valid 10-digit number sends the OTP once, 900 ms after the last edit', () => {
+  const c = clock();
+  let sent = 0;
+  const own = '9812345678';
+  const validMobile = (m: string) => /^[6-9]\d{9}$/.test(m) && m !== own;
+  const a = new AutoAdvancer(() => { sent++; }, AUTO_ADVANCE_MS, c.api);
+  for (const d of ['9', '98', '987', '9876', '98765', '987654', '9876543', '98765432', '987654321']) { a.typed(validMobile(d)); c.tick(150); }
+  c.tick(3000);
+  assert.equal(sent, 0, 'a partial number never sends');
+  a.typed(validMobile('9876543210')); c.tick(500);
+  a.typed(validMobile('987654321')); c.tick(3000); // backspace during the countdown cancels it
+  assert.equal(sent, 0);
+  a.typed(validMobile('9876543210')); c.tick(899);
+  assert.equal(sent, 0);
+  c.tick(1);
+  assert.equal(sent, 1);
+  a.typed(true); c.tick(3000);
+  assert.ok(!a.press(), 'a tap after the auto-send does not send twice');
+  assert.equal(sent, 1);
+  a.reset(); a.typed(validMobile(own)); c.tick(3000);
+  assert.equal(sent, 1, "the dealer's own number is never sent");
+  assert.ok(AUTO_ADVANCE_MS >= 800 && AUTO_ADVANCE_MS <= 1000);
+});
+
+test('S2.6 mobile fill (server) parses; DealerLogin expects a phone number', () => {
+  const srv = parseResponse({ intent: 'UNKNOWN', status: 'ok', confidenceBand: 'auto', autoExecute: true, autoReason: 'field:PHONE',
+    action: { type: 'fill', field: 'mobile', value: '9876543210', sendOtp: true }, sendOtp: true,
+    normalizedFields: [{ type: 'PHONE', value: '9876543210', valid: true, readBack: 'nine eight seven six five, four three two one zero', display: '98765 43210' }] });
+  assert.equal(srv.sendOtp, true);
+  assert.deepEqual(srv.action, { type: 'fill', field: 'mobile', value: '9876543210', sendOtp: true });
+  assert.ok(shouldAutoExecute(srv, false));
+  assert.deepEqual(slotsFromFields(validFields(srv)), { mobileNumber: '9876543210' });
+  assert.equal(expectFor('DealerLogin'), 'phone');
+  assert.equal(expectFor('SearchMobile', { stage: 'enter' }), 'phone');
+  assert.equal(expectFor('SearchMobile', { stage: 'otp' }), 'otp');
+  // Voice "send OTP" / "proceed" on the mobile step = the plain Get OTP / Send consent OTP press (not destructive).
+  let n = 0;
+  const step: VoiceStepSpec = { route: 'SearchMobile', cta: { id: 'send-otp', label: 'Send consent OTP', destructive: false, enabled: true, press: () => { n++; } } };
+  const d = decideAdvance(resolveAdvance('proceed', step)!, step);
+  if (d.kind === 'press') d.control.press();
+  assert.equal(n, 1);
 });

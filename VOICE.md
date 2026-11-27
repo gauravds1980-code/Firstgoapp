@@ -66,6 +66,12 @@ step asks "Disburse ₹2,00,000? Say yes to disburse." — a spoken yes presses 
 amount goes back). **TA repay Pay** (A1, verified): the voice plan asks "Pay ₹80,000 now? Say yes to pay."; the open
 repay sheet is now also the voice step (repay-pay, destructive), so "pay" / "haan" / "proceed" there ask the same.
 
+**Auto-send OTP** (SearchMobile "Send consent OTP", DealerLogin "Get OTP"): a valid 10-digit mobile — typed or
+spoken (server S2.6 fill + `sendOtp`, or the phone's PHONE fill; DealerLogin now expects 'phone') — sends the OTP 900
+ms after the last edit; any edit (or a voice Undo) cancels the countdown; a partial number or the dealer's own
+number never sends; one send per number (a tap during the countdown sends once; a failed send re-arms). The buttons
+stay; voice "proceed" / "send OTP" press them. Consent / login OTP stays fill-only.
+
 ## v1.4.5 — amounts, loan amount, TA repay, hands-off e-sign OTP, RC rows by name
 
 Server contract: `/workspace/v145-notes/CONTRACT.md` (server branch v145). The phone mirrors each server rule so the

@@ -372,6 +372,8 @@ export function candidateLabel(c: IntentCandidate): string {
 export function expectFor(route: string | undefined, params?: unknown): VoiceExpect | undefined {
   // v1.4.5: the Esign screen IS its OTP step (the KFS part has no voice fields), like DealerOtp.
   if (route === 'DealerOtp' || route === 'Esign') return 'otp';
+  // v1.4.5 S2.6: the dealer login mobile (a spoken number fills it, then the OTP is requested after the debounce).
+  if (route === 'DealerLogin') return 'phone';
   if (route === 'SearchMobile') {
     const stage = typeof params === 'object' && params !== null ? (params as { stage?: unknown }).stage : undefined;
     if (stage === 'otp') return 'otp';
