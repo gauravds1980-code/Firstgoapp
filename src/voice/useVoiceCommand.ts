@@ -11,11 +11,13 @@ import { deviceAsrPermission, deviceAsrSupport, markOnDeviceBroken, markPersistB
 import { chooseCandidate, localCommand, matchCommand, needsServerText, serverOverConfirm, shouldAskServerOnConfirm } from './intentMatcher';
 import { isReadingOut, playReply } from './piper';
 import { playVoiceCue } from './playVoiceCue';
+import { liveTextFromPartial } from './serverStream';
 import { getSttProvider } from './sttClient';
 import {
   VoiceError, voiceErrorMessage, type AssistantActionName, type CommandContext, type CommandResponse, type IntentCandidate, type NormalizedField,
   type VoiceExpect, type VoiceLive, type VoiceUiPhase,
 } from './types';
+import { usePcmStream } from './usePcmStream';
 import { usePushToTalk } from './usePushToTalk';
 import { currentCommandContext } from './voiceContext';
 import { autoToastText, isOtpCommand, maskOtp, planTarget, shouldAutoExecute, undoSlotsFor, withTypedValue } from './voiceLogic';
@@ -95,6 +97,8 @@ type Turn = {
    */
   gate: 'none' | 'waiting' | 'done';
   gateResolve: ((r: CommandResponse | null) => void) | null;
+  /** v1.4.2 server path: live PCM stream (usePcmStream) instead of the whole-clip recorder. */
+  streamed?: boolean;
 };
 
 /**
@@ -116,6 +120,7 @@ export function useVoiceCommand({ readOut }: {
   readOut: (action: AssistantActionName) => string | null;
 }) {
   const ptt = usePushToTalk();
+  const pcm = usePcmStream();
   const [listening, setListening] = useState(false);
   const [thinking, setThinking] = useState(false);
   const [live, setLive] = useState<VoiceLive | null>(null);
@@ -455,15 +460,17 @@ export function useVoiceCommand({ readOut }: {
   /** Server path: record → POST /command (skipTts) → deliver. */
   const sendRecording = useCallback(async (id: number) => {
     try {
-      const r = await ptt.pressOut();
+      const t0 = turnRef.current;
+      let r = t0?.id === id && t0.streamed ? await pcm.stop() : await ptt.pressOut();
+      if (r?.kind === 'fallback') r = await ptt.pressOut(); // live capture never started: this turn used the recorder
       if (!r || !current(id)) return;
       const t = turnRef.current!;
       if (r.kind === 'too_short') { setListening(false); setLive(null); setError('Hold the mic while you speak, then let go.'); voiceMetrics.end(t.metric, { outcome: 'too_short' }); return; }
       if (r.kind === 'permission_prompted') { setListening(false); setLive(null); setInfo('Microphone is on. Hold the mic and say a command.'); voiceMetrics.end(t.metric, { outcome: 'prompted' }); return; }
       setListening(false);
       setThinking(true);
-      setLive({ text: '', final: true, checking: true, source: 'server', turn: id });
-      const command = await getSttProvider().command(r.base64, r.mimeType, t.ctx, { skipTts: true });
+      setLive({ text: r.kind === 'stream' && t.partial ? liveTextFromPartial({ text: t.partial }, t.otp) : '', final: true, checking: true, source: 'server', turn: id });
+      const command = r.kind === 'stream' ? await r.finish(t.ctx, { skipTts: true }) : await getSttProvider().command(r.base64, r.mimeType, t.ctx, { skipTts: true });
       if (!current(id)) return;
       voiceMetrics.mark(t.metric, 'finalText');
       setLive(command.transcript.trim() ? { text: isOtpCommand(command) || t.otp ? maskOtp(6) : command.transcript, final: true, checking: false, source: 'server', turn: id } : null);
@@ -473,7 +480,7 @@ export function useVoiceCommand({ readOut }: {
     } finally {
       if (current(id)) setThinking(false);
     }
-  }, [ptt.pressOut, deliver, fail]);
+  }, [ptt.pressOut, pcm.stop, deliver, fail]);
 
   /** Start a turn (press-in, or a hands-free tap). Visual state flips synchronously — before permissions resolve. */
   const beginTurn = useCallback((pressedAt: number = now()) => {
@@ -501,13 +508,30 @@ export function useVoiceCommand({ readOut }: {
     setLive({ text: '', final: false, checking: false, source: path === 'device' ? 'device' : 'server', turn: id });
 
     if (path === 'server') {
-      ptt.pressIn(s.mode === 'handsfree' ? (d) => {
-        if (!current(id)) return;
-        if (d === 'no_speech') { void ptt.cancel(); setListening(false); setLive(null); setError(voiceErrorMessage(new VoiceError('no_speech'))); voiceMetrics.end(metric, { outcome: 'no_speech' }); return; }
+      const onEndpoint = s.mode === 'handsfree' ? (d: 'end' | 'no_speech' | 'max') => {
+        if (!current(id) || t.released) return;
+        if (d === 'no_speech') { void ptt.cancel(); void pcm.cancel(); setListening(false); setLive(null); setError(voiceErrorMessage(new VoiceError('no_speech'))); voiceMetrics.end(metric, { outcome: 'no_speech' }); return; }
         t.released = true;
         voiceMetrics.mark(metric, 'release');
         void sendRecording(id);
-      } : undefined);
+      } : undefined;
+      if (s.serverStream && pcm.available) {
+        // v1.4.2: stream live PCM; the server's partial words show while the dealer speaks (same pill as the device path).
+        t.streamed = true;
+        voiceMetrics.tag(metric, { note: 'stream' });
+        pcm.begin({
+          ctx, languageCode: recognizerLang(s.locale), onEndpoint,
+          onPartial: (p) => {
+            if (!current(id) || t.handled || !p.text.trim()) return;
+            if (!t.partial) voiceMetrics.mark(metric, 'firstPartial');
+            t.partial = p.text;
+            setLive({ text: liveTextFromPartial(p, t.otp), final: t.released, checking: t.released, source: 'server', turn: id });
+          },
+          onCaptureFailed: () => { if (current(id)) { t.streamed = false; ptt.pressIn(onEndpoint); } },
+        });
+        return;
+      }
+      ptt.pressIn(onEndpoint);
       return;
     }
 
@@ -593,7 +617,7 @@ export function useVoiceCommand({ readOut }: {
       // Cap: 15 s. Hands-free otherwise ends at the recognizer's end-of-speech.
       t.timers.push(setTimeout(() => { if (current(id) && !t.handled) t.asr?.stop(); }, PTT_MAX_HOLD_MS));
     })();
-  }, [ptt.pressIn, ptt.cancel, sendRecording, onDeviceFinal, startCheck, setPreview]);
+  }, [ptt.pressIn, ptt.cancel, pcm.begin, pcm.cancel, pcm.available, sendRecording, onDeviceFinal, startCheck, setPreview]);
 
   /** Push-to-talk release (or the 15 s cap): end the turn now — no post-release silence wait. */
   const endInput = useCallback((releasedAt: number = now()) => {
@@ -626,9 +650,10 @@ export function useVoiceCommand({ readOut }: {
     req.current += 1;
     if (t) { clearTurnTimers(t); t.asr?.abort(); if (!t.handled || t.stage === 'nothing') voiceMetrics.end(t.metric, { outcome }); }
     void ptt.cancel();
+    void pcm.cancel();
     void stopSpeaking();
     setThinking(false); setListening(false); setLive(null); setError(null); setInfo(null); setPreview(null);
-  }, [ptt.cancel, setPreview]);
+  }, [ptt.cancel, pcm.cancel, setPreview]);
 
   /**
    * v1.4.2 double-tap: drop the turn the first tap started WITHOUT side effects — no delivery (every async step
@@ -659,17 +684,18 @@ export function useVoiceCommand({ readOut }: {
 
   /** Hands-free: tap to start, tap again to cancel. */
   const tap = useCallback((at?: number) => {
-    if (isTurnLive() || ptt.phase !== 'idle') {
+    if (isTurnLive() || ptt.phase !== 'idle' || pcm.phase !== 'idle') {
       abort();
       setInfo('Okay, cancelled.');
       voiceRespond({ text: 'Okay, cancelled.', cue: cueKindFor({ kind: 'cancelled' }) });
       return;
     }
     beginTurn(at);
-  }, [beginTurn, abort, ptt.phase]);
+  }, [beginTurn, abort, ptt.phase, pcm.phase]);
 
   // Auto-stop at the max hold length behaves like letting go.
   ptt.onAutoStop.current = () => { endInput(); };
+  pcm.onAutoStop.current = () => { endInput(); };
 
   const confirm = useCallback(() => {
     const p = previewRef.current;
@@ -760,7 +786,7 @@ export function useVoiceCommand({ readOut }: {
     return () => clearTimeout(tm);
   }, [live, thinking]);
 
-  const phase: VoiceUiPhase = listening || ptt.phase !== 'idle' ? 'listening' : thinking ? 'thinking' : 'idle';
+  const phase: VoiceUiPhase = listening || ptt.phase !== 'idle' || pcm.phase !== 'idle' ? 'listening' : thinking ? 'thinking' : 'idle';
 
   return {
     phase, live, error, info, preview, toast, undo, chooseAlt, dismissToast, pressIn, pressOut, tap, confirm, cancel, choose, editField, editTranscript, sayAgain,

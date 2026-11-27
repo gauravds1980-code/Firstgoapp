@@ -46,12 +46,14 @@ export const ttsUrl = (): string => `${STT_BASE_URL}/tts`;
 export const ttsDoneUrl = (): string => `${STT_BASE_URL}/tts/done`;
 
 /**
- * EXPO_PUBLIC_VOICE_STREAMING — DEFAULT OFF ('0'). When '1', a command is sent through the HTTP chunked
- * endpoints (/stream/{sessionId}/start|chunk|end) and falls back to the whole-clip POST /command if
- * anything throws. WebSockets are deliberately not used: the Expo tunnel / Metro proxy strips the
- * Upgrade header. Note expo-audio only hands over the finished AAC clip, so chunks are uploaded after
- * release (PTT release is the end-of-speech signal); there is no latency win until live PCM is available.
+ * EXPO_PUBLIC_VOICE_STREAMING — DEFAULT ON. Server path only: live PCM from the mic is POSTed to
+ * /stream/{id}/start|chunk|end while the dealer speaks, and the server's partial text shows live
+ * (serverStream.ts). '0' turns it off for the whole build (the Voice settings switch turns it off per
+ * device). WebSockets are deliberately not used: the Expo tunnel / Metro proxy strips the Upgrade header.
+ * Any streaming failure falls back to the whole-clip POST /command with the same audio as a WAV.
  */
-export const VOICE_STREAMING: boolean = (process.env.EXPO_PUBLIC_VOICE_STREAMING ?? '0').trim() === '1';
-export const streamUrl = (sessionId: string, step: 'start' | 'chunk' | 'end'): string =>
-  `${STT_BASE_URL}/stream/${encodeURIComponent(sessionId)}/${step}`;
+export const VOICE_STREAMING: boolean = (process.env.EXPO_PUBLIC_VOICE_STREAMING ?? '1').trim() !== '0';
+/** Server-path streaming keeps at most this much PCM in memory per turn (and never sends more). */
+export const STREAM_MAX_MS = 30_000;
+/** Target audio per /chunk POST (one in flight at a time; queued audio is coalesced). */
+export const STREAM_FLUSH_MS = 200;
