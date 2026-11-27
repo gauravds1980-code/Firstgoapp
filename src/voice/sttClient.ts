@@ -15,7 +15,7 @@ export type CommandExtras = {
   turnId?: string;
   appVersion?: string;
   platform?: string;
-  path?: 'device' | 'server' | 'device+check';
+  path?: 'device' | 'server' | 'device+check' | 'device+text' | 'stream';
   deviceTranscript?: string;
   deviceConfidence?: number;
   outcome?: string;

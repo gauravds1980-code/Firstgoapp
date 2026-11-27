@@ -3,14 +3,131 @@
  *
  * - Server-path requests (/command, /text, /stream) carry turn metadata (turnId, appVersion, platform, path,
  *   deviceTranscript, deviceConfidence, deviceIdHash) — see `CommandExtras` in sttClient.ts.
- * - Turns the phone recogniser handled fully on the device are uploaded fire-and-forget to POST /log.
+ * - Every non-OTP voice turn ends with a fire-and-forget POST /log carrying one of five outcomes
+ *   (executed | confirm | unmatched | dropped | error) and a reason token: device-decided turns with the full
+ *   reading, server-decided turns with the outcome the phone acted on, and dropped / error turns (too short,
+ *   cancelled, permission, no speech, network, timeout, recogniser errors) with what was heard and the clip.
  * - OTP turns are never posted to /log, and OTP text never goes into a /log body.
  * - The device id on the wire is sha256(random install id); the raw id stays in secure storage.
  * Masking (digit runs, names, phones) is done by the server, which is the source of truth. The server's
  * VOICE_LOG setting is the only on/off switch.
  */
 
-export type TurnLogPath = 'device' | 'server' | 'device+check';
+export type TurnLogPath = 'device' | 'server' | 'device+check' | 'device+text' | 'stream';
+
+/**
+ * Standard outcome of a voice turn on the /log wire (v1.4.2 outcomes). Every /log body carries one of these five,
+ * plus a short machine-stable `reason` token:
+ * - executed: auto, confirmed
+ * - confirm: clarify, preview, did_you_mean
+ * - unmatched: retry, below_floor, no_candidates, nothing
+ * - dropped: too_short, cancelled, permission, prompted, dismissed
+ * - error: no_speech, network, timeout, http, asr_<kind>, error (any other failure code is kept as the reason)
+ */
+export type TurnOutcome = 'executed' | 'confirm' | 'unmatched' | 'dropped' | 'error';
+export const TURN_OUTCOMES: readonly TurnOutcome[] = ['executed', 'confirm', 'unmatched', 'dropped', 'error'];
+
+/** Old outcome values (and bare reasons) → the five outcomes. */
+const LEGACY_OUTCOME: Record<string, TurnOutcome> = {
+  auto: 'executed', confirmed: 'executed',
+  preview: 'confirm', clarify: 'confirm', did_you_mean: 'confirm',
+  retry: 'unmatched', nothing: 'unmatched', below_floor: 'unmatched', no_candidates: 'unmatched',
+  too_short: 'dropped', cancelled: 'dropped', permission: 'dropped', permission_denied: 'dropped', prompted: 'dropped', dismissed: 'dropped',
+  no_speech: 'error', network: 'error', timeout: 'error', http: 'error', error: 'error',
+};
+
+/** Short machine-stable token: lower case, [a-z0-9_] only, at most 32 chars. */
+export function reasonToken(s: string | undefined | null): string | undefined {
+  const t = String(s ?? '').trim().toLowerCase().replace(/[^a-z0-9_]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 32);
+  return t || undefined;
+}
+
+/**
+ * Map any outcome value (new or old) onto the five outcomes. Old values become the reason when no reason is
+ * given (auto → executed/auto, retry → unmatched/retry, asr_busy → error/asr_busy). Unknown values are errors.
+ */
+export function normalizeOutcome(outcome?: string | null, reason?: string | null): { outcome?: TurnOutcome; reason?: string } {
+  const o = reasonToken(outcome);
+  const r = reasonToken(reason);
+  if (!o) return r ? normalizeOutcome(r) : {};
+  if ((TURN_OUTCOMES as readonly string[]).includes(o)) return { outcome: o as TurnOutcome, ...(r ? { reason: r } : {}) };
+  const mapped = LEGACY_OUTCOME[o] ?? 'error';
+  const why = r ?? (o === 'permission_denied' ? 'permission' : o);
+  return { outcome: mapped, reason: why };
+}
+
+/** The parts of a CommandResponse the outcome mapper reads. */
+export type OutcomeCommand = { status?: string; intent?: string; score?: number; transcript?: string; candidates?: unknown[] | null };
+
+/**
+ * Outcome of a delivered result. `acted`: the command ran at once (auto-act). Otherwise the dealer saw a preview:
+ * a "Did you mean" (candidates) / clarify is `confirm`; a say-again with no usable candidates is `unmatched`.
+ */
+export function deliveredOutcome(cmd: OutcomeCommand, acted: boolean): { outcome: TurnOutcome; reason: string } {
+  if (acted) return { outcome: 'executed', reason: 'auto' };
+  const status = cmd.status ?? 'ok';
+  const hasCands = !!cmd.candidates?.length;
+  if (status === 'clarify') return { outcome: 'confirm', reason: hasCands ? 'did_you_mean' : 'clarify' };
+  if (status === 'retry' || status === 'reprompt') {
+    if (hasCands) return { outcome: 'confirm', reason: 'did_you_mean' };
+    if (!(cmd.transcript ?? '').trim()) return { outcome: 'unmatched', reason: 'nothing' };
+    if ((cmd.score ?? 0) > 0) return { outcome: 'unmatched', reason: 'below_floor' };
+    if (!cmd.intent || cmd.intent === 'UNKNOWN') return { outcome: 'unmatched', reason: 'no_candidates' };
+    return { outcome: 'unmatched', reason: 'retry' };
+  }
+  if (!cmd.intent || cmd.intent === 'UNKNOWN') return { outcome: hasCands ? 'confirm' : 'unmatched', reason: hasCands ? 'did_you_mean' : 'no_candidates' };
+  return { outcome: 'confirm', reason: 'preview' };
+}
+
+/** Failure → outcome: a VoiceError code / ASR kind / anything thrown. Dropped codes stay dropped. */
+export function failureOutcome(code: string | undefined | null): { outcome: TurnOutcome; reason: string } {
+  const n = normalizeOutcome(code || 'error');
+  if (n.reason === 'asr_permission') return { outcome: 'dropped', reason: 'permission' };
+  const outcome = n.outcome === 'dropped' ? 'dropped' : 'error';
+  return { outcome, reason: n.reason ?? 'error' };
+}
+
+/**
+ * Attach the turn's clip to /log? Never for OTP; only when a clip exists and no Whisper check has taken it (the
+ * check posts /command with the same turnId and carries the clip itself).
+ */
+export function shouldAttachClip(t: { otp?: boolean; audioUri?: string | null; checkStarted?: boolean }): boolean {
+  return !t.otp && !!t.audioUri && !t.checkStarted;
+}
+
+/** What the app knows about a turn that ended without a delivered result (dropped / error). */
+export type TurnEndInput = {
+  turnId: string;
+  path: TurnLogPath;
+  outcome: TurnOutcome;
+  reason: string;
+  otp?: boolean;
+  expect?: string;
+  deviceText?: string;
+  deviceConfidence?: number;
+  /** Last live partial (what the dealer saw) when no final text came. */
+  partial?: string;
+  screen?: string;
+  route?: string;
+  audioBase64?: string;
+};
+
+/** /log record for a dropped / error turn, or null for OTP turns. Transcript = final device text, else the partial. */
+export function turnEndRecord(i: TurnEndInput): DeviceTurnRecord | null {
+  if (i.otp || isOtpTurn({ expect: i.expect })) return null;
+  const heard = (i.deviceText ?? '').trim() || (i.partial ?? '').trim();
+  return {
+    turnId: i.turnId,
+    path: i.path,
+    outcome: i.outcome,
+    reason: i.reason,
+    ...(heard ? { deviceTranscript: heard, transcript: heard } : {}),
+    ...(i.deviceConfidence !== undefined ? { deviceConfidence: i.deviceConfidence } : {}),
+    ...(i.screen ? { screen: i.screen } : {}),
+    ...(i.route ? { context: { route: i.route } } : {}),
+    ...(i.audioBase64 ? { audioBase64: i.audioBase64, mimeType: 'audio/wav' } : {}),
+  };
+}
 
 /** Turn metadata sent with server requests and /log. All optional (old servers ignore unknown keys). */
 export type TurnMeta = {
@@ -20,7 +137,10 @@ export type TurnMeta = {
   path?: TurnLogPath;
   deviceTranscript?: string;
   deviceConfidence?: number;
+  /** One of TurnOutcome on the wire; old values are mapped by buildLogBody. */
   outcome?: string;
+  /** Short token, e.g. auto, did_you_mean, below_floor, too_short, network. */
+  reason?: string;
   deviceIdHash?: string;
 };
 
@@ -142,6 +262,11 @@ export function buildLogBody(rec: DeviceTurnRecord): Record<string, unknown> | n
   const { otp: _otp, hasOtpField: _h, audioBase64, mimeType, candidates, ...rest } = rec;
   const body: Record<string, unknown> = {};
   for (const [k, v] of Object.entries(rest)) if (v !== undefined && v !== null && v !== '') body[k] = v;
+  // The wire always carries one of the five outcomes (old auto/preview/clarify/retry/confirmed are mapped here).
+  const n = normalizeOutcome(rec.outcome, rec.reason);
+  delete body.outcome; delete body.reason;
+  if (n.outcome) body.outcome = n.outcome;
+  if (n.reason) body.reason = n.reason;
   if (candidates?.length) body.candidates = candidates.slice(0, 5).map((c) => ({ intent: c.intent, score: c.score, phrase: c.phrase }));
   if (audioBase64) { body.audioBase64 = audioBase64; body.mimeType = mimeType ?? 'audio/wav'; }
   return body;

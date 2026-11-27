@@ -9,9 +9,11 @@ import appJson from '../../app.json';
 import { secureStorage } from '../utils/secureStorage';
 import { isVoiceConfigured, STT_BASE_URL } from './config';
 import type { CommandExtras } from './sttClient';
-import type { CommandContext, CommandResponse } from './types';
+import { VoiceError, type CommandContext, type CommandResponse } from './types';
 import { isOtpCommand } from './voiceLogic';
-import { createVoiceTurnLog, isOtpTurn, newTurnId, type DeviceTurnRecord, type TurnLogPath } from './voiceTurnLog';
+import {
+  createVoiceTurnLog, deliveredOutcome, failureOutcome, isOtpTurn, newTurnId, shouldAttachClip, turnEndRecord, type DeviceTurnRecord, type TurnLogPath,
+} from './voiceTurnLog';
 
 export const voiceTurnLog = createVoiceTurnLog({
   fetch: (url, init) => fetch(url, init),
@@ -29,9 +31,15 @@ type TurnLike = {
   otp: boolean;
   audioUri: string | null;
   wantCheck: boolean;
+  /** 'server' = record → /command turn; anything else is the phone recogniser path. */
+  path?: string;
+  /** Last live partial from the phone recogniser. */
+  partial?: string;
+  checkStarted?: boolean;
 };
 
-type TurnInfo = { turnId: string; deviceText?: string; deviceConfidence?: number };
+/** `ended`: the turn's terminal /log line (delivered, dropped or error) was sent; later drop/error calls are no-ops. */
+type TurnInfo = { turnId: string; deviceText?: string; deviceConfidence?: number; ended?: boolean };
 const info = new WeakMap<object, TurnInfo>();
 
 function infoFor(t: object): TurnInfo {
@@ -65,9 +73,10 @@ export function turnExtras(t: TurnLike, path: TurnLogPath, base: CommandExtras =
  * A turn the device decided (no /command as the primary): fire-and-forget POST /log. When the Whisper check runs
  * it uploads the clip itself under the same turnId, so the clip is only attached here when no check will run.
  */
-export function logDeviceTurn(t: TurnLike, cmd: CommandResponse, outcome?: string): void {
+export function logDeviceTurn(t: TurnLike, cmd: CommandResponse, outcome?: string, reason?: string): void {
   if (otpTurn(t, cmd)) return;
   const i = infoFor(t);
+  i.ended = true;
   const uri = !t.wantCheck ? t.audioUri : null;
   void (async () => {
     let audioBase64: string | undefined;
@@ -86,14 +95,62 @@ export function logDeviceTurn(t: TurnLike, cmd: CommandResponse, outcome?: strin
       ...(t.ctx.screen ? { screen: t.ctx.screen } : {}),
       ...(t.ctx.context?.route ? { context: { route: t.ctx.context.route } } : {}),
       ...(outcome ? { outcome } : {}),
+      ...(reason ? { reason } : {}),
       ...(audioBase64 ? { audioBase64, mimeType: 'audio/wav' } : {}),
     };
     await voiceTurnLog.postDeviceTurn(rec);
   })().catch(() => {});
 }
 
-/** Cheap after-the-fact outcome (e.g. the dealer confirmed a preview): a /log line with turnId + outcome only. */
-export function logTurnOutcome(t: TurnLike, outcome: string): void {
+/**
+ * A result was shown or applied (deliver()). `path` is how it was decided. Phone-decided turns get the full
+ * device record; server-decided turns (/text, /command, Whisper gate) already have a server line under the same
+ * turnId, so they get a cheap line with the outcome and the intent the phone actually acted on.
+ */
+export function logDelivered(t: TurnLike, cmd: CommandResponse, path: string, acted: boolean): void {
+  const { outcome, reason } = deliveredOutcome(cmd, acted);
+  if (path === 'device') { logDeviceTurn(t, cmd, outcome, reason); return; }
+  if (otpTurn(t, cmd)) return;
+  const i = infoFor(t);
+  i.ended = true;
+  void voiceTurnLog.postDeviceTurn({
+    turnId: i.turnId, outcome, reason, intent: cmd.intent, score: cmd.score,
+    ...(cmd.confidenceBand ? { band: cmd.confidenceBand } : {}),
+  }).catch(() => {});
+}
+
+/**
+ * The turn ended without a delivered result: dropped (too short, cancelled, permission, prompted) or error
+ * (fail(): network / timeout / http / no speech; recogniser errors). `why` is a VoiceError, an Error, or a code
+ * string. Posts what was heard (final text, else the last partial) and the clip when one exists and no Whisper
+ * check has taken it. At most one such line per turn, and none after a delivered result.
+ */
+export function logTurnEnd(t: TurnLike, why: unknown): void {
   if (otpTurn(t)) return;
-  void voiceTurnLog.postDeviceTurn({ turnId: infoFor(t).turnId, outcome }).catch(() => {});
+  const i = infoFor(t);
+  if (i.ended) return;
+  i.ended = true;
+  const code = why instanceof VoiceError ? why.code : typeof why === 'string' ? why : 'error';
+  const { outcome, reason } = failureOutcome(code);
+  const uri = shouldAttachClip({ otp: t.otp, audioUri: t.audioUri, checkStarted: t.checkStarted }) ? t.audioUri : null;
+  const path: TurnLogPath = t.path === 'server' ? 'server' : t.wantCheck ? 'device+check' : 'device';
+  void (async () => {
+    let audioBase64: string | undefined;
+    if (uri) {
+      const file = new File(uri);
+      // No check will run for this turn, so the temp clip is not needed after this upload.
+      try { audioBase64 = await file.base64(); } catch { /* clip optional */ } finally { try { if (file.exists) file.delete(); } catch { /* best effort */ } }
+    }
+    const rec = turnEndRecord({
+      turnId: i.turnId, path, outcome, reason, otp: t.otp, expect: t.ctx.expect, deviceText: i.deviceText, deviceConfidence: i.deviceConfidence,
+      partial: t.partial, screen: t.ctx.screen, route: t.ctx.context?.route, audioBase64,
+    });
+    if (rec) await voiceTurnLog.postDeviceTurn(rec);
+  })().catch(() => {});
+}
+
+/** Cheap after-the-fact outcome (the dealer confirmed / dismissed a preview): a /log line with turnId + outcome + reason. */
+export function logTurnOutcome(t: TurnLike, outcome: string, reason?: string): void {
+  if (otpTurn(t)) return;
+  void voiceTurnLog.postDeviceTurn({ turnId: infoFor(t).turnId, outcome, ...(reason ? { reason } : {}) }).catch(() => {});
 }

@@ -5,7 +5,10 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { buildLogBody, createVoiceTurnLog, INSTALL_ID_KEY, isOtpTurn, newTurnId, sha256Hex, type FetchLike, type KeyValueStorage } from '../voiceTurnLog';
+import {
+  buildLogBody, createVoiceTurnLog, deliveredOutcome, failureOutcome, INSTALL_ID_KEY, isOtpTurn, newTurnId, normalizeOutcome, reasonToken, sha256Hex,
+  shouldAttachClip, turnEndRecord, TURN_OUTCOMES, type FetchLike, type KeyValueStorage,
+} from '../voiceTurnLog';
 
 function memStorage(init: Record<string, string> = {}): KeyValueStorage & { data: Record<string, string> } {
   const data = { ...init };
@@ -57,7 +60,7 @@ test('non-OTP turn posts /log with the expected fields', async () => {
   assert.equal(url, 'http://test:8797/log');
   for (const [k, v] of Object.entries({
     turnId: 't-1', path: 'device', deviceTranscript: 'open portfolio', deviceConfidence: 0.9, intent: 'OPEN_PORTFOLIO', score: 0.97,
-    band: 'auto', method: 'keyword', screen: 'Home', outcome: 'auto', appVersion: '1.4.2', platform: 'android', audioBase64: 'UklGRg==', mimeType: 'audio/wav',
+    band: 'auto', method: 'keyword', screen: 'Home', outcome: 'executed', reason: 'auto', appVersion: '1.4.2', platform: 'android', audioBase64: 'UklGRg==', mimeType: 'audio/wav',
   })) assert.deepEqual(body[k], v, k);
   assert.match(String(body.deviceIdHash), /^[0-9a-f]{64}$/);
   assert.ok(!('otp' in body));
@@ -115,4 +118,125 @@ test('no consent / recording copy in the logging modules', () => {
       assert.ok(!src.includes(bad), `${f} contains "${bad}"`);
     }
   }
+});
+
+// ---- v1.4.2 outcomes: executed | confirm | unmatched | dropped | error ---------------------------------------
+
+test('old outcome values are mapped to the five outcomes at the helper', () => {
+  const cases: [string, string, string][] = [
+    ['auto', 'executed', 'auto'], ['confirmed', 'executed', 'confirmed'], ['preview', 'confirm', 'preview'], ['clarify', 'confirm', 'clarify'],
+    ['retry', 'unmatched', 'retry'], ['too_short', 'dropped', 'too_short'], ['cancelled', 'dropped', 'cancelled'], ['prompted', 'dropped', 'prompted'],
+    ['permission_denied', 'dropped', 'permission'], ['no_speech', 'error', 'no_speech'], ['network', 'error', 'network'], ['timeout', 'error', 'timeout'],
+    ['http', 'error', 'http'], ['asr_fallback_turn', 'error', 'asr_fallback_turn'], ['busy', 'error', 'busy'], ['Weird Thing!', 'error', 'weird_thing'],
+  ];
+  for (const [old, outcome, reason] of cases) {
+    assert.deepEqual(normalizeOutcome(old), { outcome, reason }, old);
+    assert.deepEqual(buildLogBody({ turnId: 't', outcome: old }), { turnId: 't', outcome, reason }, old);
+  }
+  // New values pass through with their reason; an explicit reason wins over the legacy one.
+  assert.deepEqual(normalizeOutcome('unmatched', 'below_floor'), { outcome: 'unmatched', reason: 'below_floor' });
+  assert.deepEqual(normalizeOutcome('retry', 'below_floor'), { outcome: 'unmatched', reason: 'below_floor' });
+  assert.deepEqual(normalizeOutcome(undefined, 'too_short'), { outcome: 'dropped', reason: 'too_short' });
+  assert.deepEqual(normalizeOutcome(undefined, undefined), {});
+  assert.equal(reasonToken('  ASR busy-now '), 'asr_busy_now');
+  assert.equal(reasonToken('x'.repeat(80))!.length, 32);
+  for (const o of TURN_OUTCOMES) assert.equal(normalizeOutcome(o).outcome, o);
+});
+
+test('delivered results: executed / confirm / unmatched with a reason', () => {
+  const ok = { status: 'ok', intent: 'OPEN_PORTFOLIO', score: 0.97, transcript: 'open portfolio' };
+  assert.deepEqual(deliveredOutcome(ok, true), { outcome: 'executed', reason: 'auto' });
+  assert.deepEqual(deliveredOutcome(ok, false), { outcome: 'confirm', reason: 'preview' });
+  assert.deepEqual(deliveredOutcome({ ...ok, status: 'clarify' }, false), { outcome: 'confirm', reason: 'clarify' });
+  assert.deepEqual(deliveredOutcome({ status: 'clarify', intent: 'UNKNOWN', score: 0.6, transcript: 'open port', candidates: [{}] }, false),
+    { outcome: 'confirm', reason: 'did_you_mean' });
+  assert.deepEqual(deliveredOutcome({ status: 'retry', intent: 'UNKNOWN', score: 0.5, transcript: 'x', candidates: [{}] }, false),
+    { outcome: 'confirm', reason: 'did_you_mean' });
+  // The Vida case: "select Vida" → fuzzy 0.412 below the floor, band retry, no candidates.
+  assert.deepEqual(deliveredOutcome({ status: 'retry', intent: 'UNKNOWN', score: 0.412, transcript: 'select Vida', candidates: [] }, false),
+    { outcome: 'unmatched', reason: 'below_floor' });
+  assert.deepEqual(deliveredOutcome({ status: 'retry', intent: 'UNKNOWN', score: 0, transcript: 'blah' }, false), { outcome: 'unmatched', reason: 'no_candidates' });
+  assert.deepEqual(deliveredOutcome({ status: 'retry', intent: 'UNKNOWN', score: 0, transcript: '' }, false), { outcome: 'unmatched', reason: 'nothing' });
+  assert.deepEqual(deliveredOutcome({ status: 'reprompt', intent: 'FILL_PHONE', score: 0, transcript: 'um' }, false), { outcome: 'unmatched', reason: 'retry' });
+});
+
+test('failures: dropped vs error with a reason', () => {
+  assert.deepEqual(failureOutcome('too_short'), { outcome: 'dropped', reason: 'too_short' });
+  assert.deepEqual(failureOutcome('cancelled'), { outcome: 'dropped', reason: 'cancelled' });
+  assert.deepEqual(failureOutcome('permission'), { outcome: 'dropped', reason: 'permission' });
+  assert.deepEqual(failureOutcome('asr_permission'), { outcome: 'dropped', reason: 'permission' });
+  assert.deepEqual(failureOutcome('prompted'), { outcome: 'dropped', reason: 'prompted' });
+  assert.deepEqual(failureOutcome('no_speech'), { outcome: 'error', reason: 'no_speech' });
+  assert.deepEqual(failureOutcome('network'), { outcome: 'error', reason: 'network' });
+  assert.deepEqual(failureOutcome('timeout'), { outcome: 'error', reason: 'timeout' });
+  assert.deepEqual(failureOutcome('http'), { outcome: 'error', reason: 'http' });
+  assert.deepEqual(failureOutcome('asr_retry_network'), { outcome: 'error', reason: 'asr_retry_network' });
+  assert.deepEqual(failureOutcome(undefined), { outcome: 'error', reason: 'error' });
+  // A failure code that happens to be a "success" word is still not a success.
+  assert.deepEqual(failureOutcome('auto'), { outcome: 'error', reason: 'auto' });
+});
+
+test('fail / too_short / cancel / no_speech turns are posted to /log with what was heard', async () => {
+  const { log, calls } = setup();
+  const base = { path: 'device+check' as const, screen: 'Asset', route: 'Asset' };
+  const ends = [
+    { turnId: 'e1', ...failureOutcome('network'), deviceText: 'select Vida', deviceConfidence: 0.7 },
+    { turnId: 'e2', ...failureOutcome('timeout'), deviceText: 'select Vida' },
+    { turnId: 'd1', ...failureOutcome('too_short') },
+    { turnId: 'd2', ...failureOutcome('cancelled'), partial: 'select vi' },
+    { turnId: 'e3', ...failureOutcome('no_speech') },
+  ];
+  for (const e of ends) assert.equal(await log.postDeviceTurn(turnEndRecord({ ...base, ...e })!), true);
+  assert.equal(calls.length, 5);
+  const by = Object.fromEntries(calls.map((c) => [c.body.turnId, c.body]));
+  assert.equal(by.e1.outcome, 'error'); assert.equal(by.e1.reason, 'network');
+  assert.equal(by.e1.deviceTranscript, 'select Vida'); assert.equal(by.e1.transcript, 'select Vida'); assert.equal(by.e1.deviceConfidence, 0.7);
+  assert.deepEqual(by.e1.context, { route: 'Asset' }); assert.equal(by.e1.screen, 'Asset'); assert.equal(by.e1.path, 'device+check');
+  assert.equal(by.e2.reason, 'timeout');
+  assert.equal(by.d1.outcome, 'dropped'); assert.equal(by.d1.reason, 'too_short'); assert.ok(!('transcript' in by.d1));
+  assert.equal(by.d2.outcome, 'dropped'); assert.equal(by.d2.reason, 'cancelled'); assert.equal(by.d2.transcript, 'select vi');
+  assert.equal(by.e3.outcome, 'error'); assert.equal(by.e3.reason, 'no_speech');
+  for (const c of calls) assert.ok(TURN_OUTCOMES.includes(c.body.outcome as never));
+});
+
+test('dropped / error turns attach the clip when one exists and no check took it', async () => {
+  assert.equal(shouldAttachClip({ audioUri: 'file:///c.wav', checkStarted: false }), true);
+  assert.equal(shouldAttachClip({ audioUri: 'file:///c.wav', checkStarted: true }), false);
+  assert.equal(shouldAttachClip({ audioUri: null }), false);
+  assert.equal(shouldAttachClip({ audioUri: 'file:///c.wav', otp: true }), false);
+  const { log, calls } = setup();
+  await log.postDeviceTurn(turnEndRecord({ turnId: 'c1', path: 'device+check', ...failureOutcome('too_short'), audioBase64: 'UklGRg==' })!);
+  await log.postDeviceTurn(turnEndRecord({ turnId: 'c2', path: 'device', ...failureOutcome('asr_fallback_turn'), partial: 'open', audioBase64: 'UklGRg==' })!);
+  for (const c of calls) { assert.equal(c.body.audioBase64, 'UklGRg=='); assert.equal(c.body.mimeType, 'audio/wav'); }
+  assert.equal(calls[1].body.outcome, 'error'); assert.equal(calls[1].body.reason, 'asr_fallback_turn');
+});
+
+test('OTP turns that fail or drop are still never posted', async () => {
+  const { log, calls } = setup();
+  assert.equal(turnEndRecord({ turnId: 'o1', path: 'device', ...failureOutcome('network'), otp: true, deviceText: '482917', audioBase64: 'AAAA' }), null);
+  assert.equal(turnEndRecord({ turnId: 'o2', path: 'server', ...failureOutcome('too_short'), expect: 'otp', partial: '4829' }), null);
+  // Even if a record slipped through with an OTP flag, the poster refuses it.
+  assert.equal(await log.postDeviceTurn({ turnId: 'o3', outcome: 'error', reason: 'network', expect: 'otp', deviceTranscript: '482917' }), false);
+  assert.equal(calls.length, 0);
+});
+
+test('after-the-fact outcome lines carry the new vocabulary', async () => {
+  const { log, calls } = setup();
+  await log.postDeviceTurn({ turnId: 'p1', outcome: 'executed', reason: 'confirmed' });
+  await log.postDeviceTurn({ turnId: 'p2', outcome: 'confirmed' });
+  await log.postDeviceTurn({ turnId: 'p3', outcome: 'dropped', reason: 'dismissed' });
+  assert.deepEqual(calls.map((c) => [c.body.outcome, c.body.reason]), [['executed', 'confirmed'], ['executed', 'confirmed'], ['dropped', 'dismissed']]);
+});
+
+test('useVoiceCommand: every turn ending also posts /log', () => {
+  // Thin hook guard (the hook needs React Native, so read its source): each voiceMetrics.end(...) is paired with a
+  // /log helper on the same or the next line, so no ending (drop, error, delivered) is missing from the server log.
+  const src = readFileSync(join(__dirname, '..', '..', '..', 'src', 'voice', 'useVoiceCommand.ts'), 'utf8').split('\n');
+  const ends = src.map((l, i) => [l, i] as const).filter(([l]) => l.includes('voiceMetrics.end('));
+  assert.ok(ends.length >= 10, `found ${ends.length} endings`);
+  for (const [l, i] of ends) {
+    const near = `${l}\n${src[i + 1] ?? ''}`;
+    assert.match(near, /logTurnEnd\(|logDelivered\(/, `line ${i + 1}: ${l.trim()}`);
+  }
+  assert.ok(!src.join('\n').includes('logDeviceTurn('), 'deliver() goes through logDelivered');
 });
