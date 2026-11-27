@@ -7,7 +7,8 @@ import { PTT_MAX_HOLD_MS, PTT_MIN_HOLD_MS } from './config';
 import { assessDeviceResult, downgradeCommand, gateDiagText, MAX_PARTIALS, normalizeAsrConfidence, runGate, WHISPER_DISAGREE_MIN } from './confidenceGate';
 import { countAsrPartial, markAsrStarted, resetAsrTurn, updateAsrDiag } from './asrDiag';
 import { getEarlyWhisper } from './earlyWhisper';
-import { deviceAsrPermission, deviceAsrSupport, markOnDeviceBroken, markPersistBroken, startDeviceAsr, warmDeviceAsr, type DeviceAsrHandle } from './deviceAsr';
+import { deviceAsrPermission, deviceAsrSupport, markOnDeviceBroken, markPersistBroken, prepareDeviceAsr, startDeviceAsr, warmDeviceAsr, type DeviceAsrHandle } from './deviceAsr';
+import { DIDNT_CATCH, pressAction, prevTurnEndReason, selfEndAction } from './micFlow';
 import { chooseCandidate, localCommand, matchCommand, needsServerText, serverOverConfirm, shouldAskServerOnConfirm } from './intentMatcher';
 import { isParallelBroken, isParallelClash, markParallelBroken, parallelDiagText, registerTurnStreams, settleParallel, TurnCheck, TurnStreams, wantParallelStream, type ParallelOffReason } from './parallelWhisper';
 import { isReadingOut, playReply } from './piper';
@@ -66,9 +67,6 @@ const MAX_DEVICE_FAILURES = 2;
 
 const isActed = (k: ApplyOutcome['kind']): k is 'navigated' | 'selected' | 'filled' => k === 'navigated' || k === 'selected' || k === 'filled';
 
-/** Holding the mic while a Piper read-out is still playing is refused (never cut the reply off). */
-export const WAIT_FOR_ZIPPY = 'Wait until the read-out finishes, then hold the mic.';
-
 const now = (): number => (typeof performance !== 'undefined' && performance.now ? performance.now() : Date.now());
 
 /** One voice turn (press → result). Everything async checks `id` so a newer turn always wins. */
@@ -106,6 +104,10 @@ type Turn = {
   par?: { startedAt: number; released: boolean };
   /** One Whisper second check per turn: the streamed /end or the WAV upload, whichever answers first (parallelWhisper.ts). */
   check?: TurnCheck;
+  /** v1.4.5: transparent recogniser restarts after it ended by itself while the finger was still down (micFlow.ts). */
+  restarts?: number;
+  /** v1.4.5: the current recogniser session emitted its 'end'. */
+  asrEnded?: boolean;
 };
 
 /**
@@ -151,6 +153,8 @@ export function useVoiceCommand({ readOut }: {
   const deviceOffBy = useRef<'permission' | 'error'>('error');
   const readOutRef = useRef(readOut);
   readOutRef.current = readOut;
+  /** endInput is defined after beginTurn; the 15 s cap calls it through this ref. */
+  const endInputRef = useRef<(at?: number) => void>(() => {});
 
   const setPreview = useCallback((p: VoicePreview | null, turnId: number | null = null) => {
     previewRef.current = p;
@@ -539,10 +543,16 @@ export function useVoiceCommand({ readOut }: {
 
   /** Start a turn (press-in, or a hands-free tap). Visual state flips synchronously — before permissions resolve. */
   const beginTurn = useCallback((pressedAt: number = now()) => {
-    if (isReadingOut()) { setError(WAIT_FOR_ZIPPY); haptic.error(); return; }
-    void stopSpeaking(); // barge-in on a short bundled clip
+    // v1.4.5: pressing while Zippy reads out stops the read-out and listens (barge-in), never a recording disc
+    // that isn't listening. Short bundled clips / cues were always interruptible.
+    const bargeIn = pressAction({ readingOut: isReadingOut() }) === 'stop_readout_then_listen';
+    void stopSpeaking();
     const prev = turnRef.current;
-    if (prev) { clearTurnTimers(prev); prev.asr?.abort(); dropParallel(prev); logTurnEnd(prev, 'cancelled'); }
+    if (prev) {
+      clearTurnTimers(prev); prev.asr?.abort(); dropParallel(prev);
+      const why = prevTurnEndReason({ handled: prev.handled, released: prev.released, asrEnded: !!prev.asrEnded });
+      if (why) logTurnEnd(prev, why);
+    }
     const id = ++req.current;
     const s = getVoiceSettings();
     const ctx = currentCommandContext();
@@ -552,6 +562,7 @@ export function useVoiceCommand({ readOut }: {
     const path = why.path; resetAsrTurn(path, why.reason);
     const otp = ctx.expect === 'otp';
     const metric = voiceMetrics.start({ mode: s.mode, path: path === 'device' ? 'device' : 'server' }, pressedAt);
+    if (bargeIn) voiceMetrics.tag(metric, { note: 'barge-in' });
     const t: Turn = {
       id, metric, mode: s.mode, path, ctx, otp, pressedAt, released: false, asr: null, partial: '', handled: false, result: null, stage: 'nothing',
       toastId: null, audioUri: null, checkStarted: false, wantCheck: path === 'device' && !otp && sup.canRecord, timers: [],
@@ -616,6 +627,11 @@ export function useVoiceCommand({ readOut }: {
           return;
         }
       }
+      // v1.4.5: the previous recogniser session must emit its 'end' first (≤ 400 ms), so its late 'end' can
+      // never end this one (asrSession.ts). Listeners are registered only after this wait.
+      const prep = await prepareDeviceAsr();
+      if (!current(id)) return;
+      if (prep.hadOpen) voiceMetrics.tag(metric, { note: prep.timedOut ? 'asr:prev-end-timeout' : `asr:prev-end-${Math.round(prep.waitedMs)}ms` });
       if (t.mode === 'ptt' && t.released) {
         // Let go before the recognizer started.
         setListening(false); setLive(null);
@@ -626,7 +642,8 @@ export function useVoiceCommand({ readOut }: {
       }
       const names = getVoiceOptions(ctx.screen).map((o) => o.label);
       const startedAt = now();
-      t.asr = startDeviceAsr({
+      /** One recogniser session (called again for a transparent restart: same turn, partial text kept). */
+      const launch = (): DeviceAsrHandle | null => startDeviceAsr({
         locale: s.locale,
         contextualStrings: contextualStrings(names),
         persistAudio: t.wantCheck,
@@ -642,6 +659,7 @@ export function useVoiceCommand({ readOut }: {
         onFinal: (text, conf) => onDeviceFinal(id, text, conf),
         onAudio: (uri) => {
           if (turnRef.current?.id !== id) { try { new File(uri).delete(); } catch { /* ignore */ } return; }
+          if (t.audioUri && t.audioUri !== uri && !t.checkStarted) { try { new File(t.audioUri).delete(); } catch { /* ignore */ } } // restarted session: keep the newest copy
           t.audioUri = uri;
           if (t.handled) startCheck(id);
         },
@@ -658,8 +676,11 @@ export function useVoiceCommand({ readOut }: {
             logTurnEnd(t, 'asr_parallel');
             return;
           }
-          dropParallel(t);
           const kind = classifyAsrError(code, info);
+          // v1.4.5: finger still down — the recogniser's "no speech" is a self-end: onEnd restarts it once,
+          // transparently (parallel capture, timers and the listening state stay as they are).
+          if (kind === 'no_speech' && selfEndAction({ mode: t.mode, released: t.released, handled: false, restarts: t.restarts ?? 0, partial: t.partial }) === 'restart') return;
+          dropParallel(t);
           if (kind === 'cancelled') return;
           t.handled = true;
           clearTurnTimers(t);
@@ -681,8 +702,31 @@ export function useVoiceCommand({ readOut }: {
           voiceMetrics.end(metric, { outcome: `asr_${kind}` });
           logTurnEnd(t, `asr_${kind}`);
         },
-        onEnd: () => { if (current(id) && !t.handled) setListening(false); },
+        onStart: () => { t.asrEnded = false; },
+        onEnd: () => {
+          t.asrEnded = true;
+          if (!current(id) || t.handled) return;
+          const act = selfEndAction({ mode: t.mode, released: t.released, handled: t.handled, restarts: t.restarts ?? 0, partial: t.partial });
+          if (act === 'ignore') return; // released: the final / FINAL_GRACE_MS timer decides
+          if (act === 'finalize') { onDeviceFinal(id, t.partial, 0.5); return; }
+          if (act === 'restart') {
+            // v1.4.5: ended by itself while the finger is still down → start again, transparently (listening stays on).
+            t.restarts = (t.restarts ?? 0) + 1;
+            voiceMetrics.tag(metric, { note: 'asr:restart' });
+            const h = launch();
+            if (h) { t.asr = h; t.asrEnded = false; return; }
+            if (t.handled || !current(id)) return; // start() failed: onError already told the dealer
+          }
+          // Gave up: a clear message, never a silent recording disc.
+          t.handled = true;
+          clearTurnTimers(t);
+          dropParallel(t);
+          setListening(false); setLive(null);
+          if (t.mode === 'ptt') { setInfo(DIDNT_CATCH); haptic.error(); voiceMetrics.end(metric, { outcome: 'asr_ended' }); logTurnEnd(t, 'asr_ended'); return; }
+          setError(voiceErrorMessage(new VoiceError('no_speech'))); voiceMetrics.end(metric, { outcome: 'no_speech' }); logTurnEnd(t, 'no_speech');
+        },
       });
+      t.asr = launch();
       // start() threw: onError already classified it (e.g. drop_persist). Only a missing module disables here.
       if (!t.asr) { if (!t.handled) { deviceOff.current = true; deviceOffBy.current = 'error'; } return; }
       markAsrStarted({ service: t.asr.info.service, onDevice: t.asr.info.onDeviceRequested, persist: t.asr.info.persistRequested }, startedAt);
@@ -697,8 +741,9 @@ export function useVoiceCommand({ readOut }: {
           onCaptureFailed: () => { markParallelBroken('capture_failed'); parallelOff('capture_failed'); },
         });
       } else if (s.parallelStream && !otp && isParallelBroken()) updateAsrDiag({ parallel: parallelDiagText('paused') });
-      // Cap: 15 s. Hands-free otherwise ends at the recognizer's end-of-speech.
-      t.timers.push(setTimeout(() => { if (current(id) && !t.handled) t.asr?.stop(); }, PTT_MAX_HOLD_MS));
+      // Cap: 15 s, same as letting go (so the cap is never mistaken for a self-end). Hands-free otherwise ends
+      // at the recognizer's end-of-speech.
+      t.timers.push(setTimeout(() => { if (current(id) && !t.handled) endInputRef.current(); }, PTT_MAX_HOLD_MS));
     })();
   }, [ptt.pressIn, ptt.cancel, pcm.begin, pcm.cancel, pcm.available, sendRecording, onDeviceFinal, startCheck, onCheck, setPreview]);
 
@@ -729,6 +774,8 @@ export function useVoiceCommand({ readOut }: {
     const id = t.id;
     t.timers.push(setTimeout(() => { if (current(id) && !t.handled) onDeviceFinal(id, t.partial, 0.5); }, FINAL_GRACE_MS));
   }, [sendRecording, onDeviceFinal]);
+
+  endInputRef.current = endInput;
 
   /** Cancel any recording / request in flight, drop the preview and stop speech. */
   const abort = useCallback((outcome: string = 'cancelled') => {

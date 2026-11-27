@@ -21,7 +21,7 @@ export type TurnLogPath = 'device' | 'server' | 'device+check' | 'device+text' |
  * - executed: auto, confirmed
  * - confirm: clarify, preview, did_you_mean
  * - unmatched: retry, below_floor, no_candidates, nothing
- * - dropped: too_short, cancelled, permission, prompted, dismissed, double_tap
+ * - dropped: too_short, cancelled, superseded, permission, prompted, dismissed, double_tap
  * - error: no_speech, network, timeout, http, asr_<kind>, error (any other failure code is kept as the reason)
  */
 export type TurnOutcome = 'executed' | 'confirm' | 'unmatched' | 'dropped' | 'error';
@@ -32,7 +32,7 @@ const LEGACY_OUTCOME: Record<string, TurnOutcome> = {
   auto: 'executed', confirmed: 'executed',
   preview: 'confirm', clarify: 'confirm', did_you_mean: 'confirm',
   retry: 'unmatched', nothing: 'unmatched', below_floor: 'unmatched', no_candidates: 'unmatched',
-  too_short: 'dropped', cancelled: 'dropped', permission: 'dropped', permission_denied: 'dropped', prompted: 'dropped', dismissed: 'dropped', double_tap: 'dropped',
+  too_short: 'dropped', cancelled: 'dropped', superseded: 'dropped', permission: 'dropped', permission_denied: 'dropped', prompted: 'dropped', dismissed: 'dropped', double_tap: 'dropped',
   no_speech: 'error', network: 'error', timeout: 'error', http: 'error', error: 'error',
 };
 

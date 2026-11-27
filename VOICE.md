@@ -1,5 +1,23 @@
 # Zippy voice commands
 
+## v1.4.5 — listening bubble = mic disc (one state)
+
+- **One source of truth** (`src/voice/micFlow.ts`): VoiceHost derives `micView(phase)` once and passes the same `live` flag and the
+  same elapsed timer to the mic disc (VoiceMic) and the "Listening…" bubble (`bubbleFor`, which now also shows the m:ss timer). VoiceMic
+  no longer has a local "pressed" flag, so a finger on the disc never paints a recording state the session isn't in.
+- **Recogniser sessions** (`src/voice/asrSession.ts`, used by `deviceAsr.ts`): one session is open from `start()` until its own `'end'`.
+  A new turn first awaits `prepareDeviceAsr()`: the still-open session is aborted (once) and its `'end'` awaited, bounded at 400 ms,
+  before the new listeners are registered and `start()` is called. If that `'end'` never came in time it is owed as stale debt: the new
+  session swallows an `'end'` / `'aborted'` error / `'audioend'` only until it sees an event of its own (nothing is gated on `'start'`,
+  so a permission / language error that preempts it is still delivered). A stale handle's `stop()` / `abort()` never touch a newer session.
+- **Self-end while held**: the recogniser ending (or reporting no-speech) while the finger is still down is restarted once, transparently
+  (listening and the timer stay on; heard words are finalised instead). A second self-end shows "Didn't catch that — hold and speak
+  again" (`/log` reason `asr_ended`). Hands-free end-of-speech with nothing heard is `no_speech`. The 15 s cap now behaves like letting go.
+- **Barge-in**: pressing while Zippy (Piper) reads out stops the read-out and listens (metric note `barge-in`); the old
+  "Wait until the read-out finishes" refusal is gone.
+- **Previous turn on a new press**: logged `cancelled` only when it was really still recording; `superseded` when it was waiting for its
+  final after release, `asr_ended` when its recogniser had already ended, nothing when it was already handled.
+
 ## v1.4.0 — fast, live, correctable
 
 **Two talk modes** (Profile → *Talking to Zippy* → Talk mode; `src/voice/voiceSettings.ts`):
@@ -197,8 +215,8 @@ draft; Cases / Offer don't apply them yet.
   (real values — fill-on-Confirm only, never shown or logged), `normalizedFieldsDisplay` (OTP masked — what the UI shows),
   `readBack`, `reference`, `offerKeyboard`, `repromptCount`, `hasOtpField`. Parsing lives in `sttClient.parseResponse`;
   pure helpers in `voiceLogic.ts` (tested by `npm run test:voice`).
-- **Read-back**: the preview plays the Piper WAV from the `/command` response (no second `/tts`). The mic ignores holds
-  while a Piper read-out is playing ("Wait until the read-out finishes, then hold the mic."); playback end or stop posts `/tts/done`. HTTP 409 shows
+- **Read-back**: the preview plays the Piper WAV from the `/command` response (no second `/tts`). Since v1.4.5 a hold
+  during a Piper read-out stops it and listens (barge-in); playback end or stop posts `/tts/done`. HTTP 409 shows
   "Still speaking. Wait until the read-out finishes…".
 - **Preview**: `clarify` → "Did you mean…?" with two candidate buttons; `retry` → "Sorry, say that again." with examples;
   `reprompt` → field error + "Type it instead" (prominent when `offerKeyboard` or `repromptCount >= 2`); a digit-only
