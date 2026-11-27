@@ -226,6 +226,7 @@ export class StreamSession {
   private json: boolean;
   private readonly ctrls = new Set<AbortController>();
   private polling = false;
+  private pollCtrl: AbortController | null = null;
   readonly stats: StreamStats = { chunks: 0, bytesSent: 0, partials: 0, fallback: null, via: null };
 
   constructor(opts: StreamSessionOptions) {
@@ -246,9 +247,10 @@ export class StreamSession {
   }
 
   /** One request with its own timeout; network / timeout → RequestFailed. Aborted by cancel(). */
-  private async req(url: string, init: FetchInit, timeoutMs: number): Promise<ResponseLike> {
+  private async req(url: string, init: FetchInit, timeoutMs: number, own?: (c: AbortController | null) => void): Promise<ResponseLike> {
     const ctrl = new AbortController();
     this.ctrls.add(ctrl);
+    own?.(ctrl);
     const timer = setTimeout(() => ctrl.abort(), timeoutMs);
     try {
       return await this.o.fetch(url, { ...init, signal: ctrl.signal });
@@ -257,6 +259,7 @@ export class StreamSession {
     } finally {
       clearTimeout(timer);
       this.ctrls.delete(ctrl);
+      own?.(null);
     }
   }
 
@@ -371,7 +374,7 @@ export class StreamSession {
       while (this._state === 'streaming') {
         const t0 = Date.now();
         const before = this.lastRev;
-        const res = await this.req(this.url('partial', { after: this.lastRev, waitMs: 1500 }), { method: 'GET', headers: { accept: 'application/json' } }, 4000);
+        const res = await this.req(this.url('partial', { after: this.lastRev, waitMs: 1500 }), { method: 'GET', headers: { accept: 'application/json' } }, 4000, (c) => { this.pollCtrl = c; });
         if (!res.ok) break;
         let body: unknown = null;
         try { body = await res.json(); } catch { break; }
@@ -411,6 +414,7 @@ export class StreamSession {
     if (this._state === 'streaming') {
       this._state = 'finishing';
       this.draining = true;
+      this.pollCtrl?.abort(); // the long poll would only hold a connection open while /end decodes
       while (this.live() && (this.inflight || this.pendingLen)) {
         this.pump();
         if (this.inflight) await this.inflight;
