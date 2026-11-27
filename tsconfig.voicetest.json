@@ -40,6 +40,7 @@
     "src/voice/__tests__/advance.test.ts",
     "src/voice/__tests__/enhance.test.ts",
     "src/voice/__tests__/rcNumber.test.ts",
+    "src/voice/__tests__/handsoff.test.ts",
     "src/tutorial/__tests__/stuckDetector.test.ts",
     "src/tutorial/__tests__/catalog.test.ts",
     "src/tutorial/__tests__/feed.test.ts",

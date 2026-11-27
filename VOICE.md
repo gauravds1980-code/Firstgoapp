@@ -51,6 +51,12 @@ full RC number …" — spaced plate digits are never an OTP (an older server's 
 plate said elsewhere → "RC number M H twelve …?" (Confirm). "I want to update Vikram Rao's RC" / "update Vikram
 Rao's RC" open that row (never Start new loan); said on another screen → RcPendency opens the row by name.
 
+**Asset "Confirm & start KYC"** (also "… set up mandate" / "… go to e-sign"): registered as the screen's
+destructive CTA (enabled only under the UPI cap; the hint says which tenure fixes it). After a voice loan amount the
+app asks "Loan amount ₹1,00,000, EMI ₹4,700 a month. Confirm and start KYC?" — a spoken yes presses the same
+button (it stays); "proceed" / "confirm" / "start KYC" / "aage chaliye" ask the same question. Undo of the amount
+withdraws the question; leaving the screen withdraws it too.
+
 ## v1.4.5 — amounts, loan amount, TA repay, hands-off e-sign OTP, RC rows by name
 
 Server contract: `/workspace/v145-notes/CONTRACT.md` (server branch v145). The phone mirrors each server rule so the
