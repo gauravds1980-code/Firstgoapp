@@ -83,6 +83,7 @@ test('start sends format + context; chunks are raw int16 LE octets with strictly
   const end = f.calls.find((c) => step(c.url) === 'end')!;
   assert.equal(seqOf(end.url), chunks.length - 1);
   assert.equal(JSON.parse(String(end.body)).skipTts, true);
+  assert.equal(JSON.parse(String(end.body)).languageCode, 'en-IN', 'start languageCode repeated at /end');
 });
 
 test('only ONE chunk in flight: audio pushed meanwhile is coalesced into the next POST', async () => {
@@ -353,4 +354,31 @@ test('PCM helpers: base64 matches Buffer, LE bytes, stereo down-mix, RMS dBFS', 
   assert.equal(rmsDb(new Int16Array(160)), -160);
   assert.ok(Math.abs(rmsDb(new Int16Array(160).fill(32767)) - 0) < 0.01);
   assert.ok(Math.abs(rmsDb(new Int16Array(160).fill(328)) - -40) < 0.1);
+});
+
+test('long poll: delivers partials between chunks, never spins when the server answers at once, stops on finish', async () => {
+  let polls = 0;
+  let rev = 0;
+  const base = okRoute();
+  const f = fakeFetch((c) => {
+    if (step(c.url) === 'partial') {
+      polls++;
+      // answers immediately; a new partial only on every 3rd poll
+      if (polls % 3 === 0) rev++;
+      return { status: 200, body: { text: `p${rev}`, stable: '', unstable: `p${rev}`, rev } };
+    }
+    return base(c);
+  });
+  const seen: number[] = [];
+  const s = new StreamSession({ fetch: f.fetch, baseUrl: BASE, longPoll: true, minPollGapMs: 20, onPartial: (p) => seen.push(p.rev) });
+  await s.start(CTX, { sampleRate: 16000 });
+  s.push(pcm(800)); // below the flush threshold: no chunk responses, only the poll can bring partials
+  await new Promise((r) => setTimeout(r, 200));
+  await s.finish(CTX);
+  const at = polls;
+  await new Promise((r) => setTimeout(r, 60));
+  // 200 ms with a 20 ms gap after empty polls (polls bringing a new rev go again at once): ~15, never a storm
+  assert.ok(polls <= 30, `polls throttled (got ${polls})`);
+  assert.ok(seen.length >= 2 && seen.every((r, i) => i === 0 || r > seen[i - 1]), `increasing revs ${seen}`);
+  assert.ok(polls - at <= 1, 'polling stops after finish');
 });

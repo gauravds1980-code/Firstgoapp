@@ -63,8 +63,13 @@ export type StreamSessionOptions = {
   requestTimeoutMs?: number;
   /** /end and the /command fallback. Default 45 000 ms. */
   timeoutMs?: number;
-  /** Also long-poll GET /partial between chunks (off by default: chunk responses carry partials). */
+  /**
+   * Also long-poll GET /partial?after=REV&waitMs=1500 while streaming, so a partial the server decodes between
+   * chunk responses shows at once. Off by default here; the app turns it on.
+   */
   longPoll?: boolean;
+  /** Long poll: wait at least this long between polls that brought nothing new. Default 250 ms. */
+  minPollGapMs?: number;
   /** Send chunks as JSON { seq, audioBase64 } instead of raw octets (also auto-selected after a 415). */
   jsonChunks?: boolean;
   onPartial?: (p: StreamPartial) => void;
@@ -200,11 +205,12 @@ class RequestFailed extends Error {
 
 export class StreamSession {
   readonly id: string;
-  private readonly o: Required<Pick<StreamSessionOptions, 'flushMs' | 'maxMs' | 'requestTimeoutMs' | 'timeoutMs'>> & StreamSessionOptions;
+  private readonly o: Required<Pick<StreamSessionOptions, 'flushMs' | 'maxMs' | 'requestTimeoutMs' | 'timeoutMs' | 'minPollGapMs'>> & StreamSessionOptions;
   private _state: StreamState = 'idle';
   private ctx: CommandContext | undefined;
   private rate = 0;
   private channels = 1;
+  private languageCode: string | undefined;
   /** Every sample of the turn (capped at maxMs) — the WAV fallback. */
   private all: Int16Array[] = [];
   private allLen = 0;
@@ -223,7 +229,7 @@ export class StreamSession {
   readonly stats: StreamStats = { chunks: 0, bytesSent: 0, partials: 0, fallback: null, via: null };
 
   constructor(opts: StreamSessionOptions) {
-    this.o = { flushMs: 200, maxMs: 30_000, requestTimeoutMs: 8000, timeoutMs: 45_000, ...opts };
+    this.o = { flushMs: 200, maxMs: 30_000, requestTimeoutMs: 8000, timeoutMs: 45_000, minPollGapMs: 250, ...opts };
     this.id = opts.id ?? newStreamId();
     this.json = !!opts.jsonChunks;
   }
@@ -267,6 +273,7 @@ export class StreamSession {
     this.ctx = ctx;
     this.rate = Math.round(fmt.sampleRate) || 16000;
     this.channels = 1; // push() down-mixes, so the server always gets mono
+    this.languageCode = fmt.languageCode;
     this._state = 'starting';
     const body = { ...contextBody(ctx), sampleRate: this.rate, channels: 1, encoding: 'int16', ...(fmt.languageCode ? { languageCode: fmt.languageCode } : {}) };
     this.startP = (async () => {
@@ -362,11 +369,16 @@ export class StreamSession {
     this.polling = true;
     try {
       while (this._state === 'streaming') {
+        const t0 = Date.now();
+        const before = this.lastRev;
         const res = await this.req(this.url('partial', { after: this.lastRev, waitMs: 1500 }), { method: 'GET', headers: { accept: 'application/json' } }, 4000);
         if (!res.ok) break;
         let body: unknown = null;
         try { body = await res.json(); } catch { break; }
         this.onPartialRaw(body);
+        // A server that answers at once with nothing new must not turn this into a request storm.
+        const gap = this.o.minPollGapMs - (Date.now() - t0);
+        if (this.lastRev === before && gap > 0) await new Promise((r) => setTimeout(r, gap));
       }
     } catch { /* best effort */ } finally { this.polling = false; }
   }
@@ -406,7 +418,8 @@ export class StreamSession {
     }
     if (this._state === 'finishing') {
       try {
-        const res = await this.postJson(this.url('end', { seq: this.lastSentSeq }), contextBody(c, extras), this.o.timeoutMs);
+        // languageCode is repeated at /end (and in the fallback) so the final decode never auto-detects a different language.
+        const res = await this.postJson(this.url('end', { seq: this.lastSentSeq }), contextBody(c, this.withLang(extras)), this.o.timeoutMs);
         if (res.status === 409) { this._state = 'done'; throw new VoiceError('busy'); }
         if (res.ok) {
           this._state = 'done';
@@ -422,7 +435,11 @@ export class StreamSession {
       }
     }
     if ((this._state as StreamState) === 'cancelled') throw new VoiceError('network', 'cancelled');
-    return this.commandFallback(c, extras);
+    return this.commandFallback(c, this.withLang(extras));
+  }
+
+  private withLang(extras?: CommandExtras): CommandExtras | undefined {
+    return this.languageCode && !extras?.languageCode ? { ...extras, languageCode: this.languageCode } : extras;
   }
 
   /** The whole clip as a WAV to POST /command (exactly what postToCommand sends, with the injected fetch). */

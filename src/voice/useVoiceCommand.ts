@@ -520,7 +520,7 @@ export function useVoiceCommand({ readOut }: {
         t.streamed = true;
         voiceMetrics.tag(metric, { note: 'stream' });
         pcm.begin({
-          ctx, languageCode: recognizerLang(s.locale), onEndpoint,
+          ctx, languageCode: s.locale === 'auto' ? undefined : recognizerLang(s.locale), onEndpoint,
           onPartial: (p) => {
             if (!current(id) || t.handled || !p.text.trim()) return;
             if (!t.partial) voiceMetrics.mark(metric, 'firstPartial');

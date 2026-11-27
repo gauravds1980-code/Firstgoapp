@@ -113,7 +113,7 @@ export function usePcmStream() {
     }
     if (!held.current) return 'failed';
     const s = new StreamSession({
-      fetch: fetchLike, baseUrl: STT_BASE_URL, flushMs: STREAM_FLUSH_MS, maxMs: STREAM_MAX_MS, timeoutMs: STT_TIMEOUT_MS,
+      fetch: fetchLike, baseUrl: STT_BASE_URL, flushMs: STREAM_FLUSH_MS, maxMs: STREAM_MAX_MS, timeoutMs: STT_TIMEOUT_MS, longPoll: true,
       onPartial: o.onPartial, onBusy: o.onBusy,
     });
     try {
