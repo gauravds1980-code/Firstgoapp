@@ -223,6 +223,19 @@ export interface WcApplication { ref: string; facility: FacilityType; name: stri
 /** Illustrative caps for the mock forms (not bank policy). */
 export const ENHANCE_STEP = 50000;
 export const enhanceCap = (sanctioned: number) => sanctioned * 2;
+const rupees = (n: number) => `₹${Math.round(n).toLocaleString('en-IN')}`;
+/**
+ * v1.4.5 S2.3: why a requested new limit cannot be used (typed `text` / voice value), or undefined when it is fine:
+ * above the current limit, up to the cap, on the ENHANCE_STEP grid. Invalid values never auto-advance.
+ */
+export function enhanceAmountError(amount: number, text: string, sanctioned: number): string | undefined {
+  const cap = enhanceCap(sanctioned);
+  if (!text) return 'Enter the new limit';
+  if (amount <= sanctioned) return `Must be above your current ${rupees(sanctioned)}`;
+  if (amount > cap) return `Up to ${rupees(cap)} in this example`;
+  if (amount % ENHANCE_STEP !== 0) return `Use steps of ${rupees(ENHANCE_STEP)}`;
+  return undefined;
+}
 export const APPLY_MIN = 100000;
 export const APPLY_MAX = 50000000;
 

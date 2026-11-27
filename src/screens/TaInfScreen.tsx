@@ -15,7 +15,7 @@ import {
 } from '../services/business';
 import { useApp } from '../state/AppState';
 import { saveWcApplication, updateTaInf, useTaInf, useWcApplication } from '../state/stores';
-import { ApplySheet, AvailLimit, EnhanceChip, EnhanceSheet } from '../components/TaInfForms';
+import { ApplySheet, AvailLimit, EnhanceChip, EnhanceSheet, type EnhanceVoice } from '../components/TaInfForms';
 import { colors, radius, space, touch } from '../theme/tokens';
 import { haptic } from '../utils/haptics';
 import { inr } from '../utils/finance';
@@ -44,6 +44,8 @@ export default function TaInfScreen() {
   const [done, setDone] = useState<Done | null>(null);
 
   const [enhanceOpen, setEnhanceOpen] = useState(false);
+  /** v1.4.5 S2.3: the new limit / reason spoken with "I need an enhancement of 15 lakhs" (filled when the sheet opens). */
+  const [enhanceVoice, setEnhanceVoice] = useState<EnhanceVoice>(null);
   /** v1.4.5 voice repay ("pay 80000" → Confirm): the amount-based plan the repay sheet shows (null = tranche picks). */
   const [voicePlan, setVoicePlan] = useState<RepayPlan | null>(null);
 
@@ -63,7 +65,13 @@ export default function TaInfScreen() {
     if (!draft || !focused || !limit || (draft.filter !== 'repay' && draft.filter !== 'enhance')) return;
     const d = voiceDraft.consume();
     if (!d) return;
-    if (d.filter === 'enhance') { setEnhanceOpen(true); return; }
+    if (d.filter === 'enhance') {
+      if (limit.enhancement) { voiceSay(`An enhancement to ${inr(limit.enhancement.requested)} is already pending.`); return; }
+      const v = { ...(d.slots.enhanceAmount !== undefined ? { amount: d.slots.enhanceAmount } : {}), ...(d.slots.enhanceReasonId ? { reasonId: d.slots.enhanceReasonId } : {}) };
+      setEnhanceVoice(Object.keys(v).length ? v : null);
+      setEnhanceOpen(true);
+      return;
+    }
     const want = d.slots.repayAll ? 'full' : d.slots.repayAmount;
     if (want === undefined) return;
     const plan = planRepay(limit.tranches, want);
@@ -135,7 +143,7 @@ export default function TaInfScreen() {
           <UtrRow utr={done.utr} onCopy={() => copyUtr(done.utr, show)} />
         </Card>
       )}
-      <LimitCard l={limit} onEnhance={() => setEnhanceOpen(true)} />
+      <LimitCard l={limit} onEnhance={() => { setEnhanceVoice(null); setEnhanceOpen(true); }} />
       <TrancheList l={limit} selected={sel} onToggle={toggle} onPay={payOne}
         onSelectDue={() => { haptic.select(); setSelected(dueIn30(limit).map((t) => t.id)); }} />
       <View style={{ height: ZIPPY_CLEARANCE }} />
@@ -148,7 +156,7 @@ export default function TaInfScreen() {
           setDone({ kind: 'disburse', amount, utr });
           return utr;
         }} />}
-      <EnhanceSheet visible={enhanceOpen} l={limit} onClose={() => setEnhanceOpen(false)}
+      <EnhanceSheet visible={enhanceOpen} l={limit} voice={enhanceVoice} onClose={() => { setEnhanceOpen(false); setEnhanceVoice(null); }}
         onSubmitted={(r) => updateTaInf(dealerId, (l) => (l.enhancement ? l : { ...l, enhancement: r }))} />
       <RepaySheet visible={repayOpen} tranches={selTranches} plan={voicePlan} onClose={() => { setRepayOpen(false); setVoicePlan(null); }}
         onConfirm={async (method) => {

@@ -41,6 +41,8 @@ const SCALES: Readonly<Record<string, number>> = nfc({
   thousand: 1000, thousands: 1000, hazaar: 1000, hazar: 1000, hajaar: 1000, hazaaar: 1000, k: 1000, 'हज़ार': 1000, 'हजार': 1000,
   lakh: 100_000, lakhs: 100_000, lac: 100_000, lacs: 100_000, laakh: 100_000, l: 100_000, 'लाख': 100_000,
   crore: 10_000_000, crores: 10_000_000, cr: 10_000_000, karod: 10_000_000, 'करोड़': 10_000_000, 'करोड': 10_000_000,
+  // v1.4.5 S2: international scale words ("1.5 million" = ₹15,00,000; used to store 15).
+  million: 1_000_000, millions: 1_000_000, mln: 1_000_000,
 });
 /** Fractions that take no number: dedh lakh = 1.5 lakh. */
 const FRACTION: Readonly<Record<string, number>> = nfc({

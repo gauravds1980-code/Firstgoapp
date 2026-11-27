@@ -85,7 +85,7 @@ export type PlanTarget =
   | { kind: 'assistant' }
   | { kind: 'fill'; fields: NormalizedField[] }
   /** Pick a chip on the CURRENT screen (vehicle model, tenure, …). Never navigates or presses Continue. */
-  | { kind: 'select'; optionKind: string; id: string; label: string; value?: string }
+  | { kind: 'select'; optionKind: string; id: string; label: string; value?: string; advance?: boolean; reasonId?: string }
   | { kind: 'none' };
 
 /** Is this a "select an on-screen option" command (by action or intent)? */
@@ -97,7 +97,12 @@ export const isSelectCommand = (cmd: CommandResponse): boolean => cmd.action.typ
  */
 export function selectTarget(cmd: CommandResponse): Extract<PlanTarget, { kind: 'select' }> | null {
   const a = cmd.action;
-  if (a.type === 'select') return { kind: 'select', optionKind: a.kind, id: a.id, label: a.label, ...(a.value !== undefined ? { value: a.value } : {}) };
+  if (a.type === 'select') {
+    return {
+      kind: 'select', optionKind: a.kind, id: a.id, label: a.label, ...(a.value !== undefined ? { value: a.value } : {}),
+      ...(a.advance ? { advance: true } : {}), ...(a.reason ? { reasonId: a.reason.value || a.reason.id } : {}),
+    };
+  }
   if (!SELECT_INTENTS.has(cmd.intent)) return null;
   const s = cmd.slots ?? {};
   if (s.assetId || s.vehicle) {
@@ -130,8 +135,38 @@ export function slotsForSelect(t: Extract<PlanTarget, { kind: 'select' }>, slots
     return Number.isFinite(n) && n > 0 ? { loanAmount: Math.round(n) } : {};
   }
   if (t.optionKind === 'customer') return { customerLan: t.value || t.id };
+  // v1.4.5 S2.3 enhance sheet: new limit (+ the reason said with it; `advance` = go on to the reason step now).
+  if (t.optionKind === 'amount' && t.id === ENHANCE_FIELD) {
+    const n = Number(t.value ?? slots?.enhanceAmount);
+    if (!Number.isFinite(n) || n <= 0) return {};
+    return { enhanceAmount: Math.round(n), enhanceAdvance: true, ...(t.reasonId ? { enhanceReasonId: t.reasonId } : {}) };
+  }
+  if (t.optionKind === 'reason') return { enhanceReasonId: t.value || t.id };
+  // v1.4.5 S2.5 TA drawdown amount (+ go on to the confirm step now).
+  if (t.optionKind === 'amount' && t.id === DRAWDOWN_FIELD) {
+    const n = Number(t.value ?? slots?.drawdownAmount);
+    return Number.isFinite(n) && n > 0 ? { drawdownAmount: Math.round(n), drawdownAdvance: true } : {};
+  }
   return {};
 }
+
+/**
+ * Draft slots a navigate action carries for the sheet it opens on TaInf (action wins over slots):
+ * TA_REPAY amount / full → repayAmount / repayAll; ENHANCE_TA_LIMIT (filter enhance) amount / reason → enhanceAmount /
+ * enhanceReasonId (never a repay).
+ */
+export function sheetSlotsFor(cmd: CommandResponse): VoiceSlots {
+  const a = cmd.action.type === 'navigate' ? cmd.action : null;
+  if (!a) return {};
+  if (a.filter === 'enhance' || cmd.intent === 'ENHANCE_TA_LIMIT') {
+    return { ...(a.amount !== undefined ? { enhanceAmount: a.amount } : {}), ...(a.reason ? { enhanceReasonId: a.reason.value || a.reason.id } : {}) };
+  }
+  return { ...(a.amount !== undefined ? { repayAmount: a.amount } : {}), ...(a.full ? { repayAll: true } : {}) };
+}
+
+/** v1.4.5 S2 field ids (CONTRACT.md S2.0). */
+export const ENHANCE_FIELD = 'enhance-amount';
+export const DRAWDOWN_FIELD = 'drawdown-amount';
 
 /** The Asset screen's loan-amount field id (CONTRACT.md 2.1). */
 export const LOAN_FIELD = 'loan-amount';
@@ -424,13 +459,15 @@ export function shouldAutoExecute(cmd: CommandResponse, askBeforeActing: boolean
 }
 
 /** Draft slots a screen registers for Undo, per plan target. */
-export type UndoSlot = 'asset' | 'tenure' | 'mobile' | 'otp' | 'amount' | 'loan' | 'customer';
+export type UndoSlot = 'asset' | 'tenure' | 'mobile' | 'otp' | 'amount' | 'loan' | 'customer' | 'enhance' | 'reason' | 'drawdown' | 'reg';
 
 /** Which screen values an auto-act may change (snapshotted before it runs). */
 export function undoSlotsFor(t: PlanTarget): UndoSlot[] {
   if (t.kind === 'select') {
     return t.optionKind === 'vehicle_model' ? ['asset'] : t.optionKind === 'tenure' ? ['tenure']
-      : t.optionKind === 'amount' && t.id === LOAN_FIELD ? ['loan'] : t.optionKind === 'customer' ? ['customer'] : [];
+      : t.optionKind === 'amount' && t.id === LOAN_FIELD ? ['loan'] : t.optionKind === 'customer' ? ['customer']
+      : t.optionKind === 'amount' && t.id === ENHANCE_FIELD ? ['enhance', 'reason'] : t.optionKind === 'reason' ? ['reason']
+      : t.optionKind === 'amount' && t.id === DRAWDOWN_FIELD ? ['drawdown'] : [];
   }
   const fields = t.kind === 'fill' ? t.fields : [];
   const out = new Set<UndoSlot>();
@@ -479,6 +516,9 @@ export function autoToastText(cmd: CommandResponse, t: PlanTarget, routeLabel?: 
   if (t.kind === 'select') {
     if (t.optionKind === 'amount' && t.id === LOAN_FIELD) return `Loan amount ${t.label}`;
     if (t.optionKind === 'customer') return `Opened ${t.label}`;
+    if (t.optionKind === 'amount' && t.id === ENHANCE_FIELD) return `New limit ${t.label}`;
+    if (t.optionKind === 'amount' && t.id === DRAWDOWN_FIELD) return `Drawdown ${t.label}`;
+    if (t.optionKind === 'reason') return `Reason: ${t.label}`;
     return `Selected ${t.label}`;
   }
   if (t.kind === 'fill') {
@@ -522,13 +562,16 @@ export const SLOT_LABELS: Partial<Record<keyof VoiceSlots, string>> = {
   otp: 'OTP',
   loanAmount: 'Loan amount',
   repayAmount: 'Repay',
+  enhanceAmount: 'New limit',
+  drawdownAmount: 'Drawdown',
+  rcNumber: 'RC number',
 };
 
 const CATEGORY_LABEL: Record<string, string> = { TWO_WHEELER: 'Two-wheeler', CAR: 'Car', CONSUMER_DURABLE: 'Consumer durable' };
 
 export function formatSlot(key: keyof VoiceSlots, v: VoiceSlots[keyof VoiceSlots]): string {
   if (v === undefined) return '';
-  if ((key === 'downPayment' || key === 'loanAmount' || key === 'repayAmount') && typeof v === 'number') return formatInr(v);
+  if ((key === 'downPayment' || key === 'loanAmount' || key === 'repayAmount' || key === 'enhanceAmount' || key === 'drawdownAmount') && typeof v === 'number') return formatInr(v);
   if (key === 'tenureMonths' && typeof v === 'number') return `${v} months`;
   if (key === 'vehicleCategory' && typeof v === 'string') return CATEGORY_LABEL[v] ?? v;
   if (key === 'mobileNumber' && typeof v === 'string' && v.length >= 4) return `•••••${v.slice(-4)}`;

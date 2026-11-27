@@ -242,7 +242,7 @@ export async function serverOrOption(
  * Order: loan amount (Asset field) → TA repay / enhance (TaInf) → customer rows → vehicle / tenure chips.
  * The server stays first whenever it answers; this is the offline path and the navigation guard below.
  */
-export function resolveOnPhone(text: string, ctx: Pick<CommandContext, 'screen' | 'options' | 'fields' | 'expect'>, confidence = 1): CommandResponse | null {
+export function resolveOnPhone(text: string, ctx: Pick<CommandContext, 'screen' | 'options' | 'fields' | 'expect' | 'context'>, confidence = 1): CommandResponse | null {
   if (!text?.trim() || ctx.expect === 'otp') return null;
   // TA "How much?" was asked: the next bare amount on TaInf is the repay amount.
   const amountTurn = ctx.expect === 'amount';
@@ -251,7 +251,7 @@ export function resolveOnPhone(text: string, ctx: Pick<CommandContext, 'screen' 
   if (amountTurn) return null;
   const loan = resolveLoanAmount(text, getVoiceField(LOAN_FIELD_ID, ctx.fields), ctx.screen, confidence);
   if (loan) return loan;
-  const enhance = resolveEnhance(text, ctx.screen, confidence);
+  const enhance = resolveEnhance(text, ctx.screen, confidence, ctx.fields, ctx.options, typeof ctx.context?.sheet === 'string' ? ctx.context.sheet : undefined);
   if (enhance) return enhance;
   const row = resolveCustomer(text, ctx.options, ctx.screen, confidence);
   if (row) return row;

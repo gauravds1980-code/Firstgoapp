@@ -22,6 +22,21 @@ list matched to ADVANCE is "say again". Advance phrases never answer an open Con
 from DESTRUCTIVE_INTENTS; ADVANCE is not destructive by itself. Catalogue unchanged (server HEAD 47edad8 already
 has ADVANCE / SET_RC_NUMBER / SET_DRAWDOWN_AMOUNT).
 
+**Enhance my limit** (TaInfForms `EnhanceSheet`, `fieldResolver.resolveEnhance` = server `enhance.py`): "enhance my
+limit" / "limit badhao" / "I need an enhancement of 15 lakhs" / "enhancement of 20 lakh" / "1.5 million" open the
+sheet (ENHANCE_TA_LIMIT navigate `filter=enhance` + `amount` / `reason`; the app reads both, `sheetSlotsFor`). Two
+steps: AMOUNT (slider + New limit field + a visible **Proceed**) → REASON (chips, docs, **Send request**, Change
+amount). While open the sheet registers `enhance-amount` {min = sanctioned + ₹50,000, max = enhanceCap = 2 ×
+sanctioned, step ₹50,000, value, current} — never `maxLoan()` — and the reason chips (`kind: 'reason'`). Explicit
+phrase → filled at once with Undo (amount + reason + back to the amount step) and advances; bare "20 lakh" → "Set new
+limit to ₹20,00,000?"; "15 lakh for more inventory" also picks the chip; "festive season" alone picks the chip;
+"15" alone → "Say the full amount, like 15 lakh."; below current → "Must be above your current ₹25,00,000. Set
+₹25,50,000?"; over cap → "₹25,00,000 is above the maximum of ₹20,00,000. Set ₹20,00,000?" (no fill, no advance).
+Typed: auto-advance 900 ms after the last keystroke only for a valid value ("15" then "1500000" advances once);
+a complete-looking invalid value is explained by voice. Voice "proceed" = Proceed (blocked with the reason when
+invalid); "send request" / "proceed" on the reason step → "Send the request for a new limit of ₹15,00,000?" — a
+spoken yes (or the button) sends it. A pending request → "An enhancement to ₹X is already pending."
+
 ## v1.4.5 — amounts, loan amount, TA repay, hands-off e-sign OTP, RC rows by name
 
 Server contract: `/workspace/v145-notes/CONTRACT.md` (server branch v145). The phone mirrors each server rule so the
