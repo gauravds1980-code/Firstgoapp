@@ -13,6 +13,9 @@
  * VOICE_LOG setting is the only on/off switch.
  */
 
+import type { LogQueue } from './voiceLogQueue';
+import { classifyHttp, type RouteOutcome } from './voiceRoutes';
+
 export type TurnLogPath = 'device' | 'server' | 'device+check' | 'device+text' | 'stream';
 
 /**
@@ -173,12 +176,26 @@ export type FetchLike = (url: string, init: { method: string; headers: Record<st
 export type TurnLogDeps = {
   fetch: FetchLike;
   storage: KeyValueStorage;
-  /** `${STT_BASE_URL}` or '' when voice is not configured (then nothing is posted). */
+  /** The current voice route (voiceRoutes.ts) or '' when voice is not configured (then nothing is posted). */
   baseUrl: () => string;
   platform: string;
   appVersion: string;
   random?: () => number;
+  /** v1.4.5: offline queue (voiceLogQueue.ts). A /log post that fails on the route is kept and resent later. */
+  queue?: LogQueue;
+  /** v1.4.5: tell the route manager how the route answered ('route' = tunnel down / network error). */
+  report?: (base: string, outcome: RouteOutcome) => void;
 };
+
+/** A fetch result → ok / route failure / app error. Anything without a numeric status (old test doubles) is ok. */
+async function sendOutcome(res: unknown): Promise<RouteOutcome> {
+  if (typeof res !== 'object' || res === null) return 'ok';
+  const r = res as { status?: unknown; headers?: { get?(n: string): string | null } | null; text?: () => Promise<string> };
+  if (typeof r.status !== 'number') return 'ok';
+  let start: string | null = null;
+  if (r.status >= 300 && typeof r.text === 'function') { try { start = (await r.text()).slice(0, 64); } catch { /* no body */ } }
+  return classifyHttp(r.status, typeof r.headers?.get === 'function' ? r.headers.get('content-type') : null, start);
+}
 
 export const INSTALL_ID_KEY = 'firstgo.voice.installId';
 
@@ -319,23 +336,48 @@ export function createVoiceTurnLog(deps: TurnLogDeps) {
    * error. Never rejects, so callers can `void postDeviceTurn(...)` on the UI path.
    */
   async function postDeviceTurn(rec: DeviceTurnRecord): Promise<boolean> {
+    let body: Record<string, unknown> | null = null;
     try {
       const base = deps.baseUrl();
       if (!base) return false;
-      const body = buildLogBody({ ...meta({}), ...rec, deviceIdHash: rec.deviceIdHash ?? (await deviceIdHash()) });
+      body = buildLogBody({ ...meta({}), ...rec, deviceIdHash: rec.deviceIdHash ?? (await deviceIdHash()) });
       if (!body) return false;
-      await deps.fetch(`${base}/log`, {
-        method: 'POST',
-        headers: { 'content-type': 'application/json', accept: 'application/json' },
-        body: JSON.stringify(body),
-      });
-      return true;
+      const outcome = await send(base, body);
+      if (outcome === 'route') { await deps.queue?.enqueue(body); return false; }
+      if (outcome === 'ok' && deps.queue?.size()) void flushQueue();
+      return outcome === 'ok';
     } catch {
       return false;
     }
   }
 
-  return { deviceIdHash, deviceIdHashSync, meta, postDeviceTurn };
+  /** One POST {base}/log → outcome (reported to the route manager). Never rejects. */
+  async function send(base: string, body: Record<string, unknown>): Promise<RouteOutcome> {
+    let outcome: RouteOutcome;
+    try {
+      const res = await deps.fetch(`${base}/log`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', accept: 'application/json' },
+        body: JSON.stringify(body),
+      });
+      outcome = await sendOutcome(res);
+    } catch {
+      outcome = 'route';
+    }
+    try { deps.report?.(base, outcome); } catch { /* listener */ }
+    return outcome;
+  }
+
+  /** Resend queued /log posts in order on the current route (after a success, on route recovery, at app start). */
+  async function flushQueue(): Promise<{ sent: number; dropped: number; left: number }> {
+    const q = deps.queue;
+    if (!q) return { sent: 0, dropped: 0, left: 0 };
+    await q.load();
+    if (!q.size()) return { sent: 0, dropped: 0, left: 0 };
+    return q.flush((b) => { const base = deps.baseUrl(); return base ? send(base, b) : Promise.resolve('route' as const); });
+  }
+
+  return { deviceIdHash, deviceIdHashSync, meta, postDeviceTurn, flushQueue };
 }
 
 export type VoiceTurnLog = ReturnType<typeof createVoiceTurnLog>;

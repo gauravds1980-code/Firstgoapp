@@ -3,7 +3,7 @@ import { AppState, Platform } from 'react-native';
 import { File } from 'expo-file-system';
 import { haptic } from '../utils/haptics';
 import { applyCommand, planCommand, ROUTE_LABEL, stopSpeaking, type ApplyOutcome } from './applyCommand';
-import { PTT_MAX_HOLD_MS, PTT_MIN_HOLD_MS } from './config';
+import { PTT_MAX_HOLD_MS, PTT_MIN_HOLD_MS, voiceRoutes } from './config';
 import { assessDeviceResult, downgradeCommand, gateDiagText, MAX_PARTIALS, normalizeAsrConfidence, runGate, WHISPER_DISAGREE_MIN } from './confidenceGate';
 import { countAsrPartial, markAsrStarted, resetAsrTurn, updateAsrDiag } from './asrDiag';
 import { getEarlyWhisper } from './earlyWhisper';
@@ -14,7 +14,7 @@ import { isParallelBroken, isParallelClash, markParallelBroken, parallelDiagText
 import { isReadingOut, playReply } from './piper';
 import { playVoiceCue } from './playVoiceCue';
 import { liveTextFromPartial } from './serverStream';
-import { getSttProvider } from './sttClient';
+import { getSttProvider, routeFailureKind } from './sttClient';
 import {
   VoiceError, voiceErrorMessage, type AssistantActionName, type CommandContext, type CommandResponse, type IntentCandidate, type NormalizedField,
   type VoiceExpect, type VoiceLive, type VoiceUiPhase,
@@ -28,7 +28,7 @@ import {
   classifyAsrError, explainAsrPath, contextualStrings, didYouMeanFrom, oneTapActs, reconcile, recognizerLang, type AsrPath, type TalkMode, type TurnStage,
 } from './voiceMode';
 import { getVoiceOptions } from './voiceOptions';
-import { offlineReading, optionAsConfirm, resolveScreenOption, serverOrOption } from './optionResolver';
+import { NO_CONNECTION, offlineReading, offlineVerdict, optionAsConfirm, resolveScreenOption, serverOrOption } from './optionResolver';
 import { getVoiceSettings, subscribeVoiceSettings } from './voiceSettings';
 import { captureUndo, runUndo, type UndoRecord } from './voiceUndo';
 import { cueKindFor, replyMode, type VoiceCueKind } from './voiceCues';
@@ -308,8 +308,19 @@ export function useVoiceCommand({ readOut }: {
     const t = turnRef.current;
     haptic.error();
     setThinking(false); setListening(false); setLive(null);
-    setError(voiceErrorMessage(e));
+    // v1.4.5: every voice route is down → one clear message instead of the generic "Could not reach…".
+    setError(voiceRoutes.allDown() && routeFailureKind(e) !== 'app' ? NO_CONNECTION : voiceErrorMessage(e));
     if (t) { voiceMetrics.end(t.metric, { outcome: e instanceof VoiceError ? e.code : 'error' }); logTurnEnd(t, e); }
+  }, []);
+
+  /** v1.4.5: no route answers and the phone is not sure on its own: "No connection — try again or tap it" (no fuzzy guess). */
+  const noConnection = useCallback((id: number) => {
+    if (!current(id)) return;
+    const t = turnRef.current;
+    haptic.error();
+    setThinking(false); setListening(false); setLive(null);
+    setError(NO_CONNECTION);
+    if (t) { voiceMetrics.tag(t.metric, { note: 'no-connection' }); voiceMetrics.end(t.metric, { outcome: 'no_connection' }); logTurnEnd(t, 'no_connection'); }
   }, []);
 
   /** Whisper's second check came back: keep, use it, re-stage "Did you mean", or offer Undo. Never a silent flip. */
@@ -400,6 +411,7 @@ export function useVoiceCommand({ readOut }: {
           return;
         }
       }
+      if (offlineVerdict(local, voiceRoutes.allDown()) === 'no_connection') { noConnection(id); return; }
       deliver(id, local, { path: via === 'typed' ? 'device+text' : 'device', matcher });
       return;
     }
@@ -431,10 +443,12 @@ export function useVoiceCommand({ readOut }: {
       if (!ctx.expect) {
         const off = offlineReading(local, option);
         if (off === option) voiceMetrics.tag(t.metric, { note: 'option:offline' });
+        // v1.4.5: no route at all and nothing sure on the phone → "No connection" instead of a fuzzy guess.
+        if (offlineVerdict(off, voiceRoutes.allDown() && routeFailureKind(e) !== 'app') === 'no_connection') { noConnection(id); return; }
         deliver(id, off === option && opts.guard ? optionAsConfirm(off) : off, { path: 'device', matcher: off === option ? 'keyword' : matcher });
       } else fail(id, e);
     }
-  }, [deliver, fail]);
+  }, [deliver, fail, noConnection]);
 
   /**
    * The recognizer's final text for turn `id`. `rawConfidence` is the recogniser's own value (-1 / 0 =
@@ -507,9 +521,10 @@ export function useVoiceCommand({ readOut }: {
         return;
       }
       if (retryText) { void handleText(id, text, matcherConf, 'device', { local, guard: true }); return; }
+      if (offlineVerdict(g.command, voiceRoutes.allDown()) === 'no_connection') { noConnection(id); return; }
       deliver(id, g.command, { path: 'device', matcher });
     });
-  }, [fail, handleText, startCheck, deliver]);
+  }, [fail, noConnection, handleText, startCheck, deliver]);
 
   /** Server path: record → POST /command (skipTts) → deliver. */
   const sendRecording = useCallback(async (id: number) => {

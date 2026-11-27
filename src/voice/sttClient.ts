@@ -1,4 +1,5 @@
-import { commandUrl, isVoiceConfigured, textUrl, STT_PROVIDER, STT_TIMEOUT_MS, type SttProviderName } from './config';
+import { commandUrl, isVoiceConfigured, textUrl, voiceRoutes, STT_PROVIDER, STT_TIMEOUT_MS, type SttProviderName } from './config';
+import { classifyHttp, type FailureKind } from './voiceRoutes';
 import {
   VoiceError, type CommandContext, type CommandResponse, type CommandStatus, type ConfidenceBand, type IntentCandidate, type NormalizedField,
   type VoiceAction, type VoiceReference,
@@ -196,25 +197,59 @@ export async function postToCommand(audioBase64: string, mimeType = 'audio/mp4',
  * handler, logged as /text); a server without /text (404 / 405) gets the same body on /command.
  */
 export async function postText(transcript: string, ctx?: CommandContext, extras?: CommandExtras): Promise<CommandResponse> {
-  return postCommandBody({ transcript, ...ctx, ...extras }, textUrl());
+  return postCommandBody({ transcript, ...ctx, ...extras }, 'text');
 }
 
-async function postCommandBody(body: Record<string, unknown>, url: string = commandUrl()): Promise<CommandResponse> {
-  if (!isVoiceConfigured()) throw new VoiceError('not_configured');
+/**
+ * v1.4.5: the route was at fault (network error, tunnel 404 / 502 / 503 / 504, HTML error page), not the server.
+ * Still a VoiceError('network'), so the dealer-facing copy and the /log reason are unchanged.
+ */
+export class RouteFailureError extends VoiceError {
+  readonly route = true;
+}
+
+/** How the route manager treats an error from a voice request: timeout = 'slow' (no retry), network / route = 'route'. */
+export function routeFailureKind(e: unknown): FailureKind {
+  if (e instanceof VoiceError) {
+    if (e.code === 'timeout') return 'slow';
+    if (e.code === 'network' || e instanceof RouteFailureError) return 'route';
+    return 'app';
+  }
+  return 'route';
+}
+
+/** One POST of `body` on route `base`. HTML / tunnel statuses throw RouteFailureError; our own JSON errors are 'http' / 'busy'. */
+async function postOnce(base: string, body: Record<string, unknown>, kind: 'text' | 'command'): Promise<CommandResponse> {
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), STT_TIMEOUT_MS);
   try {
     let res: Response;
+    let text = '';
     try {
-      res = await postJson(url, body, ctrl);
-      if ((res.status === 404 || res.status === 405) && url !== commandUrl()) res = await postJson(commandUrl(), body, ctrl);
+      res = await postJson(kind === 'text' ? textUrl(base) : commandUrl(base), body, ctrl);
+      text = await res.text().catch(() => '');
+      // A server without /text answers 404 / 405 in JSON: same body on /command (a tunnel's HTML 404 is a route failure).
+      if (kind === 'text' && (res.status === 404 || res.status === 405) && classifyHttp(res.status, res.headers?.get('content-type'), text.slice(0, 64)) === 'app') {
+        res = await postJson(commandUrl(base), body, ctrl);
+        text = await res.text().catch(() => '');
+      }
     } catch (e) {
-      throw new VoiceError(ctrl.signal.aborted ? 'timeout' : 'network', e instanceof Error ? e.message : undefined);
+      throw ctrl.signal.aborted ? new VoiceError('timeout', e instanceof Error ? e.message : undefined) : new RouteFailureError('network', e instanceof Error ? e.message : undefined);
     }
-    return await readCommand(res);
+    if (classifyHttp(res.status, res.headers?.get('content-type'), text.slice(0, 64)) === 'route') throw new RouteFailureError('network', `route: HTTP ${res.status}`);
+    return await readCommand({ ok: res.ok, status: res.status, json: async () => JSON.parse(text) });
   } finally {
     clearTimeout(timer);
   }
+}
+
+/**
+ * /text: retried once quickly on a route failure (on the next route when there is one) before the caller falls back
+ * to the phone's own reading. /command: never resent (large audio); a route failure switches route for the next turn.
+ */
+async function postCommandBody(body: Record<string, unknown>, kind: 'text' | 'command' = 'command'): Promise<CommandResponse> {
+  if (!isVoiceConfigured()) throw new VoiceError('not_configured');
+  return voiceRoutes.run((base) => postOnce(base, body, kind), routeFailureKind, kind === 'text' ? 'next' : 'none');
 }
 
 /** Whole-clip /command. Live streaming (server path) lives in serverStream.ts and falls back to this. */

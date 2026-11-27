@@ -1,5 +1,36 @@
 # Zippy voice commands
 
+## v1.4.5 — voice routes, retry, offline /log queue
+
+- **Routes** (`src/voice/voiceRoutes.ts`, pure; singleton `voiceRoutes` in `config.ts`). Baked: `EXPO_PUBLIC_STT_URL` (primary)
+  then the optional comma-separated `EXPO_PUBLIC_STT_URLS`. Fetched: `GET {route}/routes` →
+  `{"version":1,"routes":[url,…],"updatedAt":…}`, asked at app start and whenever a route recovers, from a working route. Validated
+  (https only, at most 5, no trailing slash / query), cached (secure storage `firstgo.voice.routes.v1`, used at the next start even
+  offline) and merged **fetched first, baked as fallback** — the baked routes are never removed. A changed tunnel URL therefore needs
+  no new APK as long as one route still answers. An older server without `/routes` (404 JSON) changes nothing.
+- **Every voice URL goes through the current route**: `/command`, `/text`, `/tts`, `/tts/done`, `/log`, `/stream/{id}/…`
+  (`commandUrl()` … in `config.ts`, `streamBaseUrl()`). Tutorial videos keep their own `EXPO_PUBLIC_TUTORIAL_BASE_URL` (bundled first,
+  not a voice route).
+- **Failure = route failure** only for: network error, timeout, HTTP 404 / 502 / 503 / 504, a non-JSON 5xx, or an HTML body (ngrok /
+  Cloudflare error page). A 4xx JSON from our server (400, 409 busy, 422, FastAPI's JSON 404) is the server's answer, not the route's.
+- **Retry**: small requests retry once on the same route, then the next route. `/text` retries once quickly (on the next route if there
+  is one, else the same) before the phone's own reading is used; timeouts are never retried. `/command` and `/stream` never resend the
+  audio a second time (the stream keeps its one `/command` fallback): a route failure marks the route down so the **next** turn uses the
+  next route. `/tts` network errors count towards switching.
+- **Health**: the last route that worked is remembered. A down route is probed with `GET {route}/health` after 1, 2, 4, 8, 16, 30, 30 … s;
+  when it answers it is up again and, if it comes earlier in the list (the primary), the app switches back to it.
+- **Offline /log queue** (`src/voice/voiceLogQueue.ts`, file `firstgo.voice.logQueue.v1.json` in the document directory). A `/log`
+  post that fails on the route is kept (max 200 entries / 1 day, oldest dropped) and resent in order — after the next successful
+  `/log`, when a route recovers, and at app start; queued bodies carry `queued: true` and `queuedAgeMs`. An entry the server refuses
+  (4xx JSON) is dropped. **Audio is never persisted**. OTP turns are still never posted; if an OTP-flagged body (otp flag, expect=otp,
+  Esign / DealerOtp / consent-OTP screen) ever reaches the queue only a masked transcript (••••••) is kept, and every text field has runs
+  of 4+ spaced digits or digit words (English / Hindi) masked before it is written. The file is re-sanitised on load.
+- **No connection**: when every route is down and the phone is not sure on its own (say again, clarify, a fuzzy "Did you mean"), the
+  pill says **"No connection — try again or tap it"** (`/log` reason `no_connection`) instead of a guess. Confident phone results
+  (keyword auto-act, an on-screen chip match, a sure money/sign command that needs Confirm anyway) still work as before.
+- **Diagnostics**: Profile → *Talking to Zippy* shows the current route and its state (ok / down / no connection, retry in N s,
+  route k of n, fetched list).
+
 ## v1.4.5 — listening bubble = mic disc (one state)
 
 - **One source of truth** (`src/voice/micFlow.ts`): VoiceHost derives `micView(phase)` once and passes the same `live` flag and the

@@ -176,6 +176,25 @@ export function offlineReading(local: CommandResponse, option: CommandResponse |
   return local;
 }
 
+/** v1.4.5: shown instead of a fuzzy "Did you mean" when no voice route answers. */
+export const NO_CONNECTION = 'No connection — try again or tap it';
+
+/**
+ * v1.4.5: every voice route is down. A confident phone reading still runs (auto-act, e.g. a full on-screen chip
+ * match; a chip select preview is exact, not fuzzy). Anything the phone is unsure of — say again, clarify, a
+ * "Did you mean" (confirm band) — becomes NO_CONNECTION instead. With a route up, always deliver.
+ */
+export function offlineVerdict(off: CommandResponse, allDown: boolean): 'deliver' | 'no_connection' {
+  if (!allDown) return 'deliver';
+  if ((off.status ?? 'ok') !== 'ok') return 'no_connection';
+  if (off.action.type === 'select') return 'deliver';
+  if (off.autoExecute === true || off.confidenceBand === 'auto') return 'deliver';
+  // A sure keyword match that only needs Confirm because it moves money / signs (never auto by design).
+  if (off.autoReason === 'destructive' && off.action.type !== 'none') return 'deliver';
+  if (off.confidenceBand === undefined && off.action.type !== 'none' && off.score >= 0.8 && !off.candidates?.length) return 'deliver';
+  return 'no_connection';
+}
+
 /** A chip answer that must not act on its own (shaky phone text): Confirm preview, same select. */
 export function optionAsConfirm(c: CommandResponse): CommandResponse {
   if (c.action.type !== 'select') return c;
