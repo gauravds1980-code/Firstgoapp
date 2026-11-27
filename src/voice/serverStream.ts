@@ -396,6 +396,7 @@ export class StreamSession {
     this._state = 'fallback';
     this.stats.fallback = reason;
     this.pending = []; this.pendingLen = 0;
+    this.pollCtrl?.abort(); // the open long poll would only hold a connection while the WAV uploads
     if (wasStarted) this.sendDelete();
     this.o.onFallback?.(reason);
   }

@@ -420,3 +420,28 @@ test('server without /stream (start 404) and connection refused → WAV fallback
     assert.equal(wav.length, 44 + 4 * 1600 * 2, 'the whole clip is uploaded');
   }
 });
+
+test('fallback aborts the open long poll (no connection held while the WAV uploads)', async () => {
+  const base = okRoute();
+  let pollSignal: AbortSignal | undefined;
+  const calls: string[] = [];
+  const fetch = async (url: string, init: FetchInit) => {
+    calls.push(`${init.method} ${step(url)}`);
+    if (step(url) === 'partial') {
+      pollSignal = init.signal;
+      // a long poll that only ends when aborted
+      await new Promise<void>((_, rej) => init.signal?.addEventListener('abort', () => rej(new Error('aborted'))));
+    }
+    if (step(url) === 'chunk') return res(500);
+    const r = base({ url, method: init.method, body: init.body });
+    return r instanceof Error ? Promise.reject(r) : res(r.status, r.body);
+  };
+  const s = new StreamSession({ fetch, baseUrl: BASE, longPoll: true, flushMs: 100 });
+  await s.start(CTX, { sampleRate: 16000 });
+  s.push(pcm(3200)); await tick(); await tick();
+  assert.equal(s.stats.fallback, 'chunk_http');
+  assert.equal(pollSignal?.aborted, true, 'the long poll was aborted at fallback');
+  const out = await s.finish(CTX);
+  assert.equal(out.intent, 'OPEN_PAYOUTS');
+  assert.equal(calls.filter((c) => c === 'GET partial').length, 1, 'no new poll after fallback');
+});
