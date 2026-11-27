@@ -35,10 +35,16 @@ export type PcmBeginOptions = {
   onBusy?: () => void;
   /** The mic stream could not start (mic busy, native error): the caller switches this turn to the recorder. */
   onCaptureFailed: () => void;
+  /**
+   * Parallel Whisper stream on the phone-recogniser path (parallelWhisper.ts): no /partial long poll (partials
+   * are not shown) and the audio session is left to the recogniser (no setAudioModeAsync on start / stop).
+   */
+  parallel?: boolean;
 };
 
 export type PcmResult =
-  | { kind: 'stream'; durationMs: number; finish: (ctx: CommandContext, extras?: CommandExtras) => Promise<CommandResponse> }
+  /** peakDb / buffers: loudest buffer RMS (dBFS) and buffer count of the turn (silence detection for the parallel stream). */
+  | { kind: 'stream'; durationMs: number; peakDb: number; buffers: number; finish: (ctx: CommandContext, extras?: CommandExtras) => Promise<CommandResponse>; cancel: () => void }
   | { kind: 'too_short' }
   | { kind: 'permission_prompted' }
   /** Capture never started; the caller already switched this turn to the recorder (onCaptureFailed). */
@@ -54,6 +60,7 @@ export function usePcmStream() {
   const t0 = useRef(0);
   /** /start waiting for the first buffer's actual rate (only when stream.sampleRate was not readable). */
   const pendingStart = useRef<{ ctx: CommandContext; languageCode?: string } | null>(null);
+  const level = useRef({ peakDb: -160, buffers: 0 });
   const onBuffer = useCallback((b: AudioStreamBuffer) => {
     const s = session.current;
     if (!s) return;
@@ -64,9 +71,13 @@ export function usePcmStream() {
       void s.start(ps.ctx, { sampleRate: b.sampleRate, ...(ps.languageCode ? { languageCode: ps.languageCode } : {}) });
     }
     s.push(mono, 1, b.sampleRate);
+    const db = rmsDb(mono);
+    const lv = level.current;
+    lv.buffers += 1;
+    if (db > lv.peakDb) lv.peakDb = db;
     const e = endpoint.current;
     if (e && !e.fired) {
-      const d = e.ep.push(rmsDb(mono), Date.now() - t0.current);
+      const d = e.ep.push(db, Date.now() - t0.current);
       if (d !== 'listen') { e.fired = true; e.cb(d); }
     }
   }, []);
@@ -82,6 +93,8 @@ export function usePcmStream() {
   const maxTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const mounted = useRef(true);
   const onAutoStop = useRef<(() => void) | null>(null);
+  /** This capture leaves the audio session alone (parallel stream). */
+  const keepMode = useRef(false);
   const set = (p: PcmPhase) => { if (mounted.current) setPhase(p); };
 
   const stopCapture = useCallback(() => {
@@ -91,7 +104,7 @@ export function usePcmStream() {
       capturing.current = false;
       try { stream?.stop(); } catch { /* already stopped */ }
       // Back to playback mode so Piper replies play on the loudspeaker (iOS stream uses .record).
-      setAudioModeAsync({ allowsRecording: false, playsInSilentMode: true }).catch(() => {});
+      if (!keepMode.current) setAudioModeAsync({ allowsRecording: false, playsInSilentMode: true }).catch(() => {});
     }
     set('idle');
   }, [stream]);
@@ -113,11 +126,13 @@ export function usePcmStream() {
     }
     if (!held.current) return 'failed';
     const s = new StreamSession({
-      fetch: fetchLike, baseUrl: STT_BASE_URL, flushMs: STREAM_FLUSH_MS, maxMs: STREAM_MAX_MS, timeoutMs: STT_TIMEOUT_MS, longPoll: true,
+      fetch: fetchLike, baseUrl: STT_BASE_URL, flushMs: STREAM_FLUSH_MS, maxMs: STREAM_MAX_MS, timeoutMs: STT_TIMEOUT_MS, longPoll: !o.parallel,
       onPartial: o.onPartial, onBusy: o.onBusy,
     });
+    keepMode.current = !!o.parallel;
+    level.current = { peakDb: -160, buffers: 0 };
     try {
-      await setAudioModeAsync({ allowsRecording: true, playsInSilentMode: true });
+      if (!o.parallel) await setAudioModeAsync({ allowsRecording: true, playsInSilentMode: true });
       session.current = s;
       t0.current = Date.now();
       if (o.onEndpoint) endpoint.current = { ep: createEndpointer({ maxMs: PTT_MAX_HOLD_MS }), fired: false, cb: o.onEndpoint };
@@ -127,7 +142,7 @@ export function usePcmStream() {
       session.current = null;
       endpoint.current = null;
       s.cancel();
-      setAudioModeAsync({ allowsRecording: false, playsInSilentMode: true }).catch(() => {});
+      if (!o.parallel) setAudioModeAsync({ allowsRecording: false, playsInSilentMode: true }).catch(() => {});
       o.onCaptureFailed();
       return 'capture_failed';
     }
@@ -173,7 +188,8 @@ export function usePcmStream() {
     const s = session.current;
     session.current = null;
     if (!s || durationMs < PTT_MIN_HOLD_MS) { s?.cancel(); return { kind: 'too_short' }; }
-    return { kind: 'stream', durationMs, finish: (ctx, extras) => s.finish(ctx, extras) };
+    const { peakDb, buffers } = level.current;
+    return { kind: 'stream', durationMs, peakDb, buffers, finish: (ctx, extras) => s.finish(ctx, extras), cancel: () => s.cancel() };
   }, [stopCapture]);
 
   /** Abort without sending. */

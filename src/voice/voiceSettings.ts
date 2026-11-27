@@ -32,6 +32,7 @@ export type VoiceSettings = {
   locale: VoiceLocale;
   onDeviceAsr: boolean;
   serverStream: boolean;
+  parallelStream: boolean;
   metricsLog: boolean;
   debugAsr: boolean;
   spokenReplies: boolean;
@@ -43,6 +44,7 @@ const KEYS: Record<keyof VoiceSettings, string> = {
   locale: 'firstgo.voice.locale',
   onDeviceAsr: 'firstgo.voice.onDeviceAsr',
   serverStream: 'firstgo.voice.serverStream',
+  parallelStream: 'firstgo.voice.parallelStream',
   metricsLog: 'firstgo.voice.metricsLog',
   debugAsr: 'firstgo.voice.debugAsr',
   spokenReplies: 'firstgo.voice.spokenReplies',
@@ -54,6 +56,7 @@ export const DEFAULT_VOICE_SETTINGS: VoiceSettings = {
   locale: 'en-IN',
   onDeviceAsr: defaultOnDeviceAsr(Platform.OS),
   serverStream: VOICE_STREAMING,
+  parallelStream: false,
   metricsLog: false,
   debugAsr: false,
   spokenReplies: DEFAULT_SPOKEN_REPLIES,

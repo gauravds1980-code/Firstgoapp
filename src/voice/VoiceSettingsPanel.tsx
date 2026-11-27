@@ -144,6 +144,18 @@ export function VoiceSettingsPanel() {
                 trackColor={{ false: colors.borderStrong, true: colors.primary }} thumbColor={colors.surface} ios_backgroundColor={colors.borderStrong} />
             </ZippyAvoid>
           </View>
+          {Platform.OS !== 'web' && (
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
+              <View style={{ flex: 1, gap: 2 }}>
+                <Text variant="caption" color={colors.text}>Check with the voice server while you speak (test)</Text>
+                <Text variant="caption" color={colors.textMuted}>Phone recognizer only. Sends your voice to the server as you talk so unclear words are checked faster. Some phones can’t share the mic; it turns itself off if so.</Text>
+              </View>
+              <ZippyAvoid>
+                <Switch value={s.parallelStream} onValueChange={(on) => setVoiceSetting('parallelStream', on)} accessibilityLabel="Check with the voice server while you speak"
+                  trackColor={{ false: colors.borderStrong, true: colors.primary }} thumbColor={colors.surface} ios_backgroundColor={colors.borderStrong} />
+              </ZippyAvoid>
+            </View>
+          )}
           {SHOW_DEV_UI && (
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
               <Text variant="caption" color={colors.textSecondary} style={{ flex: 1 }}>Log each turn to the console (dev)</Text>
