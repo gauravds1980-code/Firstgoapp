@@ -2,6 +2,7 @@ import { navRef } from '../navigation/navRef';
 import type { CommandContext } from './types';
 import { expectFor } from './voiceLogic';
 import { getVoiceFields, getVoiceOptions } from './voiceOptions';
+import { getVoiceStep, stepContext } from './voiceStep';
 
 function makeId(): string {
   const c = (globalThis as { crypto?: { randomUUID?: () => string } }).crypto;
@@ -23,10 +24,13 @@ export function currentCommandContext(): CommandContext {
   const expect = expectFor(name, route?.params);
   const options = getVoiceOptions(name);
   const fields = getVoiceFields(name);
+  // v1.4.5 S2.0: the open sheet / step / CTA voice ADVANCE presses, and screen extras (customer, tab, dealerState).
+  const step = stepContext(getVoiceStep(name));
+  const reg = !expect && step.sheet === 'rc-entry' ? 'reg' as const : undefined;
   return {
     sessionId: VOICE_SESSION_ID,
-    ...(name ? { screen: name, context: { route: name } } : {}),
-    ...(expect ? { expect } : {}),
+    ...(name ? { screen: name, context: { route: name, ...step } } : {}),
+    ...(expect || reg ? { expect: expect ?? reg } : {}),
     ...(options.length ? { options } : {}),
     ...(fields.length ? { fields } : {}),
   };

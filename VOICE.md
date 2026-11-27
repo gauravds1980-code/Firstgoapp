@@ -1,5 +1,27 @@
 # Zippy voice commands
 
+## v1.4.5 S2 — hands-off: ADVANCE, enhance limit, RC number, auto-advance, voice-confirm
+
+Source: `/workspace/handsoff-sweep/FINDINGS.md`, contract `/workspace/v145-notes/CONTRACT.md` "S2 changes".
+Pattern everywhere: the button stays visible and works; auto by default; a SPOKEN confirm (voice "yes", no tap) for
+payments, final submits and destructive actions; typed values auto-advance 900 ms after the last edit
+(`autoAdvance.ts`, AUTO_ADVANCE_MS), a complete valid voice value advances at once; an edit / drag / tap cancels the
+countdown; one `isAdvancing` guard per step (AutoAdvancer) so a tap during the countdown never double-navigates;
+invalid / below-min / over-cap values never auto-advance.
+
+**ADVANCE** (`voiceStep.ts`): proceed / continue / next / go ahead / move ahead / carry on / aage chaliye / aage
+chalie / aage chaliye ji / aage chalo / aage badho / आगे चलिए / आगे बढ़ो / आगे चलो (fillers please / ji / ok /
+haan / now) — same grammar as the server's `advance.py`, decided on the phone at once (offline too). Each screen /
+sheet registers what advance does with `useVoiceStep({route, sheet, step, cta: {id, label, destructive, enabled,
+hint, press, confirmPrompt}, alts, extra})`; it is sent as `context.sheet / step / cta` (+ extras). Plain step →
+the CTA's own press (toast "Continuing · Proceed"); destructive step → spoken confirm ("Send request?"; a voice yes,
+"submit" or the button presses the CTA that is registered NOW); `enabled:false` → its hint; nothing registered →
+"Nothing to continue here." Never Go home / Enhance / Change tenure ("go ahead" used to confirm Go home, "aage
+badho" opened Enhance). "don't proceed" / "mat aage badho" → "Okay, staying here." A longer sentence the command
+list matched to ADVANCE is "say again". Advance phrases never answer an open Confirm card. PRESS_CONTINUE removed
+from DESTRUCTIVE_INTENTS; ADVANCE is not destructive by itself. Catalogue unchanged (server HEAD 47edad8 already
+has ADVANCE / SET_RC_NUMBER / SET_DRAWDOWN_AMOUNT).
+
 ## v1.4.5 — amounts, loan amount, TA repay, hands-off e-sign OTP, RC rows by name
 
 Server contract: `/workspace/v145-notes/CONTRACT.md` (server branch v145). The phone mirrors each server rule so the

@@ -30,7 +30,8 @@ import {
 import { getVoiceOptions } from './voiceOptions';
 import { guardAnswer, NO_CONNECTION, offlineReading, offlineVerdict, optionAsConfirm, resolveOnPhone, serverOrOption } from './optionResolver';
 import { isFieldAnswer } from './fieldResolver';
-import { answerPending, parseYesNo, subscribeVoiceAsk } from './voiceAsk';
+import { answerPending, askVoiceConfirm, parseYesNo, subscribeVoiceAsk } from './voiceAsk';
+import { advanceMatcherGuard, decideAdvance, getVoiceStep, isAdvancePhrase, isAdvanceReply, resolveAdvance } from './voiceStep';
 import { decideOtpTurn, ESIGN_VERIFY_TEXT, otpMaskFor, otpOfflineCommand, planOtpTurn } from './otpParse';
 import { voiceDraft } from './voiceDraft';
 import { getVoiceSettings, subscribeVoiceSettings } from './voiceSettings';
@@ -304,6 +305,56 @@ export function useVoiceCommand({ readOut }: {
       voiceMetrics.end(t.metric, { outcome: 'auto' }); logDelivered(t, command, how.path, true); // OTP turn: logDelivered posts nothing
       return;
     }
+    // v1.4.5 S2.2 ADVANCE: the phone's command list picked it from a longer sentence → say again; a real advance
+    // presses what THIS screen / sheet registered (voiceStep.ts), never Go home / Enhance / Change tenure.
+    if (!t.otp) command = advanceMatcherGuard(command.transcript, command);
+    if (!t.otp && isAdvanceReply(command)) {
+      t.result = command;
+      expectNextRef.current = null;
+      setThinking(false);
+      setPreview(null);
+      voiceMetrics.tag(t.metric, { path: how.path, matcher: how.matcher, note: 'advance' });
+      const route = t.ctx.screen;
+      const d = decideAdvance(command, getVoiceStep(route));
+      voiceMetrics.mark(t.metric, 'action');
+      if (d.kind === 'press') {
+        t.stage = 'acted';
+        d.control.press();
+        haptic.success();
+        const tid = Date.now();
+        t.toastId = tid; undoRef.current = null; altRef.current = null;
+        setToast({ id: tid, text: d.control.destructive ? `${d.control.label}` : `Continuing · ${d.control.label}`, icon: 'navigate' });
+        voiceRespond({ text: d.text, cue: cueKindFor({ didAct: true, status: 'ok', hasCandidates: false, kind: 'acted' }), metric: t.metric, haptic: false });
+        voiceMetrics.end(t.metric, { outcome: 'auto' });
+        logDelivered(t, command, how.path, true);
+        return;
+      }
+      if (d.kind === 'confirm') {
+        // Spoken confirm: a voice "yes" (or the on-screen button) presses it — the CURRENT registration of that CTA,
+        // so a closed sheet / changed step is never pressed by a late yes.
+        t.stage = 'preview';
+        const id0 = d.control.id;
+        askVoiceConfirm({
+          prompt: d.prompt,
+          ttlMs: 60_000,
+          yesWords: ['submit', 'send', 'pay', 'disburse', 'confirm', 'proceed', 'continue', 'next'],
+          onYes: () => {
+            const st = getVoiceStep(route);
+            const c = [st?.cta, ...(st?.alts ?? [])].find((x) => x?.id === id0);
+            if (c && c.enabled !== false) { c.press(); haptic.success(); } else voiceRespond({ text: 'That step has changed. Tap the button instead.', cue: 'notUnderstood' });
+          },
+        });
+        voiceMetrics.end(t.metric, { outcome: 'preview' });
+        logDelivered(t, command, how.path, false);
+        return;
+      }
+      t.stage = 'nothing';
+      setInfo(d.text);
+      voiceRespond({ text: d.text, cue: cueKindFor({ kind: 'nothing' }), metric: t.metric });
+      voiceMetrics.end(t.metric, { outcome: 'retry' });
+      logDelivered(t, command, how.path, false);
+      return;
+    }
     t.result = command;
     expectNextRef.current = command.expectNext ? { expect: command.expectNext, screen: t.ctx.screen, at: Date.now() } : null;
     setThinking(false);
@@ -450,6 +501,8 @@ export function useVoiceCommand({ readOut }: {
     }
     const p = t.prevPreview;
     if (!p || p.plan.kind === 'none' || p.plan.kind === 'blocked' || (p.command.status ?? 'ok') !== 'ok') return false;
+    // v1.4.5 S2.2: "go ahead" / "proceed" press the current step; they never confirm an open card (Go home…).
+    if (isAdvancePhrase(text)) return false;
     const yn = parseYesNo(text);
     if (!yn) return false;
     t.prevPreview = null;
@@ -481,6 +534,12 @@ export function useVoiceCommand({ readOut }: {
         return;
       }
     }
+    // v1.4.5 S2.2: "proceed" / "aage chaliye" / "submit" on a destructive step is decided on the phone at once
+    // (exact grammar, same as the server's advance.py): voice advances immediately, offline too.
+    if (!t.otp) {
+      const adv = resolveAdvance(text, getVoiceStep(ctx.screen));
+      if (adv) { voiceMetrics.tag(t.metric, { note: 'advance:local' }); deliver(id, adv, { path: via === 'typed' ? 'device+text' : 'device', matcher: 'keyword' }); return; }
+    }
     const local = opts.local ?? localCommand(text, matchCommand(text), confidence);
     const matcher = (local.matcher === 'keyword' ? 'keyword' : local.matcher === 'fuzzy' ? 'fuzzy' : 'none') as TurnMatcher;
     const serverText = needsServerText(text, ctx) || local.status === 'retry';
@@ -509,7 +568,7 @@ export function useVoiceCommand({ readOut }: {
     // The server stays first; a FULL chip match only stops a dead tunnel from holding the turn (serverOrOption),
     // and any chip answer is the offline fallback below. Shaky text (guard) never auto-acts on it.
     // v1.4.5: also the screen's numeric fields (loan amount on Asset, TA repay) and customer rows (resolveOnPhone).
-    const option = ctx.expect && ctx.expect !== 'amount' ? null : resolveOnPhone(text, ctx, confidence);
+    const option = ctx.expect && ctx.expect !== 'amount' && ctx.expect !== 'reg' ? null : resolveOnPhone(text, ctx, confidence);
     const ask = () => getSttProvider().text(text, ctx, turnExtras(t, 'server', { skipTts: true }));
     try {
       const got = await serverOrOption(ask, opts.guard ? null : option);
@@ -532,7 +591,7 @@ export function useVoiceCommand({ readOut }: {
       // Server unreachable: the on-device reading still works for plain commands (never for numbers / OTP).
       // On a screen with chips the phone resolves them itself ("extreme 125 r" → Xtreme 125R) instead of
       // "Sorry, say that again" (fix-xtreme-select).
-      if (!ctx.expect || ctx.expect === 'amount') {
+      if (!ctx.expect || ctx.expect === 'amount' || ctx.expect === 'reg') {
         const off = offlineReading(local, option);
         if (off === option) voiceMetrics.tag(t.metric, { note: 'option:offline' });
         // v1.4.5: no route at all and nothing sure on the phone → "No connection" instead of a fuzzy guess.

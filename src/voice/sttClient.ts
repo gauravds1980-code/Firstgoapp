@@ -2,7 +2,7 @@ import { commandUrl, isVoiceConfigured, textUrl, voiceRoutes, STT_PROVIDER, STT_
 import { classifyHttp, type FailureKind } from './voiceRoutes';
 import {
   VoiceError, type CommandContext, type CommandResponse, type CommandStatus, type ConfidenceBand, type IntentCandidate, type NormalizedField,
-  type VoiceAction, type VoiceReference,
+  type ReasonRef, type VoiceAction, type VoiceReference,
 } from './types';
 
 /**
@@ -90,6 +90,13 @@ function parseReference(v: unknown): VoiceReference | undefined {
   };
 }
 
+function parseReason(v: unknown): ReasonRef | undefined {
+  if (!isObj(v)) return undefined;
+  const id = strOrNum(v.id); const label = str(v.label);
+  if (!id || !label) return undefined;
+  return { id, kind: str(v.kind) ?? 'reason', label, ...(strOrNum(v.value) ? { value: strOrNum(v.value) } : {}) };
+}
+
 function parseAction(v: unknown): VoiceAction {
   if (!isObj(v)) return { type: 'none' };
   if (v.type === 'navigate' && typeof v.route === 'string') {
@@ -99,6 +106,31 @@ function parseAction(v: unknown): VoiceAction {
       ...(typeof v.sheet === 'string' ? { sheet: v.sheet } : {}),
       ...(typeof v.amount === 'number' && Number.isFinite(v.amount) ? { amount: v.amount } : {}),
       ...(v.full === true ? { full: true } : {}),
+      ...(parseReason(v.reason) ? { reason: parseReason(v.reason) } : {}),
+      ...(typeof v.customerName === 'string' ? { customerName: v.customerName } : {}),
+    };
+  }
+  if (v.type === 'advance') {
+    return {
+      type: 'advance',
+      ...(typeof v.route === 'string' ? { route: v.route } : {}),
+      ...(typeof v.sheet === 'string' ? { sheet: v.sheet } : {}),
+      ...(typeof v.step === 'string' ? { step: v.step } : {}),
+      ...(typeof v.cta === 'string' ? { cta: v.cta } : {}),
+      ...(v.destructive === true ? { destructive: true } : {}),
+      ...(v.confirmed === true ? { confirmed: true } : {}),
+      ...(typeof v.reg === 'string' ? { reg: v.reg } : {}),
+      ...(strOrNum(v.customerLan) ? { customerLan: strOrNum(v.customerLan) } : {}),
+    };
+  }
+  if (v.type === 'fill' && typeof v.field === 'string') {
+    return {
+      type: 'fill', field: v.field,
+      ...(strOrNum(v.value) ? { value: strOrNum(v.value) } : {}),
+      ...(typeof v.display === 'string' ? { display: v.display } : {}),
+      ...(strOrNum(v.customerLan) ? { customerLan: strOrNum(v.customerLan) } : {}),
+      ...(v.sendOtp === true ? { sendOtp: true } : {}),
+      ...(v.submit === true ? { submit: true } : {}),
     };
   }
   if (v.type === 'assistant' && typeof v.action === 'string') {
@@ -107,7 +139,14 @@ function parseAction(v: unknown): VoiceAction {
   }
   if (v.type === 'select') {
     const o = parseOption(v);
-    if (o) return { type: 'select', ...o };
+    if (o) {
+      return {
+        type: 'select', ...o,
+        ...(strOrNum(v.previous) ? { previous: strOrNum(v.previous) } : {}),
+        ...(v.advance === true ? { advance: true } : {}),
+        ...(parseReason(v.reason) ? { reason: parseReason(v.reason) } : {}),
+      };
+    }
   }
   return { type: 'none' };
 }
@@ -145,6 +184,10 @@ export function parseResponse(body: unknown): CommandResponse {
         ...(typeof slots.repayAmount === 'number' ? { repayAmount: slots.repayAmount } : {}),
         ...(slots.repayAll === true ? { repayAll: true } : {}),
         ...(strOrNum(slots.customerLan) ? { customerLan: strOrNum(slots.customerLan) } : {}),
+        ...(typeof slots.enhanceAmount === 'number' ? { enhanceAmount: slots.enhanceAmount } : {}),
+        ...(typeof slots.enhanceReasonId === 'string' ? { enhanceReasonId: slots.enhanceReasonId } : {}),
+        ...(typeof slots.drawdownAmount === 'number' ? { drawdownAmount: slots.drawdownAmount } : {}),
+        ...(typeof slots.rcNumber === 'string' ? { rcNumber: slots.rcNumber } : {}),
         // slots.otp is deliberately NOT read: OTP only reaches the draft through a confirmed field fill.
       },
     } : {}),
@@ -165,6 +208,8 @@ export function parseResponse(body: unknown): CommandResponse {
     ...(typeof b.matcher === 'string' ? { matcher: b.matcher } : {}),
     ...(b.expectNext === 'amount' || b.expectNext === 'otp' || b.expectNext === 'phone' || b.expectNext === 'digits' ? { expectNext: b.expectNext } : {}),
     ...(b.otp === true ? { otp: true } : {}),
+    ...(b.voiceConfirm === true ? { voiceConfirm: true } : {}),
+    ...(b.sendOtp === true ? { sendOtp: true } : {}),
   };
 }
 

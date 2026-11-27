@@ -54,7 +54,7 @@ export function resolveLoanAmount(text: string, field: VoiceField | undefined, s
   if (!amt) {
     // "loan amount" / "change the loan amount" with no number: ask for it (never a journey).
     if (field && explicit && !START_RE.test(t) && AMOUNT_WORD_RE.test(t)) {
-      const now = field.value ? ` It is ${formatInr(field.value)} now.` : '';
+      const now = typeof field.value === 'number' && field.value ? ` It is ${formatInr(field.value)} now.` : '';
       return reply(t, confidence, {
         intent: LOAN_INTENT, score: 0.7, matchedPhrase: 'loan amount', action: { type: 'none' }, status: 'retry',
         responseText: `Say the loan amount, like one lakh.${now}`, confidenceBand: 'retry', autoExecute: false, autoReason: 'loan_amount_missing',
@@ -124,7 +124,7 @@ const repayAction = (extra: { amount?: number; full?: boolean } = {}) => ({ type
 export function taUtilised(fields: readonly VoiceField[] | undefined): number | undefined {
   const f = fields?.find((x) => x.id === TA_FIELD_ID);
   if (!f) return undefined;
-  return f.utilised ?? f.max ?? f.value;
+  return f.utilised ?? f.max ?? (typeof f.value === 'number' ? f.value : undefined);
 }
 
 function taReply(text: string, confidence: number, body: Record<string, unknown>): CommandResponse {

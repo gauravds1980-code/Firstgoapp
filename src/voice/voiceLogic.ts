@@ -220,7 +220,7 @@ export function fillLabel(fields: NormalizedField[]): string {
 }
 
 /** Field type for a typed value when the server sent no row to edit. */
-export const FIELD_TYPE_FOR_EXPECT: Record<VoiceExpect, NormalizedField['type']> = { otp: 'OTP', phone: 'PHONE', amount: 'AMOUNT', digits: 'DIGITS' };
+export const FIELD_TYPE_FOR_EXPECT: Record<VoiceExpect, NormalizedField['type']> = { otp: 'OTP', phone: 'PHONE', amount: 'AMOUNT', digits: 'DIGITS', reg: 'VEHICLE_REG' };
 
 /** Validate a value the dealer typed instead of saying. Returns a field (valid or with an error). */
 export function typedField(type: NormalizedField['type'], text: string): NormalizedField {
@@ -373,7 +373,7 @@ export const KEYWORD_EXACT_THRESHOLD = 0.95;
  */
 export const DESTRUCTIVE_INTENTS: ReadonlySet<string> = new Set([
   'CONFIRM_OFFER', 'START_ESIGN', 'SETUP_UPI_MANDATE', 'OPEN_UPI_APP', 'UPLOAD_RC', 'TAKE_DELIVERY_PHOTO',
-  'VERIFY_OTP', 'SUBMIT_OTP', 'SUBMIT', 'SUBMIT_APPLICATION', 'CONFIRM', 'CONFIRM_DISBURSAL', 'ESIGN', 'PRESS_CONTINUE',
+  'VERIFY_OTP', 'SUBMIT_OTP', 'SUBMIT', 'SUBMIT_APPLICATION', 'CONFIRM', 'CONFIRM_DISBURSAL', 'ESIGN',
   // v1.4.5: a TA repayment always shows "Repay ₹80,000 on Trade Advance?" first (commandCatalog destructive list).
   'TA_REPAY',
 ]);
