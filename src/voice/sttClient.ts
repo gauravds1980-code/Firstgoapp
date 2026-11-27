@@ -1,4 +1,4 @@
-import { commandUrl, isVoiceConfigured, streamUrl, STT_PROVIDER, STT_TIMEOUT_MS, VOICE_STREAMING, type SttProviderName } from './config';
+import { commandUrl, isVoiceConfigured, streamUrl, textUrl, STT_PROVIDER, STT_TIMEOUT_MS, VOICE_STREAMING, type SttProviderName } from './config';
 import {
   VoiceError, type CommandContext, type CommandResponse, type CommandStatus, type ConfidenceBand, type IntentCandidate, type NormalizedField,
   type VoiceAction, type VoiceReference,
@@ -8,7 +8,19 @@ import {
  * v1.4.0 request extras: skipTts = return the action without waiting for Piper. v1.4.2: always sent, so /command never
  * inlines a Piper WAV; speech is a separate /tts only when `voice.spokenReplies` is on (default: cue sounds).
  */
-export type CommandExtras = { skipTts?: boolean; languageCode?: string };
+export type CommandExtras = {
+  skipTts?: boolean;
+  languageCode?: string;
+  // v1.4.2 backtest-log metadata (all optional; see voiceTurnLog.ts). Old servers ignore these.
+  turnId?: string;
+  appVersion?: string;
+  platform?: string;
+  path?: 'device' | 'server' | 'device+check';
+  deviceTranscript?: string;
+  deviceConfidence?: number;
+  outcome?: string;
+  deviceIdHash?: string;
+};
 
 export interface SttProvider {
   name: SttProviderName;
@@ -175,19 +187,23 @@ export async function postToCommand(audioBase64: string, mimeType = 'audio/mp4',
   return postCommandBody({ audio: audioBase64, mimeType, ...ctx, ...extras });
 }
 
-/** v1.4.0: POST /command with `{ transcript }` (no audio): keyword-first match, slots, normalized numbers. */
+/**
+ * v1.4.0: `{ transcript }` (no audio): keyword-first match, slots, normalized numbers. v1.4.2: POST /text (same
+ * handler, logged as /text); a server without /text (404 / 405) gets the same body on /command.
+ */
 export async function postText(transcript: string, ctx?: CommandContext, extras?: CommandExtras): Promise<CommandResponse> {
-  return postCommandBody({ transcript, ...ctx, ...extras });
+  return postCommandBody({ transcript, ...ctx, ...extras }, textUrl());
 }
 
-async function postCommandBody(body: Record<string, unknown>): Promise<CommandResponse> {
+async function postCommandBody(body: Record<string, unknown>, url: string = commandUrl()): Promise<CommandResponse> {
   if (!isVoiceConfigured()) throw new VoiceError('not_configured');
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), STT_TIMEOUT_MS);
   try {
     let res: Response;
     try {
-      res = await postJson(commandUrl(), body, ctrl);
+      res = await postJson(url, body, ctrl);
+      if ((res.status === 404 || res.status === 405) && url !== commandUrl()) res = await postJson(commandUrl(), body, ctrl);
     } catch (e) {
       throw new VoiceError(ctrl.signal.aborted ? 'timeout' : 'network', e instanceof Error ? e.message : undefined);
     }
@@ -205,7 +221,7 @@ const STREAM_CHUNK_B64 = 16_000; // ~12 KB of PCM per chunk (a multiple of 4 kee
  * HTTP chunked streaming (EXPO_PUBLIC_VOICE_STREAMING=1 only): start → chunk… → end. PTT release is the
  * endpoint, so `end` is sent as soon as the last chunk is out — no silence wait. Returns the /command shape.
  */
-export async function streamCommand(pcmBase64: string, ctx: CommandContext): Promise<CommandResponse> {
+export async function streamCommand(pcmBase64: string, ctx: CommandContext, extras?: CommandExtras): Promise<CommandResponse> {
   if (!isVoiceConfigured()) throw new VoiceError('not_configured');
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), STT_TIMEOUT_MS);
@@ -214,6 +230,7 @@ export async function streamCommand(pcmBase64: string, ctx: CommandContext): Pro
     const start = await postJson(streamUrl(id, 'start'), {
       sessionId: id, expect: ctx.expect, screen: ctx.screen, mode: 'ptt',
       ...(ctx.context ? { context: ctx.context } : {}), ...(ctx.options?.length ? { options: ctx.options } : {}),
+      ...(extras?.turnId ? { turnId: extras.turnId } : {}),
     }, ctrl);
     if (start.status === 409) throw new VoiceError('busy');
     if (!start.ok) throw new VoiceError('http', `stream start HTTP ${start.status}`);
@@ -221,7 +238,7 @@ export async function streamCommand(pcmBase64: string, ctx: CommandContext): Pro
       const r = await postJson(streamUrl(id, 'chunk'), { audioBase64: pcmBase64.slice(i, i + STREAM_CHUNK_B64) }, ctrl);
       if (!r.ok) throw new VoiceError('http', `stream chunk HTTP ${r.status}`);
     }
-    return await readCommand(await postJson(streamUrl(id, 'end'), { ...ctx }, ctrl));
+    return await readCommand(await postJson(streamUrl(id, 'end'), { ...ctx, ...extras }, ctrl));
   } catch (e) {
     if (e instanceof VoiceError) throw e;
     throw new VoiceError(ctrl.signal.aborted ? 'timeout' : 'network', e instanceof Error ? e.message : undefined);
@@ -238,7 +255,7 @@ export async function streamCommand(pcmBase64: string, ctx: CommandContext): Pro
 async function command(audioBase64: string, mimeType: string, ctx?: CommandContext, extras?: CommandExtras): Promise<CommandResponse> {
   if (VOICE_STREAMING && ctx && isPcm(mimeType)) {
     try {
-      return await streamCommand(audioBase64, ctx);
+      return await streamCommand(audioBase64, ctx, extras);
     } catch (e) {
       if (e instanceof VoiceError && (e.code === 'busy' || e.code === 'no_speech' || e.code === 'not_configured')) throw e;
     }

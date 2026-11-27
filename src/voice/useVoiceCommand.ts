@@ -27,6 +27,7 @@ import { getVoiceOptions } from './voiceOptions';
 import { getVoiceSettings, subscribeVoiceSettings } from './voiceSettings';
 import { captureUndo, runUndo, type UndoRecord } from './voiceUndo';
 import { cueKindFor, replyMode, type VoiceCueKind } from './voiceCues';
+import { logDeviceTurn, logTurnOutcome, noteDeviceText, turnExtras } from './voiceTurnLogApp';
 
 /**
  * End-of-turn reply (v1.4.2). `voice.spokenReplies` on → Piper (bundled clip or /tts) as before; off (default) →
@@ -211,7 +212,7 @@ export function useVoiceCommand({ readOut }: {
   const runConfirmed = useCallback((cmd: CommandResponse, navDelayMs = 250) => {
     const out = applyCommand(cmd, { navDelayMs });
     const t = turnRef.current;
-    if (t) t.stage = 'confirmed';
+    if (t) { t.stage = 'confirmed'; logTurnOutcome(t, 'confirmed'); }
     if (isActed(out.kind)) { haptic.success(); speakAfter(cmd, undefined, { acted: true }); return; }
     if (out.kind === 'assistant') {
       const text = readOutRef.current(out.action);
@@ -250,6 +251,7 @@ export function useVoiceCommand({ readOut }: {
         haptic.success();
         speakAfter(command, t.metric, { acted: true });
         voiceMetrics.end(t.metric, { outcome: 'auto' });
+        if (how.path === 'device') logDeviceTurn(t, command, 'auto');
         return;
       }
     }
@@ -259,6 +261,7 @@ export function useVoiceCommand({ readOut }: {
     setPreview({ command, plan, ...(t.ctx.expect ? { expect: t.ctx.expect } : {}) }, id);
     speakAfter(command, t.metric, { nothing });
     voiceMetrics.end(t.metric, { outcome: command.status === 'clarify' ? 'clarify' : command.status === 'retry' ? 'retry' : 'preview' });
+    if (how.path === 'device') logDeviceTurn(t, command, command.status === 'clarify' ? 'clarify' : command.status === 'retry' ? 'retry' : 'preview');
   }, [setPreview, setToast, speakAfter]);
 
   const fail = useCallback((id: number, e: unknown) => {
@@ -315,7 +318,7 @@ export function useVoiceCommand({ readOut }: {
       try { b64 = await file.base64(); } catch { /* unreadable */ } finally { try { if (file.exists) file.delete(); } catch { /* best effort */ } }
       if (!b64) { setLive((l) => (l ? { ...l, checking: false } : l)); gateGiveUp(t); return; }
       try {
-        const server = await getSttProvider().command(b64, 'audio/wav', t.ctx, { skipTts: true });
+        const server = await getSttProvider().command(b64, 'audio/wav', t.ctx, turnExtras(t, 'device+check', { skipTts: true }));
         onCheck(id, server);
       } catch {
         // The device result stands; the check is best-effort.
@@ -341,7 +344,7 @@ export function useVoiceCommand({ readOut }: {
     if (!serverText) { deliver(id, local, { path: via === 'typed' ? 'device+text' : 'device', matcher }); return; }
     setThinking(true);
     try {
-      const cmd = await getSttProvider().text(text, ctx, { skipTts: true });
+      const cmd = await getSttProvider().text(text, ctx, turnExtras(t, 'server', { skipTts: true }));
       if (!current(id)) return;
       // A weak server guess on a phrase the phone matched better: keep the local reading.
       const useLocal = local.status !== 'retry' && (cmd.status ?? 'ok') !== 'ok' && !(cmd.normalizedFields?.length);
@@ -377,6 +380,7 @@ export function useVoiceCommand({ readOut }: {
     // The second check is best-effort: never leave "checking" up if the audio or Whisper never answers.
     if (t.wantCheck) t.timers.push(setTimeout(() => setLive((l) => (l && current(id) ? { ...l, checking: false } : l)), 8000));
     const conf = normalizeAsrConfidence(rawConfidence, Platform.OS);
+    noteDeviceText(t, text, conf);
     // The matcher saw 0.8 for "unknown" before v1.4.2; keep that so its behaviour is unchanged.
     const matcherConf = conf ?? 0.8;
     if (needsServerText(text, t.ctx)) {
@@ -439,7 +443,7 @@ export function useVoiceCommand({ readOut }: {
       setListening(false);
       setThinking(true);
       setLive({ text: '', final: true, checking: true });
-      const command = await getSttProvider().command(r.base64, r.mimeType, t.ctx, { skipTts: true });
+      const command = await getSttProvider().command(r.base64, r.mimeType, t.ctx, turnExtras(t, 'server', { skipTts: true }));
       if (!current(id)) return;
       voiceMetrics.mark(t.metric, 'finalText');
       setLive(command.transcript.trim() ? { text: isOtpCommand(command) || t.otp ? maskOtp(6) : command.transcript, final: true, checking: false } : null);

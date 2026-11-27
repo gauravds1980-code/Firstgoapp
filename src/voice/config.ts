@@ -42,6 +42,10 @@ export const PTT_MAX_HOLD_MS = 15_000;
 export const isVoiceConfigured = (): boolean => STT_BASE_URL.length > 0;
 export const commandUrl = (): string => `${STT_BASE_URL}/command`;
 export const ttsUrl = (): string => `${STT_BASE_URL}/tts`;
+/** v1.4.2: typed / device-recognised text (alias of /command with a transcript; falls back to /command). */
+export const textUrl = (): string => `${STT_BASE_URL}/text`;
+/** v1.4.2: fire-and-forget backtest log for turns decided on the device (voiceTurnLog.ts). */
+export const logUrl = (): string => `${STT_BASE_URL}/log`;
 /** Tells the server the read-out finished (or was stopped) so it accepts the next /command. */
 export const ttsDoneUrl = (): string => `${STT_BASE_URL}/tts/done`;
 
