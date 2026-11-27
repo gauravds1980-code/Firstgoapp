@@ -6,7 +6,7 @@
  * Plain module (no React / React Native imports) so it can be unit-tested in Node and read from
  * non-hook code. Also holds the vehicle-name matcher the Asset screen uses for a confirmed select.
  */
-import type { VoiceOption } from './types';
+import type { VoiceField, VoiceOption } from './types';
 
 let current: { owner: number; route?: string; options: VoiceOption[] } | null = null;
 let nextOwner = 1;
@@ -32,6 +32,34 @@ export function getVoiceOptions(route?: string): VoiceOption[] {
   if (current.route && route && current.route !== route) return [];
   return current.options;
 }
+
+// ---- v1.4.5 numeric FIELDS (loan amount on Asset, TA repay on TaInf) -------------------------------------
+// Same lifecycle as the chips (register on focus, clear on blur, route-scoped), but a separate registry: a
+// screen may have both (Asset: model / tenure chips + the loan-amount field), and a field is never a chip.
+
+let fieldsReg: { owner: number; route?: string; fields: VoiceField[] } | null = null;
+
+/** Register the focused screen's numeric fields ({id, kind:'amount', min, max, step, value, …}). Returns a token. */
+export function setVoiceFields(fields: VoiceField[], route?: string): number {
+  const owner = nextOwner++;
+  fieldsReg = { owner, ...(route ? { route } : {}), fields: fields.map((f) => ({ ...f })) };
+  return owner;
+}
+
+/** Clear the field registry. With a token, only if that registration is still the current one. */
+export function clearVoiceFields(token?: number): void {
+  if (token === undefined || fieldsReg?.owner === token) fieldsReg = null;
+}
+
+/** Registered fields (for `route`, when the registration was route-scoped). */
+export function getVoiceFields(route?: string): VoiceField[] {
+  if (!fieldsReg) return [];
+  if (fieldsReg.route && route && fieldsReg.route !== route) return [];
+  return fieldsReg.fields;
+}
+
+/** One registered field by id ('loan-amount', 'ta-repay'). */
+export const getVoiceField = (id: string, fields: readonly VoiceField[] | undefined): VoiceField | undefined => fields?.find((f) => f.id === id);
 
 /** Short brand used in chip labels. Mirrors firstgo-voice-local data/catalogue.json `shortBrand`. */
 const SHORT_BRAND: Readonly<Record<string, string>> = {

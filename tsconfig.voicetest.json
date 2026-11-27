@@ -31,6 +31,7 @@
     "src/voice/__tests__/asrSession.test.ts",
     "src/voice/__tests__/voiceRoutes.test.ts",
     "src/voice/__tests__/voiceLogQueue.test.ts",
+    "src/voice/__tests__/amountParse.test.ts",
     "src/tutorial/__tests__/stuckDetector.test.ts",
     "src/tutorial/__tests__/catalog.test.ts",
     "src/tutorial/__tests__/feed.test.ts",

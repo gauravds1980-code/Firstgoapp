@@ -94,6 +94,26 @@ export interface NormalizedField {
 /** "That one" / "the same number" style reference the server resolved against the screen. */
 export interface VoiceReference { resolved: boolean; type?: string; value?: string }
 
+/**
+ * v1.4.5: a numeric FIELD the focused screen registers (setVoiceFields), sent with /command as `fields`
+ * (CONTRACT.md 2.1). Never a tappable chip. Asset: `loan-amount` (min / max / step / value); TaInf: `ta-repay` (utilised).
+ */
+export interface VoiceField {
+  id: string;
+  kind: 'amount';
+  label?: string;
+  min?: number;
+  max?: number;
+  step?: number;
+  /** Current value (Undo restores it). */
+  value?: number;
+  /** TA utilised / outstanding (the most a repay can be). */
+  utilised?: number;
+  /** Optional EMI read-out ("The EMI is ₹6,471 a month for 24 months."). */
+  emi?: number;
+  tenure?: number;
+}
+
 /** What the current screen expects the dealer to say (sent with /command as `expect`). */
 export type VoiceExpect = 'otp' | 'phone' | 'digits' | 'amount';
 
@@ -105,6 +125,8 @@ export interface CommandContext {
   context?: { route?: string };
   /** Chips the dealer can tap on the focused screen (vehicle models, tenures, …). */
   options?: VoiceOption[];
+  /** v1.4.5: numeric fields on the focused screen (loan amount, TA repay). */
+  fields?: VoiceField[];
 }
 
 export interface CommandResponse {

@@ -354,12 +354,14 @@ export const KEYWORD_EXACT_THRESHOLD = 0.95;
 export const DESTRUCTIVE_INTENTS: ReadonlySet<string> = new Set([
   'CONFIRM_OFFER', 'START_ESIGN', 'SETUP_UPI_MANDATE', 'OPEN_UPI_APP', 'UPLOAD_RC', 'TAKE_DELIVERY_PHOTO',
   'VERIFY_OTP', 'SUBMIT_OTP', 'SUBMIT', 'SUBMIT_APPLICATION', 'CONFIRM', 'CONFIRM_DISBURSAL', 'ESIGN', 'PRESS_CONTINUE',
+  // v1.4.5: a TA repayment always shows "Repay ₹80,000 on Trade Advance?" first (commandCatalog destructive list).
+  'TA_REPAY',
 ]);
 /** Any other intent whose name says it verifies / submits / confirms / signs / pays. */
 const DESTRUCTIVE_INTENT_RE = /(^|_)(VERIFY|SUBMIT|CONFIRM|ESIGN|SIGN|PAY|PAYMENT|DISBURSE|DISBURSAL|MANDATE|UPLOAD|APPROVE|DELETE|CANCEL|REJECT)(_|$)/;
 /** Screens that start an irreversible step on open, and navigate filters that mean "press the CTA". */
 const DESTRUCTIVE_ROUTES: ReadonlySet<string> = new Set(['Esign', 'Mandate', 'Disbursal']);
-const DESTRUCTIVE_FILTERS: ReadonlySet<string> = new Set(['confirm', 'submit', 'verify', 'esign', 'rc', 'delivery_photo']);
+const DESTRUCTIVE_FILTERS: ReadonlySet<string> = new Set(['confirm', 'submit', 'verify', 'esign', 'rc', 'delivery_photo', 'repay']);
 
 /** Field types a validated spoken value may auto-fill. */
 const AUTO_FIELD_TYPES: ReadonlySet<string> = new Set(['PHONE', 'OTP', 'AMOUNT', 'PIN', 'PINCODE']);
