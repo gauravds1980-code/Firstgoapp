@@ -19,9 +19,12 @@
  *   none   a model that is not on screen ("jupiter 125": only the number matches) → null (caller keeps its reading)
  * Pure: no React Native imports.
  */
-import { vehicleTokens } from './intentMatcher';
+import { amountBlocksNavigation, payIsNotMandate, vehicleTokens } from './intentMatcher';
+import { FIELD_METHODS, isFieldAnswer, LOAN_ASSET_NO_FIELD_TEXT, LOAN_FIELD_ID, LOAN_NO_FIELD_TEXT, resolveLoanAmount } from './fieldResolver';
 import { parseResponse } from './sttClient';
-import type { CommandResponse, IntentCandidate, VoiceOption } from './types';
+import type { CommandContext, CommandResponse, IntentCandidate, VoiceOption } from './types';
+import { planTarget } from './voiceLogic';
+import { getVoiceField } from './voiceOptions';
 import { tokenSimilarity } from './voiceNormalize';
 import { shortBrand } from './voiceOptions';
 
@@ -171,6 +174,8 @@ export function resolveScreenOption(text: string, options: readonly VoiceOption[
  * ("open payouts" on the Asset screen stays a navigation). Never for an expected field (OTP / phone / amount).
  */
 export function offlineReading(local: CommandResponse, option: CommandResponse | null, expect?: string): CommandResponse {
+  // v1.4.5: an exact field answer (loan amount, TA repay, OTP, customer row) always beats the command list.
+  if (option && isFieldAnswer(option)) return option;
   if (expect || !option) return local;
   if (option.autoExecute === true || (local.status ?? 'ok') !== 'ok') return option;
   return local;
@@ -186,6 +191,8 @@ export const NO_CONNECTION = 'No connection — try again or tap it';
  */
 export function offlineVerdict(off: CommandResponse, allDown: boolean): 'deliver' | 'no_connection' {
   if (!allDown) return 'deliver';
+  // v1.4.5: a field answer is exact (parsed amount / OTP digits / a named row), never a fuzzy guess.
+  if (FIELD_METHODS.has(off.method ?? '')) return 'deliver';
   if ((off.status ?? 'ok') !== 'ok') return 'no_connection';
   if (off.action.type === 'select') return 'deliver';
   if (off.autoExecute === true || off.confidenceBand === 'auto') return 'deliver';
@@ -227,4 +234,44 @@ export async function serverOrOption(
   } finally {
     if (timer !== undefined) clearTimeout(timer);
   }
+}
+
+/**
+ * v1.4.5: the phone's own reading of the focused screen's fields and chips, in server shape, or null.
+ * Order: loan amount (Asset field) → TA repay / enhance (TaInf) → customer rows → vehicle / tenure chips.
+ * The server stays first whenever it answers; this is the offline path and the navigation guard below.
+ */
+export function resolveOnPhone(text: string, ctx: Pick<CommandContext, 'screen' | 'options' | 'fields' | 'expect'>, confidence = 1): CommandResponse | null {
+  if (!text?.trim()) return null;
+  const loan = resolveLoanAmount(text, getVoiceField(LOAN_FIELD_ID, ctx.fields), ctx.screen, confidence);
+  if (loan) return loan;
+  return resolveScreenOption(text, ctx.options, confidence);
+}
+
+const LOAN_NAV_INTENTS: ReadonlySet<string> = new Set([
+  'START_NEW_LOAN', 'START_MOBILE_JOURNEY', 'NEW_TWO_WHEELER_LOAN', 'NEW_CAR_LOAN', 'NEW_CONSUMER_DURABLE_LOAN', 'SEARCH_MOBILE_NUMBER', 'SEARCH_CUSTOMER',
+]);
+
+/**
+ * v1.4.5 last line of defence on ANY answer (an older server, Whisper's reading): an amount phrase never navigates
+ * (START_NEW_LOAN / any journey) without a start verb, and "pay …" never becomes the UPI mandate. The phone's
+ * field reading replaces it, else a non-acting line. `heard` = what the dealer said (device text / transcript).
+ */
+export function guardAnswer(cmd: CommandResponse, heard: string, ctx: Pick<CommandContext, 'screen' | 'options' | 'fields' | 'expect'>): CommandResponse {
+  const text = heard ?? '';
+  if (!text.trim() || ctx.expect === 'otp' || isFieldAnswer(cmd)) return cmd;
+  const t = planTarget(cmd);
+  const loanNav = (LOAN_NAV_INTENTS.has(cmd.intent) || (t.kind === 'navigate' && cmd.intent !== 'TA_REPAY' && cmd.intent !== 'ENHANCE_TA_LIMIT' && t.filter !== 'down_payment'))
+    && t.kind === 'navigate' && amountBlocksNavigation(text);
+  const mandate = (cmd.intent === 'SETUP_UPI_MANDATE' || cmd.intent === 'OPEN_UPI_APP') && payIsNotMandate(text);
+  if (!loanNav && !mandate) return cmd;
+  const mine = resolveOnPhone(text, ctx, cmd.confidence);
+  if (mine) return mine;
+  const loanLine = loanNav && /\b(?:loan|lone)\b|लोन/i.test(text);
+  return parseResponse({
+    transcript: cmd.transcript, confidence: cmd.confidence, engine: cmd.engine ?? 'device', method: 'amount', matcher: 'guard',
+    intent: loanLine ? 'SET_LOAN_AMOUNT' : 'UNKNOWN', score: 0, matchedPhrase: null, action: { type: 'none' }, status: loanLine ? 'ok' : 'retry',
+    responseText: loanLine ? (ctx.screen === 'Asset' ? LOAN_ASSET_NO_FIELD_TEXT : LOAN_NO_FIELD_TEXT) : 'Sorry, say that again.',
+    confidenceBand: loanLine ? 'confirm' : 'retry', autoExecute: false, autoReason: loanNav ? 'amount_never_navigates' : 'pay_is_not_mandate',
+  });
 }

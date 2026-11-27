@@ -89,7 +89,13 @@ function parseReference(v: unknown): VoiceReference | undefined {
 function parseAction(v: unknown): VoiceAction {
   if (!isObj(v)) return { type: 'none' };
   if (v.type === 'navigate' && typeof v.route === 'string') {
-    return { type: 'navigate', route: v.route, ...(typeof v.filter === 'string' ? { filter: v.filter } : {}) };
+    return {
+      type: 'navigate', route: v.route, ...(typeof v.filter === 'string' ? { filter: v.filter } : {}),
+      // v1.4.5 TA_REPAY / ENHANCE_TA_LIMIT: which sheet to open on TaInf and the repay amount / full flag.
+      ...(typeof v.sheet === 'string' ? { sheet: v.sheet } : {}),
+      ...(typeof v.amount === 'number' && Number.isFinite(v.amount) ? { amount: v.amount } : {}),
+      ...(v.full === true ? { full: true } : {}),
+    };
   }
   if (v.type === 'assistant' && typeof v.action === 'string') {
     const a = v.action;
@@ -131,6 +137,10 @@ export function parseResponse(body: unknown): CommandResponse {
         ...(strOrNum(slots.assetId) ? { assetId: strOrNum(slots.assetId) } : {}),
         ...(typeof slots.brand === 'string' ? { brand: slots.brand } : {}),
         ...(typeof slots.model === 'string' ? { model: slots.model } : {}),
+        ...(typeof slots.loanAmount === 'number' ? { loanAmount: slots.loanAmount } : {}),
+        ...(typeof slots.repayAmount === 'number' ? { repayAmount: slots.repayAmount } : {}),
+        ...(slots.repayAll === true ? { repayAll: true } : {}),
+        ...(strOrNum(slots.customerLan) ? { customerLan: strOrNum(slots.customerLan) } : {}),
         // slots.otp is deliberately NOT read: OTP only reaches the draft through a confirmed field fill.
       },
     } : {}),

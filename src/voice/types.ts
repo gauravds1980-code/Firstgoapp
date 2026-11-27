@@ -20,6 +20,13 @@ export interface VoiceSlots {
    * Never display it unmasked and never log it; the OTP screens take it out of the draft on use.
    */
   otp?: string;
+  /** v1.4.5: Asset loan-amount slider value set by voice (SET_LOAN_AMOUNT). */
+  loanAmount?: number;
+  /** v1.4.5: TA repay amount / "repay the full outstanding" (TA_REPAY; the TaInf repay sheet reads them). */
+  repayAmount?: number;
+  repayAll?: boolean;
+  /** v1.4.5: a customer row picked by name (RcPendency: the loan number of the row to open). */
+  customerLan?: string;
 }
 
 /** Push-to-talk UI phase shared by the header mic and the voice overlay. */
@@ -56,7 +63,7 @@ export interface VoiceOption {
 export interface SelectAction { type: 'select'; kind: VoiceOptionKind; id: string; label: string; value?: string }
 
 export type VoiceAction =
-  | { type: 'navigate'; route: string; filter?: string }
+  | { type: 'navigate'; route: string; filter?: string; sheet?: string; amount?: number; full?: boolean }
   | { type: 'assistant'; action: AssistantActionName }
   | SelectAction
   | { type: 'none' };

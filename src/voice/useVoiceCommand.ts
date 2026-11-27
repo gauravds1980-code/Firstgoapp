@@ -28,7 +28,8 @@ import {
   classifyAsrError, explainAsrPath, contextualStrings, didYouMeanFrom, oneTapActs, reconcile, recognizerLang, type AsrPath, type TalkMode, type TurnStage,
 } from './voiceMode';
 import { getVoiceOptions } from './voiceOptions';
-import { NO_CONNECTION, offlineReading, offlineVerdict, optionAsConfirm, resolveScreenOption, serverOrOption } from './optionResolver';
+import { guardAnswer, NO_CONNECTION, offlineReading, offlineVerdict, optionAsConfirm, resolveOnPhone, serverOrOption } from './optionResolver';
+import { isFieldAnswer } from './fieldResolver';
 import { getVoiceSettings, subscribeVoiceSettings } from './voiceSettings';
 import { captureUndo, runUndo, type UndoRecord } from './voiceUndo';
 import { cueKindFor, replyMode, type VoiceCueKind } from './voiceCues';
@@ -260,6 +261,8 @@ export function useVoiceCommand({ readOut }: {
   const deliver = useCallback((id: number, command: CommandResponse, how: { path: TurnPath; matcher: TurnMatcher }) => {
     const t = turnRef.current;
     if (!t || t.id !== id) return;
+    // v1.4.5: every answer (server, Whisper check, phone) — an amount never navigates, "pay …" is never the mandate.
+    if (!t.otp) command = guardAnswer(command, command.transcript, t.ctx);
     t.result = command;
     setThinking(false);
     voiceMetrics.tag(t.metric, { path: how.path, matcher: how.matcher });
@@ -419,7 +422,8 @@ export function useVoiceCommand({ readOut }: {
     // fix-xtreme-select: the phone's own reading of the on-screen chips (never for an expected field / OTP).
     // The server stays first; a FULL chip match only stops a dead tunnel from holding the turn (serverOrOption),
     // and any chip answer is the offline fallback below. Shaky text (guard) never auto-acts on it.
-    const option = ctx.expect ? null : resolveScreenOption(text, ctx.options, confidence);
+    // v1.4.5: also the screen's numeric fields (loan amount on Asset, TA repay) and customer rows (resolveOnPhone).
+    const option = ctx.expect ? null : resolveOnPhone(text, ctx, confidence);
     const ask = () => getSttProvider().text(text, ctx, turnExtras(t, 'server', { skipTts: true }));
     try {
       const got = await serverOrOption(ask, opts.guard ? null : option);
@@ -431,8 +435,10 @@ export function useVoiceCommand({ readOut }: {
       }
       const cmd = got.cmd;
       // A weak server guess on a phrase the phone matched better: keep the local reading.
-      const useLocal = local.status !== 'retry' && (cmd.status ?? 'ok') !== 'ok' && !(cmd.normalizedFields?.length);
-      const chosen = useLocal ? local : cmd;
+      // Never over a field answer (a loan amount clamp / repay "How much?" is a clarify / retry on purpose).
+      const useLocal = local.status !== 'retry' && (cmd.status ?? 'ok') !== 'ok' && !(cmd.normalizedFields?.length) && !isFieldAnswer(cmd);
+      // v1.4.5: an amount never navigates and "pay …" is never the mandate, whatever an older server says.
+      const chosen = guardAnswer(useLocal ? local : cmd, text, ctx);
       const sure = (chosen.status ?? 'ok') === 'ok' && chosen.score >= WHISPER_DISAGREE_MIN;
       deliver(id, opts.guard && !sure ? downgradeCommand(chosen) : chosen, { path: 'device+text', matcher: useLocal ? matcher : cmd.matcher === 'labse' || cmd.method === 'semantic' ? 'labse' : 'server' });
     } catch (e) {

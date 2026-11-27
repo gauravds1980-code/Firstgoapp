@@ -5,6 +5,7 @@
  * OTP SAFETY: `normalizedFields` holds the real OTP digits (needed to fill on Confirm). Nothing here
  * ever logs them, and every helper that produces display text masks OTP rows.
  */
+import { formatInr } from './amountParse';
 import type { CommandResponse, IntentCandidate, NormalizedField, VoiceExpect, VoiceSlots } from './types';
 
 /** Server intents that pick a chip on the current screen (never a navigation). */
@@ -123,8 +124,17 @@ export function slotsForSelect(t: Extract<PlanTarget, { kind: 'select' }>, slots
     const n = Number(t.value ?? (t.label.match(/\d+/)?.[0] ?? slots?.tenureMonths));
     return Number.isFinite(n) && n > 0 ? { tenureMonths: Math.round(n) } : {};
   }
+  // v1.4.5 SET_LOAN_AMOUNT: the Asset screen moves its loan slider to this value.
+  if (t.optionKind === 'amount' && t.id === LOAN_FIELD) {
+    const n = Number(t.value ?? slots?.loanAmount);
+    return Number.isFinite(n) && n > 0 ? { loanAmount: Math.round(n) } : {};
+  }
+  if (t.optionKind === 'customer') return { customerLan: t.value || t.id };
   return {};
 }
+
+/** The Asset screen's loan-amount field id (CONTRACT.md 2.1). */
+export const LOAN_FIELD = 'loan-amount';
 
 /** Model numbers ("Xtreme 125R", "Bullet 350") must never show up as an Amount on a select. */
 export const hideFieldForSelect = (cmd: CommandResponse, f: NormalizedField): boolean => isSelectCommand(cmd) && f.type === 'AMOUNT';
@@ -404,11 +414,14 @@ export function shouldAutoExecute(cmd: CommandResponse, askBeforeActing: boolean
 }
 
 /** Draft slots a screen registers for Undo, per plan target. */
-export type UndoSlot = 'asset' | 'tenure' | 'mobile' | 'otp' | 'amount';
+export type UndoSlot = 'asset' | 'tenure' | 'mobile' | 'otp' | 'amount' | 'loan' | 'customer';
 
 /** Which screen values an auto-act may change (snapshotted before it runs). */
 export function undoSlotsFor(t: PlanTarget): UndoSlot[] {
-  if (t.kind === 'select') return t.optionKind === 'vehicle_model' ? ['asset'] : t.optionKind === 'tenure' ? ['tenure'] : [];
+  if (t.kind === 'select') {
+    return t.optionKind === 'vehicle_model' ? ['asset'] : t.optionKind === 'tenure' ? ['tenure']
+      : t.optionKind === 'amount' && t.id === LOAN_FIELD ? ['loan'] : t.optionKind === 'customer' ? ['customer'] : [];
+  }
   const fields = t.kind === 'fill' ? t.fields : [];
   const out = new Set<UndoSlot>();
   for (const f of fields) {
@@ -453,7 +466,11 @@ function shortLine(text: string | undefined): string | null {
  * `routeLabel` is the screen's human name ("Scan customer QR"), used when nothing better exists.
  */
 export function autoToastText(cmd: CommandResponse, t: PlanTarget, routeLabel?: string): string {
-  if (t.kind === 'select') return `Selected ${t.label}`;
+  if (t.kind === 'select') {
+    if (t.optionKind === 'amount' && t.id === LOAN_FIELD) return `Loan amount ${t.label}`;
+    if (t.optionKind === 'customer') return `Opened ${t.label}`;
+    return `Selected ${t.label}`;
+  }
   if (t.kind === 'fill') {
     const f = t.fields[0];
     if (!f) return 'Filled';
@@ -493,13 +510,15 @@ export const SLOT_LABELS: Partial<Record<keyof VoiceSlots, string>> = {
   brand: 'Brand',
   model: 'Model',
   otp: 'OTP',
+  loanAmount: 'Loan amount',
+  repayAmount: 'Repay',
 };
 
 const CATEGORY_LABEL: Record<string, string> = { TWO_WHEELER: 'Two-wheeler', CAR: 'Car', CONSUMER_DURABLE: 'Consumer durable' };
 
 export function formatSlot(key: keyof VoiceSlots, v: VoiceSlots[keyof VoiceSlots]): string {
   if (v === undefined) return '';
-  if (key === 'downPayment' && typeof v === 'number') return `₹${v.toLocaleString('en-IN')}`;
+  if ((key === 'downPayment' || key === 'loanAmount' || key === 'repayAmount') && typeof v === 'number') return formatInr(v);
   if (key === 'tenureMonths' && typeof v === 'number') return `${v} months`;
   if (key === 'vehicleCategory' && typeof v === 'string') return CATEGORY_LABEL[v] ?? v;
   if (key === 'mobileNumber' && typeof v === 'string' && v.length >= 4) return `•••••${v.slice(-4)}`;

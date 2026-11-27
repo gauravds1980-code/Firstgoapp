@@ -18,7 +18,7 @@ import { reportValidationError } from '../tutorial/tutorialStore';
 import { waiverPlan } from '../utils/waivers';
 import { NB_HYPHEN } from '../navigation/types';
 import { useVoiceDraft, voiceDraft } from '../voice/voiceDraft';
-import { clearVoiceOptions, matchVehicleRow, setVoiceOptions, vehicleLabel } from '../voice/voiceOptions';
+import { clearVoiceFields, clearVoiceOptions, matchVehicleRow, setVoiceFields, setVoiceOptions, vehicleLabel } from '../voice/voiceOptions';
 import { useUndoSource } from '../voice/voiceUndo';
 
 export default function AssetScreen() {
@@ -49,6 +49,13 @@ export default function AssetScreen() {
     return () => clearVoiceOptions(token);
   }, [catalogue, tenureOptions]));
 
+  // v1.4.5 voice: the "Desired loan amount" slider as a numeric field (CONTRACT.md 2.1) so "loan amount 1 lakh"
+  // sets it (rounded to the step, min = product minLoan, max = maxLoan()). Re-registered when its range moves.
+  useFocusEffect(useCallback(() => {
+    const token = setVoiceFields([{ id: 'loan-amount', kind: 'amount', label: 'Loan amount', min, max, step: p.loanStep, value: loan, emi: Math.round(monthly), tenure: journey.tenure }], 'Asset');
+    return () => clearVoiceFields(token);
+  }, [min, max, p.loanStep, loan, monthly, journey.tenure]));
+
   // Voice: a CONFIRMED select ("Select Xtreme 125R", "24 months") does exactly what the chip press
   // does. Only the slots used here are taken; Continue is never pressed for the dealer.
   const draft = useVoiceDraft();
@@ -63,15 +70,26 @@ export default function AssetScreen() {
       voiceDraft.take('assetId'); voiceDraft.take('vehicle'); voiceDraft.take('model'); voiceDraft.take('brand');
       haptic.select();
     }
+    // v1.4.5 SET_LOAN_AMOUNT: same as moving the slider (clamped to the slider's range and step). Never Continue.
+    if (s.loanAmount !== undefined) {
+      const v = voiceDraft.take('loanAmount');
+      if (v !== undefined && Number.isFinite(v)) {
+        const stepped = Math.round(v / p.loanStep) * p.loanStep;
+        update({ loan: Math.max(min, Math.min(max, stepped)) });
+        haptic.select();
+      }
+    }
     if (s.tenureMonths !== undefined && tenureOptions.includes(s.tenureMonths)) {
       const tn = voiceDraft.take('tenureMonths');
       if (tn !== undefined) { update({ tenure: tn }); haptic.select(); }
     }
-  }, [draft, focused, catalogue, tenureOptions, journey.asset.id, journey.offer.amount, journey.condition, product, update]);
+  }, [draft, focused, catalogue, tenureOptions, journey.asset.id, journey.offer.amount, journey.condition, product, update, min, max, p.loanStep]);
 
   // Voice Undo (auto-acted select): restore the previous model / tenure the same way a chip press does.
   useUndoSource('asset', () => journey.asset, (a) => update({ asset: a, loan: maxLoan(product, journey.offer.amount, a.onRoadPrice, journey.condition) }), focused);
   useUndoSource('tenure', () => journey.tenure, (tn) => update({ tenure: tn }), focused);
+  // v1.4.5: Undo of a voice-set loan amount puts the slider back.
+  useUndoSource('loan', () => journey.loan, (v) => update({ loan: v }), focused);
 
   // Shortest tenure that brings EMI under the UPI cap, to suggest a fix
   const fixTenure = p.tenureOptions.find((tn) => tn > journey.tenure && emi(loan, t.annualRate, tn) <= UPI_MANDATE_EMI_CAP);
