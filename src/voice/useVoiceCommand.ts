@@ -9,13 +9,16 @@ import { countAsrPartial, markAsrStarted, resetAsrTurn, updateAsrDiag } from './
 import { getEarlyWhisper } from './earlyWhisper';
 import { deviceAsrPermission, deviceAsrSupport, markOnDeviceBroken, markPersistBroken, startDeviceAsr, warmDeviceAsr, type DeviceAsrHandle } from './deviceAsr';
 import { chooseCandidate, localCommand, matchCommand, needsServerText, serverOverConfirm, shouldAskServerOnConfirm } from './intentMatcher';
+import { isParallelBroken, isParallelClash, markParallelBroken, parallelDiagText, registerTurnStreams, settleParallel, TurnCheck, TurnStreams, wantParallelStream, type ParallelOffReason } from './parallelWhisper';
 import { isReadingOut, playReply } from './piper';
 import { playVoiceCue } from './playVoiceCue';
+import { liveTextFromPartial } from './serverStream';
 import { getSttProvider } from './sttClient';
 import {
   VoiceError, voiceErrorMessage, type AssistantActionName, type CommandContext, type CommandResponse, type IntentCandidate, type NormalizedField,
   type VoiceExpect, type VoiceLive, type VoiceUiPhase,
 } from './types';
+import { usePcmStream } from './usePcmStream';
 import { usePushToTalk } from './usePushToTalk';
 import { currentCommandContext } from './voiceContext';
 import { autoToastText, isOtpCommand, maskOtp, planTarget, shouldAutoExecute, undoSlotsFor, withTypedValue } from './voiceLogic';
@@ -95,6 +98,12 @@ type Turn = {
    */
   gate: 'none' | 'waiting' | 'done';
   gateResolve: ((r: CommandResponse | null) => void) | null;
+  /** v1.4.2 server path: live PCM stream (usePcmStream) instead of the whole-clip recorder. */
+  streamed?: boolean;
+  /** v1.4.2 device path, voice.parallelStream: PCM streamed to Whisper alongside the recogniser (parallelWhisper.ts). */
+  par?: { startedAt: number; released: boolean };
+  /** One Whisper second check per turn: the streamed /end or the WAV upload, whichever answers first (parallelWhisper.ts). */
+  check?: TurnCheck;
 };
 
 /**
@@ -116,6 +125,11 @@ export function useVoiceCommand({ readOut }: {
   readOut: (action: AssistantActionName) => string | null;
 }) {
   const ptt = usePushToTalk();
+  const pcm = usePcmStream();
+  const pcmRef = useRef(pcm);
+  pcmRef.current = pcm;
+  /** Per-turn stream results for the confidence gate's early-Whisper hook (registered while mounted). */
+  const [streams] = useState(() => new TurnStreams());
   const [listening, setListening] = useState(false);
   const [thinking, setThinking] = useState(false);
   const [live, setLive] = useState<VoiceLive | null>(null);
@@ -144,6 +158,7 @@ export function useVoiceCommand({ readOut }: {
   const setToast = useCallback((t: VoiceToast | null) => { toastRef.current = t; setToastState(t); }, []);
 
   useEffect(() => { void warmDeviceAsr(); }, []);
+  useEffect(() => registerTurnStreams(streams), [streams]);
   // v1.4.2: the phone recognizer gets another chance when the dealer toggles it in Settings, or on the next
   // app foreground after it was paused for a non-permission reason (no app restart needed).
   useEffect(() => {
@@ -164,6 +179,19 @@ export function useVoiceCommand({ readOut }: {
   const current = (id: number) => turnRef.current?.id === id && req.current === id;
   /** The turn's 'release' metric mark (same clock as now()); the gate's cap is measured from it. */
   const releaseTime = (t: Turn): number => voiceMetrics.turns().find((x) => x.id === t.metric)?.marks.release ?? now();
+  const parallelOff = (r: ParallelOffReason) => updateAsrDiag({ parallel: parallelDiagText(r) });
+  /** Release of the device-path parallel stream: stop its capture and register finish() (Whisper's answer) for the gate. */
+  const releaseParallel = (t: Turn) => {
+    if (!t.par || t.par.released) return;
+    t.par.released = true;
+    streams.set(t.id, settleParallel(pcmRef.current.stop(), t.ctx, parallelOff));
+    // Read it back through earlyWhisper.ts (the same promise the gate gets) and feed it to the turn's check, so a
+    // confident turn's Whisper correction shows in the pill / transcript sheet exactly like the WAV check's.
+    const id = t.id;
+    void getEarlyWhisper({ id, ctx: t.ctx, releasedAt: releaseTime(t) })?.then((r) => { if (current(id)) t.check?.stream(r); });
+  };
+  /** The turn ended without a release (error / too short / new turn): drop the parallel capture unsent. */
+  const dropParallel = (t: Turn | null) => { if (t?.par && !t.par.released) { t.par.released = true; void pcmRef.current.cancel(); } };
 
   /**
    * Reply AFTER the action: a cue (default) or, with spokenReplies on, a bundled clip / Piper /tts. Never blocks
@@ -312,9 +340,13 @@ export function useVoiceCommand({ readOut }: {
   /** Upload the recognizer's parallel recording to Whisper (background). Deletes the file. */
   const startCheck = useCallback((id: number) => {
     const t = turnRef.current;
-    if (!t || t.id !== id || t.checkStarted || !t.audioUri || !t.wantCheck) return;
+    if (!t || t.id !== id) return;
+    if (t.handled) t.check?.ready(); // a stream answer that came in before the phone's final goes now
+    if (t.checkStarted || !t.audioUri || !t.wantCheck) return;
     t.checkStarted = true;
     const uri = t.audioUri;
+    // The streamed /end already answered (or the gate used Whisper): no second upload, just drop the file.
+    if (t.check && !t.check.needWav) { try { const f = new File(uri); if (f.exists) f.delete(); } catch { /* best effort */ } return; }
     void (async () => {
       let b64 = '';
       const file = new File(uri);
@@ -322,7 +354,7 @@ export function useVoiceCommand({ readOut }: {
       if (!b64) { setLive((l) => (l ? { ...l, checking: false } : l)); gateGiveUp(t); return; }
       try {
         const server = await getSttProvider().command(b64, 'audio/wav', t.ctx, { skipTts: true });
-        onCheck(id, server);
+        if (t.check) t.check.wav(server); else onCheck(id, server);
       } catch {
         // The device result stands; the check is best-effort.
         setLive((l) => (l && current(id) ? { ...l, checking: false } : l));
@@ -391,6 +423,7 @@ export function useVoiceCommand({ readOut }: {
     if (!t || t.id !== id || t.handled) return;
     t.handled = true;
     clearTurnTimers(t);
+    releaseParallel(t);
     const text = raw.trim();
     setListening(false);
     if (!t.released) { t.released = true; voiceMetrics.mark(t.metric, 'release'); } // hands-free: end-of-speech
@@ -444,6 +477,7 @@ export function useVoiceCommand({ readOut }: {
       updateAsrDiag({ gate: gateDiagText({ decision: g.decision, waitedMs: g.waitedMs, reasons: a.reasons, confidence: conf, retryText }) });
       voiceMetrics.tag(t.metric, { note: `gate:${g.decision}` });
       if (g.use === 'whisper') {
+        t.check?.settle(); // the gate used Whisper's answer (stream or WAV): a later one must not reconcile again
         deliver(id, g.command, { path: 'server', matcher: g.command.matcher === 'labse' || g.command.method === 'semantic' ? 'labse' : 'server' });
         return;
       }
@@ -455,15 +489,22 @@ export function useVoiceCommand({ readOut }: {
   /** Server path: record → POST /command (skipTts) → deliver. */
   const sendRecording = useCallback(async (id: number) => {
     try {
-      const r = await ptt.pressOut();
+      const t0 = turnRef.current;
+      let r = t0?.id === id && t0.streamed ? await pcm.stop() : await ptt.pressOut();
+      if (r?.kind === 'fallback') r = await ptt.pressOut(); // live capture never started: this turn used the recorder
       if (!r || !current(id)) return;
       const t = turnRef.current!;
       if (r.kind === 'too_short') { setListening(false); setLive(null); setError('Hold the mic while you speak, then let go.'); voiceMetrics.end(t.metric, { outcome: 'too_short' }); return; }
       if (r.kind === 'permission_prompted') { setListening(false); setLive(null); setInfo('Microphone is on. Hold the mic and say a command.'); voiceMetrics.end(t.metric, { outcome: 'prompted' }); return; }
       setListening(false);
       setThinking(true);
-      setLive({ text: '', final: true, checking: true, source: 'server', turn: id });
-      const command = await getSttProvider().command(r.base64, r.mimeType, t.ctx, { skipTts: true });
+      setLive({ text: r.kind === 'stream' && t.partial ? liveTextFromPartial({ text: t.partial }, t.otp) : '', final: true, checking: true, source: 'server', turn: id });
+      let command: CommandResponse;
+      if (r.kind === 'stream') {
+        const p = r.finish(t.ctx, { skipTts: true });
+        streams.set(id, p.then((c) => (c.transcript.trim() ? c : null))); // early-Whisper source, for consistency
+        command = await p;
+      } else command = await getSttProvider().command(r.base64, r.mimeType, t.ctx, { skipTts: true });
       if (!current(id)) return;
       voiceMetrics.mark(t.metric, 'finalText');
       setLive(command.transcript.trim() ? { text: isOtpCommand(command) || t.otp ? maskOtp(6) : command.transcript, final: true, checking: false, source: 'server', turn: id } : null);
@@ -473,14 +514,14 @@ export function useVoiceCommand({ readOut }: {
     } finally {
       if (current(id)) setThinking(false);
     }
-  }, [ptt.pressOut, deliver, fail]);
+  }, [ptt.pressOut, pcm.stop, deliver, fail]);
 
   /** Start a turn (press-in, or a hands-free tap). Visual state flips synchronously — before permissions resolve. */
   const beginTurn = useCallback((pressedAt: number = now()) => {
     if (isReadingOut()) { setError(WAIT_FOR_ZIPPY); haptic.error(); return; }
     void stopSpeaking(); // barge-in on a short bundled clip
     const prev = turnRef.current;
-    if (prev) { clearTurnTimers(prev); prev.asr?.abort(); }
+    if (prev) { clearTurnTimers(prev); prev.asr?.abort(); dropParallel(prev); }
     const id = ++req.current;
     const s = getVoiceSettings();
     const ctx = currentCommandContext();
@@ -495,19 +536,37 @@ export function useVoiceCommand({ readOut }: {
       toastId: null, audioUri: null, checkStarted: false, wantCheck: path === 'device' && !otp && sup.canRecord, timers: [],
       partials: [], gate: 'none', gateResolve: null,
     };
+    if (path === 'device') t.check = new TurnCheck((r) => onCheck(id, r));
     turnRef.current = t;
     setError(null); setInfo(null); setPreview(null); setThinking(false);
     setListening(true);
     setLive({ text: '', final: false, checking: false, source: path === 'device' ? 'device' : 'server', turn: id });
 
     if (path === 'server') {
-      ptt.pressIn(s.mode === 'handsfree' ? (d) => {
-        if (!current(id)) return;
-        if (d === 'no_speech') { void ptt.cancel(); setListening(false); setLive(null); setError(voiceErrorMessage(new VoiceError('no_speech'))); voiceMetrics.end(metric, { outcome: 'no_speech' }); return; }
+      const onEndpoint = s.mode === 'handsfree' ? (d: 'end' | 'no_speech' | 'max') => {
+        if (!current(id) || t.released) return;
+        if (d === 'no_speech') { void ptt.cancel(); void pcm.cancel(); setListening(false); setLive(null); setError(voiceErrorMessage(new VoiceError('no_speech'))); voiceMetrics.end(metric, { outcome: 'no_speech' }); return; }
         t.released = true;
         voiceMetrics.mark(metric, 'release');
         void sendRecording(id);
-      } : undefined);
+      } : undefined;
+      if (s.serverStream && pcm.available) {
+        // v1.4.2: stream live PCM; the server's partial words show while the dealer speaks (same pill as the device path).
+        t.streamed = true;
+        voiceMetrics.tag(metric, { note: 'stream' });
+        pcm.begin({
+          ctx, languageCode: s.locale === 'auto' ? undefined : recognizerLang(s.locale), onEndpoint,
+          onPartial: (p) => {
+            if (!current(id) || t.handled || !p.text.trim()) return;
+            if (!t.partial) voiceMetrics.mark(metric, 'firstPartial');
+            t.partial = p.text;
+            setLive({ text: liveTextFromPartial(p, t.otp), final: t.released, checking: t.released, source: 'server', turn: id });
+          },
+          onCaptureFailed: () => { if (current(id)) { t.streamed = false; ptt.pressIn(onEndpoint); } },
+        });
+        return;
+      }
+      ptt.pressIn(onEndpoint);
       return;
     }
 
@@ -555,7 +614,7 @@ export function useVoiceCommand({ readOut }: {
           countAsrPartial(now());
           setLive({ text: t.otp ? maskOtp(text.replace(/\D/g, '').length) : text, final: false, checking: false, source: 'device', turn: id });
         },
-        onSpeechEnd: () => { if (current(id) && t.mode === 'handsfree' && !t.released) { t.released = true; voiceMetrics.mark(metric, 'release'); } },
+        onSpeechEnd: () => { if (current(id) && t.mode === 'handsfree' && !t.released) { t.released = true; voiceMetrics.mark(metric, 'release'); releaseParallel(t); } },
         onFinal: (text, conf) => onDeviceFinal(id, text, conf),
         onAudio: (uri) => {
           if (turnRef.current?.id !== id) { try { new File(uri).delete(); } catch { /* ignore */ } return; }
@@ -565,6 +624,16 @@ export function useVoiceCommand({ readOut }: {
         onError: (code, _msg, info) => {
           if (!current(id) || t.handled) return;
           updateAsrDiag({ service: info.service, onDevice: info.onDeviceRequested, persist: info.persistRequested, lastError: code });
+          if (t.par && !t.par.released && isParallelClash(code, now() - t.par.startedAt)) {
+            // Most likely the parallel PCM capture took the mic: turn that off for the session, not the recogniser
+            // or its audio copy (no drop_persist, no failure count). The dealer just tries again.
+            dropParallel(t); markParallelBroken('recogniser_error'); parallelOff('recogniser_error');
+            t.handled = true; clearTurnTimers(t); setListening(false); setLive(null);
+            setInfo('Couldn’t hear that clearly. Hold the mic and try again.');
+            voiceMetrics.end(metric, { outcome: 'asr_parallel' });
+            return;
+          }
+          dropParallel(t);
           const kind = classifyAsrError(code, info);
           if (kind === 'cancelled') return;
           t.handled = true;
@@ -590,10 +659,21 @@ export function useVoiceCommand({ readOut }: {
       // start() threw: onError already classified it (e.g. drop_persist). Only a missing module disables here.
       if (!t.asr) { if (!t.handled) { deviceOff.current = true; deviceOffBy.current = 'error'; } return; }
       markAsrStarted({ service: t.asr.info.service, onDevice: t.asr.info.onDeviceRequested, persist: t.asr.info.persistRequested }, startedAt);
+      // v1.4.2 voice.parallelStream (default off): also stream PCM to Whisper so a shaky result has Whisper's answer
+      // at release. Started after the recogniser so it gets the mic first; partials are not shown; never on OTP.
+      if (wantParallelStream({ path: 'device', settingOn: s.parallelStream, otp, pcmAvailable: pcmRef.current.available })) {
+        t.par = { startedAt: now(), released: false };
+        updateAsrDiag({ parallel: parallelDiagText('on') });
+        pcmRef.current.begin({
+          ctx, languageCode: s.locale === 'auto' ? undefined : lang, parallel: true, onPartial: () => {},
+          // release / drop still calls pcm.stop() / cancel() (clears its pending start); stop() then yields 'fallback' → null
+          onCaptureFailed: () => { markParallelBroken('capture_failed'); parallelOff('capture_failed'); },
+        });
+      } else if (s.parallelStream && !otp && isParallelBroken()) updateAsrDiag({ parallel: parallelDiagText('paused') });
       // Cap: 15 s. Hands-free otherwise ends at the recognizer's end-of-speech.
       t.timers.push(setTimeout(() => { if (current(id) && !t.handled) t.asr?.stop(); }, PTT_MAX_HOLD_MS));
     })();
-  }, [ptt.pressIn, ptt.cancel, sendRecording, onDeviceFinal, startCheck, setPreview]);
+  }, [ptt.pressIn, ptt.cancel, pcm.begin, pcm.cancel, pcm.available, sendRecording, onDeviceFinal, startCheck, onCheck, setPreview]);
 
   /** Push-to-talk release (or the 15 s cap): end the turn now — no post-release silence wait. */
   const endInput = useCallback((releasedAt: number = now()) => {
@@ -607,6 +687,7 @@ export function useVoiceCommand({ readOut }: {
     if (held < PTT_MIN_HOLD_MS && !t.partial) {
       t.handled = true;
       t.asr.abort();
+      dropParallel(t);
       setListening(false); setLive(null);
       setError('Hold the mic while you speak, then let go.');
       voiceMetrics.end(t.metric, { outcome: 'too_short' });
@@ -615,6 +696,7 @@ export function useVoiceCommand({ readOut }: {
     // Show what was heard right away; the recognizer's final result replaces it in a moment.
     setListening(false);
     if (t.partial) { voiceMetrics.mark(t.metric, 'finalText'); setLive({ text: t.otp ? maskOtp(t.partial.replace(/\D/g, '').length) : t.partial, final: true, checking: true, source: 'device', turn: t.id }); }
+    releaseParallel(t); // finish() now, so Whisper's answer is ready by the time the gate asks
     t.asr.stop();
     const id = t.id;
     t.timers.push(setTimeout(() => { if (current(id) && !t.handled) onDeviceFinal(id, t.partial, 0.5); }, FINAL_GRACE_MS));
@@ -626,9 +708,10 @@ export function useVoiceCommand({ readOut }: {
     req.current += 1;
     if (t) { clearTurnTimers(t); t.asr?.abort(); if (!t.handled || t.stage === 'nothing') voiceMetrics.end(t.metric, { outcome }); }
     void ptt.cancel();
+    void pcm.cancel();
     void stopSpeaking();
     setThinking(false); setListening(false); setLive(null); setError(null); setInfo(null); setPreview(null);
-  }, [ptt.cancel, setPreview]);
+  }, [ptt.cancel, pcm.cancel, setPreview]);
 
   /**
    * v1.4.2 double-tap: drop the turn the first tap started WITHOUT side effects — no delivery (every async step
@@ -659,17 +742,18 @@ export function useVoiceCommand({ readOut }: {
 
   /** Hands-free: tap to start, tap again to cancel. */
   const tap = useCallback((at?: number) => {
-    if (isTurnLive() || ptt.phase !== 'idle') {
+    if (isTurnLive() || ptt.phase !== 'idle' || pcm.phase !== 'idle') {
       abort();
       setInfo('Okay, cancelled.');
       voiceRespond({ text: 'Okay, cancelled.', cue: cueKindFor({ kind: 'cancelled' }) });
       return;
     }
     beginTurn(at);
-  }, [beginTurn, abort, ptt.phase]);
+  }, [beginTurn, abort, ptt.phase, pcm.phase]);
 
   // Auto-stop at the max hold length behaves like letting go.
   ptt.onAutoStop.current = () => { endInput(); };
+  pcm.onAutoStop.current = () => { endInput(); };
 
   const confirm = useCallback(() => {
     const p = previewRef.current;
@@ -760,7 +844,7 @@ export function useVoiceCommand({ readOut }: {
     return () => clearTimeout(tm);
   }, [live, thinking]);
 
-  const phase: VoiceUiPhase = listening || ptt.phase !== 'idle' ? 'listening' : thinking ? 'thinking' : 'idle';
+  const phase: VoiceUiPhase = listening || ptt.phase !== 'idle' || pcm.phase !== 'idle' ? 'listening' : thinking ? 'thinking' : 'idle';
 
   return {
     phase, live, error, info, preview, toast, undo, chooseAlt, dismissToast, pressIn, pressOut, tap, confirm, cancel, choose, editField, editTranscript, sayAgain,
