@@ -41,7 +41,8 @@ type TurnLike = {
 };
 
 /** `ended`: the turn's terminal /log line (delivered, dropped or error) was sent; later drop/error calls are no-ops. */
-type TurnInfo = { turnId: string; deviceText?: string; deviceConfidence?: number; ended?: boolean };
+/** `serverAsked`: a server request (/command, /text, /stream) carried this turnId, so the server has its own line. */
+type TurnInfo = { turnId: string; deviceText?: string; deviceConfidence?: number; ended?: boolean; serverAsked?: boolean };
 const info = new WeakMap<object, TurnInfo>();
 
 function infoFor(t: object): TurnInfo {
@@ -62,6 +63,7 @@ export function noteDeviceText(t: TurnLike, text: string, confidence: number | n
 /** Extras for /command, /text, /stream bodies. OTP turns never carry the device transcript. */
 export function turnExtras(t: TurnLike, path: TurnLogPath, base: CommandExtras = {}): CommandExtras {
   const i = infoFor(t);
+  i.serverAsked = true;
   const otp = otpTurn(t);
   return {
     ...base,
@@ -75,7 +77,7 @@ export function turnExtras(t: TurnLike, path: TurnLogPath, base: CommandExtras =
  * A turn the device decided (no /command as the primary): fire-and-forget POST /log. When the Whisper check runs
  * it uploads the clip itself under the same turnId, so the clip is only attached here when no check will run.
  */
-export function logDeviceTurn(t: TurnLike, cmd: CommandResponse, outcome?: string, reason?: string): void {
+export function logDeviceTurn(t: TurnLike, cmd: CommandResponse, outcome?: string, reason?: string, path?: TurnLogPath): void {
   if (otpTurn(t, cmd)) return;
   const i = infoFor(t);
   i.ended = true;
@@ -85,7 +87,7 @@ export function logDeviceTurn(t: TurnLike, cmd: CommandResponse, outcome?: strin
     if (uri) { try { audioBase64 = await new File(uri).base64(); } catch { /* clip optional */ } }
     const rec: DeviceTurnRecord = {
       turnId: i.turnId,
-      path: t.wantCheck ? 'device+check' : 'device',
+      path: path ?? (t.wantCheck ? 'device+check' : 'device'),
       deviceTranscript: i.deviceText ?? cmd.transcript,
       ...(i.deviceConfidence !== undefined ? { deviceConfidence: i.deviceConfidence } : {}),
       transcript: cmd.transcript,
@@ -112,6 +114,8 @@ export function logDeviceTurn(t: TurnLike, cmd: CommandResponse, outcome?: strin
 export function logDelivered(t: TurnLike, cmd: CommandResponse, path: string, acted: boolean): void {
   const { outcome, reason } = deliveredOutcome(cmd, acted);
   if (path === 'device') { logDeviceTurn(t, cmd, outcome, reason); return; }
+  // v1.4.3: decided on the phone with no server request under this turnId (typed text matched locally): full record.
+  if (!infoFor(t).serverAsked) { logDeviceTurn(t, cmd, outcome, reason, path === 'device+text' ? 'device+text' : undefined); return; }
   if (otpTurn(t, cmd)) return;
   const i = infoFor(t);
   i.ended = true;
