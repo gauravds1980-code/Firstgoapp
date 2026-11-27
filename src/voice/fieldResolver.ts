@@ -318,3 +318,40 @@ export function resolveEnhance(text: string, screen: string | undefined, confide
     confidenceBand: explicit ? 'auto' : 'confirm', autoExecute: explicit, autoReason: explicit ? 'enhance_amount' : 'enhance_amount_bare',
     candidates: [{ intent: ENHANCE_INTENT, phrase: `Set new limit to ${formatInr(value)}`, score: explicit ? 0.95 : 0.8, option: enhanceOption(value) }] });
 }
+
+// ---- SET_DRAWDOWN_AMOUNT (TA DisburseSheet amount step; mirror of the server's src/drawdown.py) ---------------------
+
+export const DRAWDOWN_FIELD_ID = 'drawdown-amount';
+export const DRAWDOWN_INTENT = 'SET_DRAWDOWN_AMOUNT';
+const DD_NEG_RE = /\b(?:don t|dont|do not|not|never|mat|nahi|nahin|cancel|stop)\b/i;
+const DD_OTHER_RE = /\b(?:repay|pay|limit|enhance|enhancement|loan|emi|tenure|down payment)\b/i;
+const drawdownOption = (n: number) => ({ id: DRAWDOWN_FIELD_ID, kind: 'amount', label: formatInr(n), value: String(Math.round(n)) });
+
+/**
+ * With the drawdown amount step open (field `drawdown-amount`): "2 lakh" / "disburse 2 lakh" / "draw 80000" → fill at
+ * once (auto + Undo, `advance`: go on to the confirm step); over available / under min → "… Set ₹X?" (no fill).
+ * Null without the field or for repay / limit / loan words.
+ */
+export function resolveDrawdown(text: string, fields: readonly VoiceField[] | undefined, confidence = 1): CommandResponse | null {
+  const fld = fields?.find((f) => f.id === DRAWDOWN_FIELD_ID);
+  const t = text ?? '';
+  if (!fld || !t.trim() || DD_NEG_RE.test(t) || DD_OTHER_RE.test(t)) return null;
+  const amt = findAmount(t);
+  if (!amt || amt.value < 1000) return null;
+  const value = roundToStep(amt.value, fld.step);
+  const base = { transcript: t, confidence, engine: 'device', method: 'drawdown', matcher: 'field' };
+  const clamp = clampOffer(value, fld);
+  if (clamp) {
+    const [side, limit] = clamp;
+    const spoken = side === 'over' ? `${formatInr(value)} is above your available ${formatInr(limit)}. Set ${formatInr(limit)}?`
+      : `${formatInr(value)} is below the minimum of ${formatInr(limit)}. Set ${formatInr(limit)}?`;
+    return parseResponse({ ...base, intent: DRAWDOWN_INTENT, score: 0.6, matchedPhrase: `Set ${formatInr(limit)}`, action: { type: 'none' },
+      slots: { drawdownAmount: value }, status: 'clarify', responseText: spoken, confidenceBand: 'clarify', autoExecute: false,
+      autoReason: side === 'over' ? 'drawdown_over_max' : 'drawdown_under_min',
+      candidates: [{ intent: DRAWDOWN_INTENT, phrase: `Set ${formatInr(limit)}`, score: 0.6, option: drawdownOption(limit) }] });
+  }
+  return parseResponse({ ...base, intent: DRAWDOWN_INTENT, score: 0.95, matchedPhrase: `Set ${formatInr(value)}`,
+    action: { type: 'select', ...drawdownOption(value), advance: true, ...(typeof fld.value === 'number' && fld.value ? { previous: String(fld.value) } : {}) },
+    slots: { drawdownAmount: value }, status: 'ok', responseText: `Drawdown amount set to ${formatInr(value)}.`, confidenceBand: 'auto', autoExecute: true,
+    autoReason: 'drawdown_amount', candidates: [{ intent: DRAWDOWN_INTENT, phrase: `Set ${formatInr(value)}`, score: 0.95, option: drawdownOption(value) }] });
+}

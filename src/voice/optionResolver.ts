@@ -20,7 +20,7 @@
  * Pure: no React Native imports.
  */
 import { amountBlocksNavigation, payIsNotMandate, vehicleTokens } from './intentMatcher';
-import { FIELD_METHODS, isFieldAnswer, LOAN_ASSET_NO_FIELD_TEXT, LOAN_FIELD_ID, LOAN_NO_FIELD_TEXT, resolveEnhance, resolveLoanAmount, resolveTaRepay } from './fieldResolver';
+import { FIELD_METHODS, isFieldAnswer, LOAN_ASSET_NO_FIELD_TEXT, LOAN_FIELD_ID, LOAN_NO_FIELD_TEXT, resolveDrawdown, resolveEnhance, resolveLoanAmount, resolveTaRepay } from './fieldResolver';
 import { hasUpdateVerb, isRcTurn, resolveRc, updateRcGuard, updateRcName } from './rcResolve';
 import { parseResponse } from './sttClient';
 import type { CommandContext, CommandResponse, IntentCandidate, VoiceOption } from './types';
@@ -249,6 +249,9 @@ export function resolveOnPhone(text: string, ctx: Pick<CommandContext, 'screen' 
   const rc = resolveRc(text, ctx, confidence);
   if (rc) return rc;
   if (isRcTurn(ctx)) { const row = resolveCustomer(text, ctx.options, ctx.screen, confidence); if (row) return row; return null; }
+  // v1.4.5 S2.5: the TA drawdown amount step (field drawdown-amount) takes a bare amount before repay / loan readers.
+  const dd = resolveDrawdown(text, ctx.fields, confidence);
+  if (dd) return dd;
   // TA "How much?" was asked: the next bare amount on TaInf is the repay amount.
   const amountTurn = ctx.expect === 'amount';
   const repay = resolveTaRepay(text, ctx.screen, ctx.fields, confidence, amountTurn);

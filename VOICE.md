@@ -57,6 +57,15 @@ app asks "Loan amount ₹1,00,000, EMI ₹4,700 a month. Confirm and start KYC?"
 button (it stays); "proceed" / "confirm" / "start KYC" / "aage chaliye" ask the same question. Undo of the amount
 withdraws the question; leaving the screen withdraws it too.
 
+**TA drawdown** (DisburseSheet, `fieldResolver.resolveDrawdown` = server `drawdown.py`): the amount step registers
+`drawdown-amount` {min ₹50,000, max = available, step ₹10,000}. "2 lakh" / "disburse 2 lakh" / "draw 200000" fill it
+(toast "Drawdown ₹2,00,000" + Undo) and move on to the confirm step at once; typed / slider / chip values move on 900
+ms after the last change when valid; over available → "₹5,00,000 is above your available ₹4,50,000. Set
+₹4,50,000?"; a complete-looking invalid typed value is explained. Voice "continue" = Continue (guarded). The confirm
+step asks "Disburse ₹2,00,000? Say yes to disburse." — a spoken yes presses "Confirm · disburse ₹X" (stays; Change
+amount goes back). **TA repay Pay** (A1, verified): the voice plan asks "Pay ₹80,000 now? Say yes to pay."; the open
+repay sheet is now also the voice step (repay-pay, destructive), so "pay" / "haan" / "proceed" there ask the same.
+
 ## v1.4.5 — amounts, loan amount, TA repay, hands-off e-sign OTP, RC rows by name
 
 Server contract: `/workspace/v145-notes/CONTRACT.md` (server branch v145). The phone mirrors each server rule so the

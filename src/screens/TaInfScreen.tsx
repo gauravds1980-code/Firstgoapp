@@ -19,7 +19,10 @@ import { ApplySheet, AvailLimit, EnhanceChip, EnhanceSheet, type EnhanceVoice } 
 import { colors, radius, space, touch } from '../theme/tokens';
 import { haptic } from '../utils/haptics';
 import { inr } from '../utils/finance';
+import { AUTO_ADVANCE_MS } from '../voice/autoAdvance';
+import { useAutoAdvance, useVoiceStep } from '../voice/useAutoAdvance';
 import { askVoiceConfirm, voiceSay } from '../voice/voiceAsk';
+import { useUndoSource } from '../voice/voiceUndo';
 import { useVoiceDraft, voiceDraft } from '../voice/voiceDraft';
 import { clearVoiceFields, setVoiceFields } from '../voice/voiceOptions';
 
@@ -321,7 +324,14 @@ function Metric({ label, value, tone = colors.text }: { label: string; value: st
 
 const CHIPS = [50000, 100000, 200000];
 
-/** TA drawdown: amount (slider, field, chips) → confirm → success with UTR. */
+/**
+ * TA drawdown: amount (slider, field, chips) → confirm → success with UTR.
+ * v1.4.5 S2.5 hands-off: the amount step registers the `drawdown-amount` field; a valid amount moves on to the
+ * confirm step by itself (900 ms after the last edit, at once for a voice amount; edit / drag cancels; one advance per
+ * step, so a Continue tap or voice "continue" during the countdown never double-moves). Invalid amounts never move on
+ * and the reason is said. The confirm step asks "Disburse ₹2,00,000? Say yes to disburse." — a spoken yes presses the
+ * same "Confirm · disburse ₹X" button (which stays).
+ */
 function DisburseSheet({ visible, l, account, onClose, onDone }: {
   visible: boolean; l: Limit; account: string; onClose: () => void; onDone: (amount: number) => Promise<string>;
 }) {
@@ -332,18 +342,73 @@ function DisburseSheet({ visible, l, account, onClose, onDone }: {
   const [amount, setAmount] = useState(MIN_DRAWDOWN);
   const [text, setText] = useState(String(MIN_DRAWDOWN));
   const [utr, setUtr] = useState<string | null>(null);
-  useEffect(() => { if (visible) { setStep('amount'); setAmount(Math.min(100000, avail)); setText(String(Math.min(100000, avail))); setUtr(null); setCopied(null); } }, [visible]); // eslint-disable-line react-hooks/exhaustive-deps
+  const advancer = useAutoAdvance(() => setStep('confirm'));
+  const focused = useIsFocused();
+  useEffect(() => { if (visible) { setStep('amount'); setAmount(Math.min(100000, avail)); setText(String(Math.min(100000, avail))); setUtr(null); setCopied(null); advancer.reset(); } }, [visible]); // eslint-disable-line react-hooks/exhaustive-deps
   const set = (v: number) => { setAmount(v); setText(String(v)); };
-  const valid = Number.isInteger(amount) && amount >= MIN_DRAWDOWN && amount <= avail;
-  const error = !text ? 'Enter an amount' : amount < MIN_DRAWDOWN ? `Minimum drawdown is ${inr(MIN_DRAWDOWN)}` : amount > avail ? `Only ${inr(avail)} is available` : undefined;
+  const errorFor = (v: number, t: string) => (!t ? 'Enter an amount' : v < MIN_DRAWDOWN ? `Minimum drawdown is ${inr(MIN_DRAWDOWN)}` : v > avail ? `Only ${inr(avail)} is available` : !Number.isInteger(v) ? 'Enter whole rupees' : undefined);
+  const error = errorFor(amount, text);
+  const valid = !error;
+  const typed = (v: number, t: string = String(v)) => { setAmount(v); setText(t); advancer.typed(!errorFor(v, t)); };
   const interest = drawdownInterest(l, amount);
-  const close = () => { setStep('amount'); onClose(); };
+  const close = () => { setStep('amount'); advancer.reset(); onClose(); };
+  const goConfirm = () => { if (valid) advancer.press(); };
+  const changeAmount = () => { setStep('amount'); advancer.reset(); };
+  const disbursing = useRef(false);
+  const confirm = async () => {
+    if (disbursing.current || step !== 'confirm') return;
+    disbursing.current = true;
+    try { const u = await onDone(amount); setUtr(u); setStep('done'); } finally { disbursing.current = false; }
+  };
+  const confirmRef = useRef(confirm);
+  confirmRef.current = confirm;
 
-  const footer = step === 'amount' ? <Button label="Continue" iconRight="arrow-right" disabled={!valid} onPress={() => setStep('confirm')} />
+  // A complete-looking invalid typed amount is explained once the dealer stops typing ("Only ₹4,50,000 is available").
+  useEffect(() => {
+    if (!visible || step !== 'amount' || !error || !text || amount < MIN_DRAWDOWN / 10) return undefined;
+    const h = setTimeout(() => voiceSay(`${error}.`, 'error'), AUTO_ADVANCE_MS);
+    return () => clearTimeout(h);
+  }, [text]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Voice: the amount field while the amount step is open; a voice amount fills and moves on at once.
+  const amountOpen = visible && step === 'amount' && focused;
+  useEffect(() => {
+    if (!amountOpen) return undefined;
+    const token = setVoiceFields([{ id: 'drawdown-amount', kind: 'amount', label: 'Drawdown amount', min: MIN_DRAWDOWN, max: avail, step: DRAWDOWN_STEP, value: amount }], 'TaInf');
+    return () => clearVoiceFields(token);
+  }, [amountOpen, avail, amount]);
+  const draft = useVoiceDraft();
+  useEffect(() => {
+    if (!amountOpen || draft?.slots.drawdownAmount === undefined) return;
+    const v = voiceDraft.take('drawdownAmount');
+    voiceDraft.take('drawdownAdvance');
+    if (v === undefined || !Number.isFinite(v)) return;
+    const n = Math.round(v);
+    set(n);
+    haptic.select();
+    const err = errorFor(n, String(n));
+    if (err) { advancer.cancel(); voiceSay(`${err}.`, 'error'); } else advancer.voice(true);
+  }, [draft, amountOpen]); // eslint-disable-line react-hooks/exhaustive-deps
+  useUndoSource('drawdown', () => ({ amount, step }), (p: { amount: number; step: 'amount' | 'confirm' | 'done' }) => {
+    if (step === 'done') return; set(p.amount); setStep(p.step === 'done' ? 'amount' : p.step); advancer.reset();
+  }, visible && focused);
+  // What voice ADVANCE presses: Continue (plain) on the amount step, the voice-confirmed disburse on the confirm step.
+  const confirmPrompt = `Disburse ${inr(amount)}?`;
+  useVoiceStep(visible && focused && step !== 'done' ? (step === 'amount'
+    ? { route: 'TaInf', sheet: 'disburse', step: 'amount', extra: { drawdownAmount: amount },
+      cta: { id: 'disburse-continue', label: 'Continue', destructive: false, enabled: valid, hint: error ? `${error}.` : undefined, press: goConfirm } }
+    : { route: 'TaInf', sheet: 'disburse', step: 'confirm', extra: { drawdownAmount: amount },
+      cta: { id: 'disburse-confirm', label: `Confirm · disburse ${inr(amount)}`, destructive: true, enabled: true, confirmPrompt, press: () => { void confirmRef.current(); } } }) : null);
+  // Reaching the confirm step asks by voice at once (hands-off): "Disburse ₹2,00,000? Say yes to disburse."
+  useEffect(() => {
+    if (!visible || step !== 'confirm' || !focused) return undefined;
+    return askVoiceConfirm({ prompt: `Disburse ${inr(amount)}? Say yes to disburse.`, yesWords: ['disburse', 'confirm', 'send'], onYes: () => { void confirmRef.current(); } });
+  }, [visible, step, focused]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const footer = step === 'amount' ? <Button label="Continue" iconRight="arrow-right" disabled={!valid} onPress={goConfirm} accessibilityHint="Moves on by itself once the amount is valid" />
     : step === 'confirm' ? (
       <View style={{ gap: space.xs }}>
-        <Button label={`Confirm · disburse ${inr(amount)}`} icon="check" onPress={async () => { const u = await onDone(amount); setUtr(u); setStep('done'); }} />
-        <Button label="Change amount" variant="ghost" onPress={() => setStep('amount')} />
+        <Button label={`Confirm · disburse ${inr(amount)}`} icon="check" onPress={() => { void confirm(); }} />
+        <Button label="Change amount" variant="ghost" onPress={changeAmount} />
       </View>
     ) : <Button label="Done" onPress={close} />;
 
@@ -353,16 +418,16 @@ function DisburseSheet({ visible, l, account, onClose, onDone }: {
         <>
           <Text variant="display" accessibilityLiveRegion="polite">{inr(amount)}</Text>
           <Slider label="Drawdown amount" value={Math.min(Math.max(amount, MIN_DRAWDOWN), avail)} min={MIN_DRAWDOWN} max={avail} step={DRAWDOWN_STEP}
-            onChange={(v) => set(v >= avail - DRAWDOWN_STEP / 2 ? avail : v)} />
+            onChange={(v) => typed(v >= avail - DRAWDOWN_STEP / 2 ? avail : v)} />
           <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
             <Text variant="caption" color={colors.textSecondary}>Min {inrShort(MIN_DRAWDOWN)}</Text>
             <Text variant="caption" color={colors.textSecondary}>Max {inrShort(avail)}</Text>
           </View>
           <Field label="Amount" prefix="₹" keyboardType="number-pad" value={text} maxLength={9} error={error}
-            onChangeText={(v) => { const d = v.replace(/\D/g, ''); setText(d); setAmount(d ? Number(d) : 0); }} />
+            onChangeText={(v) => { const d = v.replace(/\D/g, ''); typed(d ? Number(d) : 0, d); }} />
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.xs }}>
-            {CHIPS.filter((c) => c <= avail).map((c) => <Chip key={c} label={inrShort(c)} on={amount === c} onPress={() => { haptic.select(); set(c); }} />)}
-            <Chip label={`Max ${inrShort(avail)}`} on={amount === avail} onPress={() => { haptic.select(); set(avail); }} />
+            {CHIPS.filter((c) => c <= avail).map((c) => <Chip key={c} label={inrShort(c)} on={amount === c} onPress={() => { haptic.select(); typed(c); }} />)}
+            <Chip label={`Max ${inrShort(avail)}`} on={amount === avail} onPress={() => { haptic.select(); typed(avail); }} />
           </View>
         </>
       )}
@@ -420,6 +485,10 @@ function RepaySheet({ visible, tranches, plan, onClose, onConfirm }: {
       onNo: () => latest.current.onClose(),
     });
   }, [open, plan]);
+  // v1.4.5 S2.5: "pay" / "yes" / "proceed" on the open repay sheet = the voice-confirmed Pay (the button stays).
+  const focusedSheet = useIsFocused();
+  useVoiceStep(open && focusedSheet ? { route: 'TaInf', sheet: 'repay', extra: { repayAmount: total },
+    cta: { id: 'repay-pay', label: `Pay ${inr(total)}`, destructive: true, enabled: !paying, confirmPrompt: `Pay ${inr(total)} now?`, press: () => { void latest.current.pay(latest.current.method); } } } : null);
   const rows = plan
     ? plan.lines.map((x) => ({ id: x.id, label: x.label, t: { due: x.due, status: x.status } as Tranche, amount: x.pay, note: x.part ? `Part payment of ${inr(x.pay)} · ${inr(x.owed - x.pay)} left` : undefined }))
     : tranches.map((t) => ({ id: t.id, label: t.label, t, amount: t.amount, note: undefined as string | undefined }));
