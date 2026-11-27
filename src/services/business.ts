@@ -288,6 +288,41 @@ export function applyRepay(l: Limit, ids: string[]): { limit: Limit; total: numb
   const total = sumOf(paid);
   return { total, limit: { ...l, utilised: Math.max(0, l.utilised - total), tranches: l.tranches.map((t) => (pick.has(t.id) && t.status !== 'paid' ? { ...t, status: 'paid' as const, paidOn: new Date(TODAY) } : t)) } };
 }
+/**
+ * v1.4.5 amount-based repayment ("pay 80000" by voice): oldest / overdue tranches first, the last one part-paid.
+ * `amount` 'full' (or anything ≥ the unpaid total) = every unpaid tranche in full.
+ */
+export interface RepayLine { id: string; label: string; due: Date; status: TrancheStatus; owed: number; pay: number; part: boolean }
+export interface RepayPlan { amount: number; full: boolean; over: boolean; requested: number | 'full'; lines: RepayLine[] }
+export function planRepay(tranches: Tranche[], amount: number | 'full'): RepayPlan {
+  const unpaid = tranches.filter((t) => t.status !== 'paid' && t.amount > 0)
+    .sort((a, b) => Number(trancheStatus(b) === 'overdue') - Number(trancheStatus(a) === 'overdue') || a.due.getTime() - b.due.getTime());
+  const owed = sumOf(unpaid);
+  const want = amount === 'full' ? owed : Math.max(0, Math.round(amount));
+  const pay = Math.min(want, owed);
+  const lines: RepayLine[] = [];
+  let left = pay;
+  for (const t of unpaid) {
+    if (left <= 0) break;
+    const p = Math.min(t.amount, left);
+    lines.push({ id: t.id, label: t.label, due: t.due, status: trancheStatus(t), owed: t.amount, pay: p, part: p < t.amount });
+    left -= p;
+  }
+  return { amount: pay, full: owed > 0 && pay === owed, over: amount !== 'full' && want > owed, requested: amount, lines };
+}
+/** Apply a planned repayment: fully paid tranches are marked paid, a part-paid one keeps its remainder. */
+export function applyRepayAmount(l: Limit, plan: RepayPlan): { limit: Limit; total: number } {
+  const byId = new Map(plan.lines.map((x) => [x.id, x]));
+  let total = 0;
+  const tranches = l.tranches.map((t) => {
+    const x = byId.get(t.id);
+    if (!x || t.status === 'paid') return t;
+    const p = Math.min(x.pay, t.amount);
+    total += p;
+    return p >= t.amount ? { ...t, status: 'paid' as const, paidOn: new Date(TODAY) } : { ...t, amount: t.amount - p };
+  });
+  return { total, limit: { ...l, utilised: Math.max(0, l.utilised - total), tranches } };
+}
 /** Mock bank calls (real: LMS drawdown / repayment APIs). */
 export async function requestDrawdown(_amount: number): Promise<{ utr: string }> { await delay(900); return { utr: mockUtr() }; }
 const mockRef = (prefix: string) => `${prefix}-2611-${String(Math.floor(10000 + Math.random() * 90000))}`;

@@ -78,6 +78,9 @@ export interface IntentCandidate {
   score: number;
   /** Present when the candidate is an on-screen chip ("Did you mean Xtreme 125R or Xtreme 160R?"). */
   option?: { id: string; kind: VoiceOptionKind; label: string; value?: string };
+  /** v1.4.5: the candidate's own action / slots (TA "Repay the full ₹4,50,000" = the full repay sheet). */
+  action?: VoiceAction;
+  slots?: VoiceSlots;
 }
 
 /** PHONE / AMOUNT / OTP / DIGITS from the server; kept open for forward compatibility. */
@@ -174,6 +177,10 @@ export interface CommandResponse {
   autoReason?: string;
   /** v1.4.0: which matcher decided — 'keyword' | 'fuzzy' (device) | 'labse' | 'keyword_timeout' (server). */
   matcher?: string;
+  /** v1.4.5: TA "How much?": send the NEXT turn with this `expect`. */
+  expectNext?: VoiceExpect;
+  /** v1.4.5: an OTP turn (mask everything). */
+  otp?: boolean;
 }
 
 /** How the server banded this command's confidence (v1.2.7). */

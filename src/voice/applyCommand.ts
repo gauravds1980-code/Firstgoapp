@@ -59,8 +59,11 @@ export function applyCommand(cmd: CommandResponse, opts: { navDelayMs?: number }
   // Spoken numbers (PHONE / AMOUNT / OTP) go into the draft on Confirm; screens fill their inputs from it.
   const filled = slotsFromFields(validFields(cmd));
   const transcript = safeTranscript(cmd);
+  // v1.4.5 TA_REPAY: the repay sheet reads the amount / full flag from the draft (action wins over slots).
+  const a = cmd.action.type === 'navigate' ? cmd.action : null;
+  const sheet: VoiceSlots = a ? { ...(a.amount !== undefined ? { repayAmount: a.amount } : {}), ...(a.full ? { repayAll: true } : {}) } : {};
   if (plan.kind === 'navigated' && (hasSlots(cmd.slots) || filter || hasSlots(filled))) {
-    voiceDraft.set({ intent: cmd.intent, transcript, route, filter, slots: { ...cmd.slots, ...filled } });
+    voiceDraft.set({ intent: cmd.intent, transcript, route, filter, slots: { ...cmd.slots, ...filled, ...sheet } });
   } else if (plan.kind === 'filled' && hasSlots(filled)) {
     voiceDraft.merge({ transcript, slots: filled });
   } else if (target.kind === 'select') {

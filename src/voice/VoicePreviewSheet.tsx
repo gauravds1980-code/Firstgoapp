@@ -20,7 +20,12 @@ const FIELD_LABEL: Record<string, string> = { PHONE: 'Mobile', AMOUNT: 'Amount',
 const fieldLabel = (t: string) => FIELD_LABEL[t] ?? 'Number';
 const MAX_LEN: Record<string, number> = { PHONE: 10, OTP: 6, AMOUNT: 9 };
 
-function confirmLabel(plan: ApplyOutcome): string {
+function confirmLabel(plan: ApplyOutcome, command?: CommandResponse): string {
+  // v1.4.5: the repay sheet / Enhance sheet / loan slider / a customer row, in their own words.
+  if (command?.intent === 'TA_REPAY' && plan.kind === 'navigated') return 'Confirm';
+  if (command?.intent === 'ENHANCE_TA_LIMIT' && plan.kind === 'navigated') return 'Open the enhance form';
+  if (plan.kind === 'selected' && plan.optionKind === 'amount') return `Set ${plan.label}`;
+  if (plan.kind === 'selected' && plan.optionKind === 'customer') return `Open ${plan.label}`;
   if (plan.kind === 'navigated') return `Open ${ROUTE_LABEL[plan.route] ?? plan.route}`;
   if (plan.kind === 'assistant') return plan.action === 'open' ? 'OK' : 'Read it out';
   if (plan.kind === 'filled') return fillLabel(plan.fields);
@@ -246,7 +251,8 @@ export function VoicePreviewSheet({ command, plan, expect, onConfirm, onCancel, 
   );
   const buttons = (
     <View style={{ gap: space.xs }}>
-      {actionable && <Button label={confirmLabel(plan)} onPress={onConfirm} icon="check" />}
+      {actionable && <Button label={confirmLabel(plan, command)} onPress={onConfirm} icon="check" />}
+      {actionable && <Text variant="caption" color={colors.textSecondary} style={{ textAlign: 'center' }}>Or hold the mic and say “yes”.</Text>}
       {!actionable && onSayAgain && <Button label="Say again" variant="secondary" icon="microphone" onPress={onSayAgain} />}
       <Button label={embedded ? 'Not this' : 'Cancel'} variant={actionable || onSayAgain ? 'ghost' : 'secondary'} onPress={onCancel} />
     </View>

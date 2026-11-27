@@ -1,5 +1,6 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { View } from 'react-native';
+import { useFocusEffect, useIsFocused } from '@react-navigation/native';
 import Animated, { Easing, useAnimatedStyle, useReducedMotion, useSharedValue, withDelay, withTiming } from 'react-native-reanimated';
 import { JourneyScreen } from '../components/Screen';
 import { ZippyAvoid } from '../components/assistant/zippyAvoid';
@@ -9,7 +10,7 @@ import { copyUtr, useToast } from '../components/Toast';
 import { Chip, ExampleTag, inrShort } from '../components/business';
 import { Button, Card, Field, Icon, Pill, PressableScale, ReadOnlyRow, Segmented, Skeleton, Text } from '../components/ui';
 import {
-  applyDisburse, applyRepay, availableOf, canDisburse, FacilityType, daysFromToday, dueAfter, drawdownInterest, DRAWDOWN_STEP, dueIn30, fmtDate, Limit, MIN_DRAWDOWN,
+  applyDisburse, applyRepay, applyRepayAmount, availableOf, planRepay, RepayPlan, canDisburse, FacilityType, daysFromToday, dueAfter, drawdownInterest, DRAWDOWN_STEP, dueIn30, fmtDate, Limit, MIN_DRAWDOWN,
   payTranches, requestDrawdown, sumOf, taInfFor, Tranche, TrancheStatus,
 } from '../services/business';
 import { useApp } from '../state/AppState';
@@ -18,6 +19,9 @@ import { ApplySheet, AvailLimit, EnhanceChip, EnhanceSheet } from '../components
 import { colors, radius, space, touch } from '../theme/tokens';
 import { haptic } from '../utils/haptics';
 import { inr } from '../utils/finance';
+import { askVoiceConfirm, voiceSay } from '../voice/voiceAsk';
+import { useVoiceDraft, voiceDraft } from '../voice/voiceDraft';
+import { clearVoiceFields, setVoiceFields } from '../voice/voiceOptions';
 
 /** Floating Zippy sits bottom-right: keep the last rows (and their Pay buttons) scrollable clear of it. */
 const ZIPPY_CLEARANCE = 96;
@@ -40,6 +44,34 @@ export default function TaInfScreen() {
   const [done, setDone] = useState<Done | null>(null);
 
   const [enhanceOpen, setEnhanceOpen] = useState(false);
+  /** v1.4.5 voice repay ("pay 80000" → Confirm): the amount-based plan the repay sheet shows (null = tranche picks). */
+  const [voicePlan, setVoicePlan] = useState<RepayPlan | null>(null);
+
+  // v1.4.5 voice: utilised / outstanding as the repay field (CONTRACT.md 2.1) so "pay 5 lakh" can offer the full amount.
+  const utilised = limit ? limit.utilised : null;
+  useFocusEffect(useCallback(() => {
+    if (utilised === null) return undefined;
+    const token = setVoiceFields([{ id: 'ta-repay', kind: 'amount', label: 'Repay amount', utilised }], 'TaInf');
+    return () => clearVoiceFields(token);
+  }, [utilised]));
+
+  // v1.4.5 voice: a CONFIRMED TA_REPAY opens the repay sheet pre-filled with the plan (oldest / overdue first,
+  // part-payment shown); ENHANCE_TA_LIMIT opens the Enhance sheet. Paying stays a Pay tap or a spoken "yes".
+  const draft = useVoiceDraft();
+  const focused = useIsFocused();
+  useEffect(() => {
+    if (!draft || !focused || !limit || (draft.filter !== 'repay' && draft.filter !== 'enhance')) return;
+    const d = voiceDraft.consume();
+    if (!d) return;
+    if (d.filter === 'enhance') { setEnhanceOpen(true); return; }
+    const want = d.slots.repayAll ? 'full' : d.slots.repayAmount;
+    if (want === undefined) return;
+    const plan = planRepay(limit.tranches, want);
+    if (plan.amount <= 0) { voiceSay('Nothing to repay.'); return; }
+    setSelected([]);
+    setVoicePlan(plan);
+    setRepayOpen(true);
+  }, [draft, focused, limit]);
 
   if (limit === null) return <AvailScreen dealerId={dealerId} dealerName={session?.name ?? ''} />;
   const title = limit?.name ?? (profile?.facilityType === 'INF' ? 'Inventory Funding' : 'Trade Advance');
@@ -60,7 +92,7 @@ export default function TaInfScreen() {
   const selTranches = limit.tranches.filter((t) => sel.includes(t.id));
   const selTotal = sumOf(selTranches);
   const toggle = (id: string) => { haptic.select(); setSelected((p) => (p.includes(id) ? p.filter((x) => x !== id) : [...p, id])); };
-  const payOne = (id: string) => { setSelected([id]); setRepayOpen(true); };
+  const payOne = (id: string) => { setVoicePlan(null); setSelected([id]); setRepayOpen(true); };
 
   const footer = sel.length > 0 ? (
     <View style={{ gap: space.xs }}>
@@ -70,7 +102,7 @@ export default function TaInfScreen() {
           <Text variant="label" color={colors.primary}>Clear</Text>
         </PressableScale>
       </View>
-      <Button label={`Repay ${plural(sel.length)} · ${inr(selTotal)}`} icon="cash-check" onPress={() => setRepayOpen(true)} />
+      <Button label={`Repay ${plural(sel.length)} · ${inr(selTotal)}`} icon="cash-check" onPress={() => { setVoicePlan(null); setRepayOpen(true); }} />
     </View>
   ) : isTA ? (
     <View style={{ gap: space.xs }}>
@@ -118,8 +150,20 @@ export default function TaInfScreen() {
         }} />}
       <EnhanceSheet visible={enhanceOpen} l={limit} onClose={() => setEnhanceOpen(false)}
         onSubmitted={(r) => updateTaInf(dealerId, (l) => (l.enhancement ? l : { ...l, enhancement: r }))} />
-      <RepaySheet visible={repayOpen} tranches={selTranches} onClose={() => setRepayOpen(false)}
+      <RepaySheet visible={repayOpen} tranches={selTranches} plan={voicePlan} onClose={() => { setRepayOpen(false); setVoicePlan(null); }}
         onConfirm={async (method) => {
+          if (voicePlan) {
+            // Voice amount plan: same payment call, then the part-payment aware update.
+            const ids = voicePlan.lines.map((x) => x.id);
+            const { utr } = await payTranches(ids, method);
+            let total = 0;
+            updateTaInf(dealerId, (l) => { const r = applyRepayAmount(l, voicePlan); total = r.total; return r.limit; });
+            haptic.success();
+            setVoicePlan(null);
+            setRepayOpen(false);
+            setDone({ kind: 'repay', amount: total, utr, count: ids.length });
+            return;
+          }
           const ids = selTranches.map((t) => t.id);
           const { utr } = await payTranches(ids, method);
           let total = 0;
@@ -339,23 +383,51 @@ function DisburseSheet({ visible, l, account, onClose, onDone }: {
   );
 }
 
-/** Confirm full repayment of the selected tranches (line items, total, mock UPI / net banking). */
-function RepaySheet({ visible, tranches, onClose, onConfirm }: {
-  visible: boolean; tranches: Tranche[]; onClose: () => void; onConfirm: (method: 'upi' | 'netbanking') => Promise<void>;
+/**
+ * Confirm full repayment of the selected tranches (line items, total, mock UPI / net banking). v1.4.5: or a voice
+ * amount plan (oldest / overdue first, the last tranche part-paid), which also asks a SPOKEN confirm: "Pay ₹80,000
+ * now? Say yes to pay." A voice "yes" runs the same onConfirm as the Pay button; "no" closes the sheet.
+ */
+function RepaySheet({ visible, tranches, plan, onClose, onConfirm }: {
+  visible: boolean; tranches: Tranche[]; plan?: RepayPlan | null; onClose: () => void; onConfirm: (method: 'upi' | 'netbanking') => Promise<void>;
 }) {
   const [method, setMethod] = useState<'upi' | 'netbanking'>('upi');
-  const total = sumOf(tranches);
+  const [paying, setPaying] = useState(false);
+  const total = plan ? plan.amount : sumOf(tranches);
+  const open = visible && (plan ? plan.amount > 0 : tranches.length > 0);
+  const payingRef = useRef(false);
+  const pay = async (m: 'upi' | 'netbanking') => {
+    if (payingRef.current) return;
+    payingRef.current = true; setPaying(true);
+    try { await onConfirm(m); } finally { payingRef.current = false; setPaying(false); }
+  };
+  const latest = useRef({ pay, method, onClose });
+  latest.current = { pay, method, onClose };
+  useEffect(() => {
+    if (!open || !plan) return undefined;
+    return askVoiceConfirm({
+      prompt: `Pay ${inr(plan.amount)} now? Say yes to pay.`,
+      yesWords: ['pay', 'repay', 'chuka', 'jama'],
+      onYes: () => { void latest.current.pay(latest.current.method); },
+      onNo: () => latest.current.onClose(),
+    });
+  }, [open, plan]);
+  const rows = plan
+    ? plan.lines.map((x) => ({ id: x.id, label: x.label, t: { due: x.due, status: x.status } as Tranche, amount: x.pay, note: x.part ? `Part payment of ${inr(x.pay)} · ${inr(x.owed - x.pay)} left` : undefined }))
+    : tranches.map((t) => ({ id: t.id, label: t.label, t, amount: t.amount, note: undefined as string | undefined }));
   return (
-    <Sheet visible={visible && tranches.length > 0} onClose={onClose} title={`Repay ${plural(tranches.length)}`} subtitle="Full repayment of each tranche"
-      footer={<Button label={`Pay ${inr(total)}`} icon="lock-outline" disabled={!tranches.length} onPress={() => onConfirm(method)} />}>
+    <Sheet visible={open} onClose={onClose} title={plan ? `Repay ${inr(plan.amount)}` : `Repay ${plural(tranches.length)}`}
+      subtitle={plan ? (plan.full ? 'Full repayment of every unpaid tranche' : 'Oldest and overdue tranches first') : 'Full repayment of each tranche'}
+      footer={<Button label={`Pay ${inr(total)}`} icon="lock-outline" disabled={!rows.length || paying} loading={paying} onPress={() => { void pay(method); }} />}>
       <View style={{ gap: space.xs }}>
-        {tranches.map((t) => (
-          <View key={t.id} style={{ flexDirection: 'row', alignItems: 'flex-start', gap: space.sm, borderBottomWidth: 1, borderBottomColor: colors.border, paddingBottom: space.xs }}>
+        {rows.map((r) => (
+          <View key={r.id} style={{ flexDirection: 'row', alignItems: 'flex-start', gap: space.sm, borderBottomWidth: 1, borderBottomColor: colors.border, paddingBottom: space.xs }}>
             <View style={{ flex: 1 }}>
-              <Text variant="label">{t.label}</Text>
-              <Text variant="caption" color={t.status === 'overdue' ? colors.danger : t.status === 'dueSoon' ? colors.warning : colors.textSecondary}>{dueText(t)}</Text>
+              <Text variant="label">{r.label}</Text>
+              <Text variant="caption" color={r.t.status === 'overdue' ? colors.danger : r.t.status === 'dueSoon' ? colors.warning : colors.textSecondary}>{dueText(r.t)}</Text>
+              {r.note && <Text variant="caption" color={colors.primary}>{r.note}</Text>}
             </View>
-            <Text variant="label">{inr(t.amount)}</Text>
+            <Text variant="label">{inr(r.amount)}</Text>
           </View>
         ))}
         <ReadOnlyRow label="Total" value={inr(total)} strong />
@@ -364,6 +436,7 @@ function RepaySheet({ visible, tranches, onClose, onConfirm }: {
         <Text variant="label">Pay with</Text>
         <Segmented value={method} onChange={setMethod} options={[{ value: 'upi', label: 'UPI', icon: 'qrcode' }, { value: 'netbanking', label: 'Net banking', icon: 'bank-outline' }]} />
         <Text variant="caption" color={colors.textSecondary}>{method === 'upi' ? 'Example: approve the collect request in your UPI app.' : 'Example: pay from your IDFC FIRST current account ••4321.'}</Text>
+        {plan && <Text variant="caption" color={colors.textSecondary}>Say “yes” to pay, or tap Pay.</Text>}
       </View>
     </Sheet>
   );

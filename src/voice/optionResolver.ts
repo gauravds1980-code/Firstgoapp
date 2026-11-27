@@ -20,7 +20,7 @@
  * Pure: no React Native imports.
  */
 import { amountBlocksNavigation, payIsNotMandate, vehicleTokens } from './intentMatcher';
-import { FIELD_METHODS, isFieldAnswer, LOAN_ASSET_NO_FIELD_TEXT, LOAN_FIELD_ID, LOAN_NO_FIELD_TEXT, resolveLoanAmount } from './fieldResolver';
+import { FIELD_METHODS, isFieldAnswer, LOAN_ASSET_NO_FIELD_TEXT, LOAN_FIELD_ID, LOAN_NO_FIELD_TEXT, resolveEnhance, resolveLoanAmount, resolveTaRepay } from './fieldResolver';
 import { parseResponse } from './sttClient';
 import type { CommandContext, CommandResponse, IntentCandidate, VoiceOption } from './types';
 import { planTarget } from './voiceLogic';
@@ -242,9 +242,16 @@ export async function serverOrOption(
  * The server stays first whenever it answers; this is the offline path and the navigation guard below.
  */
 export function resolveOnPhone(text: string, ctx: Pick<CommandContext, 'screen' | 'options' | 'fields' | 'expect'>, confidence = 1): CommandResponse | null {
-  if (!text?.trim()) return null;
+  if (!text?.trim() || ctx.expect === 'otp') return null;
+  // TA "How much?" was asked: the next bare amount on TaInf is the repay amount.
+  const amountTurn = ctx.expect === 'amount';
+  const repay = resolveTaRepay(text, ctx.screen, ctx.fields, confidence, amountTurn);
+  if (repay) return repay;
+  if (amountTurn) return null;
   const loan = resolveLoanAmount(text, getVoiceField(LOAN_FIELD_ID, ctx.fields), ctx.screen, confidence);
   if (loan) return loan;
+  const enhance = resolveEnhance(text, ctx.screen, confidence);
+  if (enhance) return enhance;
   return resolveScreenOption(text, ctx.options, confidence);
 }
 

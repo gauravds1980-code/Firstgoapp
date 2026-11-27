@@ -14,7 +14,7 @@ import { isParallelBroken, isParallelClash, markParallelBroken, parallelDiagText
 import { isReadingOut, playReply } from './piper';
 import { playVoiceCue } from './playVoiceCue';
 import { liveTextFromPartial } from './serverStream';
-import { getSttProvider, routeFailureKind } from './sttClient';
+import { getSttProvider, parseResponse, routeFailureKind } from './sttClient';
 import {
   VoiceError, voiceErrorMessage, type AssistantActionName, type CommandContext, type CommandResponse, type IntentCandidate, type NormalizedField,
   type VoiceExpect, type VoiceLive, type VoiceUiPhase,
@@ -30,6 +30,7 @@ import {
 import { getVoiceOptions } from './voiceOptions';
 import { guardAnswer, NO_CONNECTION, offlineReading, offlineVerdict, optionAsConfirm, resolveOnPhone, serverOrOption } from './optionResolver';
 import { isFieldAnswer } from './fieldResolver';
+import { answerPending, parseYesNo, subscribeVoiceAsk } from './voiceAsk';
 import { getVoiceSettings, subscribeVoiceSettings } from './voiceSettings';
 import { captureUndo, runUndo, type UndoRecord } from './voiceUndo';
 import { cueKindFor, replyMode, type VoiceCueKind } from './voiceCues';
@@ -109,6 +110,8 @@ type Turn = {
   restarts?: number;
   /** v1.4.5: the current recogniser session emitted its 'end'. */
   asrEnded?: boolean;
+  /** v1.4.5: the voice Confirm card that was open when this turn started (a spoken "yes" / "no" answers it). */
+  prevPreview?: VoicePreview | null;
 };
 
 /**
@@ -146,6 +149,8 @@ export function useVoiceCommand({ readOut }: {
   const turnRef = useRef<Turn | null>(null);
   const previewRef = useRef<VoicePreview | null>(null);
   const previewTurn = useRef<number | null>(null);
+  /** v1.4.5: the last answer asked for a value ("How much?" → expect 'amount' on the next turn). */
+  const expectNextRef = useRef<{ expect: VoiceExpect; screen?: string; at: number } | null>(null);
   const toastRef = useRef<VoiceToast | null>(null);
   const undoRef = useRef<{ id: number; record: UndoRecord } | null>(null);
   const altRef = useRef<CommandResponse | null>(null);
@@ -165,6 +170,16 @@ export function useVoiceCommand({ readOut }: {
   const setToast = useCallback((t: VoiceToast | null) => { toastRef.current = t; setToastState(t); }, []);
 
   useEffect(() => { void warmDeviceAsr(); }, []);
+
+  // v1.4.5 voiceAsk: a screen's spoken question ("Pay ₹80,000 now? Say yes to pay.") or line ("That OTP didn't work…")
+  // is shown as the info banner and read out (Piper with spoken replies on, else the confirm cue).
+  useEffect(() => subscribeVoiceAsk((e) => {
+    if (e.kind === 'ask') { setInfo(e.q.prompt); void stopSpeaking().then(() => voiceRespond({ text: e.q.prompt, cue: 'confirm' })).catch(() => {}); return; }
+    if (e.kind === 'clear') { setInfo(null); return; }
+    setInfo(e.text);
+    void stopSpeaking().then(() => voiceRespond({ text: e.text, cue: e.cue === 'error' ? 'notUnderstood' : 'confirm' })).catch(() => {});
+    if (e.cue === 'error') haptic.error();
+  }), []);
   useEffect(() => registerTurnStreams(streams), [streams]);
   // v1.4.2: the phone recognizer gets another chance when the dealer toggles it in Settings, or on the next
   // app foreground after it was paused for a non-permission reason (no app restart needed).
@@ -264,6 +279,7 @@ export function useVoiceCommand({ readOut }: {
     // v1.4.5: every answer (server, Whisper check, phone) — an amount never navigates, "pay …" is never the mandate.
     if (!t.otp) command = guardAnswer(command, command.transcript, t.ctx);
     t.result = command;
+    expectNextRef.current = command.expectNext ? { expect: command.expectNext, screen: t.ctx.screen, at: Date.now() } : null;
     setThinking(false);
     voiceMetrics.tag(t.metric, { path: how.path, matcher: how.matcher });
     // v1.4.2: a server / Whisper reading replaces the phone's words in the pill and the live transcript.
@@ -386,6 +402,38 @@ export function useVoiceCommand({ readOut }: {
   }, [onCheck]);
 
   /**
+   * v1.4.5 spoken yes / no: answers the screen's open voice question (voiceAsk: "Pay ₹80,000 now? Say yes to pay.")
+   * or the Confirm card that was open when the dealer pressed the mic. A "yes" runs the same code path as the button.
+   * Never on an OTP turn. Returns true when the turn was an answer (nothing else to do).
+   */
+  const answerTurn = useCallback((id: number, text: string): boolean => {
+    const t = turnRef.current;
+    if (!t || t.id !== id || t.otp) return false;
+    const done = (note: string) => {
+      t.stage = 'confirmed';
+      setThinking(false); setListening(false); setInfo(null);
+      const said = parseResponse({ transcript: text, confidence: 1, intent: note.endsWith('yes') ? 'VOICE_YES' : 'VOICE_NO', score: 1, status: 'ok', engine: 'device', method: 'yes_no' });
+      voiceMetrics.tag(t.metric, { note }); voiceMetrics.end(t.metric, { outcome: 'answered' }); logDelivered(t, said, 'device', true);
+    };
+    const a = answerPending(text);
+    if (a) {
+      done(`voice-${a}`);
+      haptic.select();
+      if (a === 'no') voiceRespond({ text: 'Okay, cancelled.', cue: cueKindFor({ kind: 'cancelled' }) });
+      return true;
+    }
+    const p = t.prevPreview;
+    if (!p || p.plan.kind === 'none' || p.plan.kind === 'blocked' || (p.command.status ?? 'ok') !== 'ok') return false;
+    const yn = parseYesNo(text);
+    if (!yn) return false;
+    t.prevPreview = null;
+    done(`card-${yn}`);
+    if (yn === 'yes') runConfirmed(p.command);
+    else voiceRespond({ text: 'Okay, cancelled.', cue: cueKindFor({ kind: 'cancelled' }) });
+    return true;
+  }, [runConfirmed]);
+
+  /**
    * Device / typed text → server text path (slots, numbers, OTP, options) or the local matcher.
    * `local`: the already computed local reading. `guard` (confidence gate, shaky phone text and no usable
    * Whisper): the server's text reading may act on its own only when it is itself sure (status ok and
@@ -395,6 +443,7 @@ export function useVoiceCommand({ readOut }: {
     const t = turnRef.current;
     if (!t || t.id !== id) return;
     const ctx = t.ctx;
+    if (via === 'typed' && answerTurn(id, text)) return;
     const local = opts.local ?? localCommand(text, matchCommand(text), confidence);
     const matcher = (local.matcher === 'keyword' ? 'keyword' : local.matcher === 'fuzzy' ? 'fuzzy' : 'none') as TurnMatcher;
     const serverText = needsServerText(text, ctx) || local.status === 'retry';
@@ -423,7 +472,7 @@ export function useVoiceCommand({ readOut }: {
     // The server stays first; a FULL chip match only stops a dead tunnel from holding the turn (serverOrOption),
     // and any chip answer is the offline fallback below. Shaky text (guard) never auto-acts on it.
     // v1.4.5: also the screen's numeric fields (loan amount on Asset, TA repay) and customer rows (resolveOnPhone).
-    const option = ctx.expect ? null : resolveOnPhone(text, ctx, confidence);
+    const option = ctx.expect && ctx.expect !== 'amount' ? null : resolveOnPhone(text, ctx, confidence);
     const ask = () => getSttProvider().text(text, ctx, turnExtras(t, 'server', { skipTts: true }));
     try {
       const got = await serverOrOption(ask, opts.guard ? null : option);
@@ -446,7 +495,7 @@ export function useVoiceCommand({ readOut }: {
       // Server unreachable: the on-device reading still works for plain commands (never for numbers / OTP).
       // On a screen with chips the phone resolves them itself ("extreme 125 r" → Xtreme 125R) instead of
       // "Sorry, say that again" (fix-xtreme-select).
-      if (!ctx.expect) {
+      if (!ctx.expect || ctx.expect === 'amount') {
         const off = offlineReading(local, option);
         if (off === option) voiceMetrics.tag(t.metric, { note: 'option:offline' });
         // v1.4.5: no route at all and nothing sure on the phone → "No connection" instead of a fuzzy guess.
@@ -454,7 +503,7 @@ export function useVoiceCommand({ readOut }: {
         deliver(id, off === option && opts.guard ? optionAsConfirm(off) : off, { path: 'device', matcher: off === option ? 'keyword' : matcher });
       } else fail(id, e);
     }
-  }, [deliver, fail, noConnection]);
+  }, [deliver, fail, noConnection, answerTurn]);
 
   /**
    * The recognizer's final text for turn `id`. `rawConfidence` is the recogniser's own value (-1 / 0 =
@@ -479,6 +528,7 @@ export function useVoiceCommand({ readOut }: {
     if (t.wantCheck) t.timers.push(setTimeout(() => setLive((l) => (l && current(id) ? { ...l, checking: false } : l)), 8000));
     const conf = normalizeAsrConfidence(rawConfidence, Platform.OS);
     noteDeviceText(t, text, conf);
+    if (answerTurn(id, text)) return;
     // The matcher saw 0.8 for "unknown" before v1.4.2; keep that so its behaviour is unchanged.
     const matcherConf = conf ?? 0.8;
     if (needsServerText(text, t.ctx)) {
@@ -530,7 +580,7 @@ export function useVoiceCommand({ readOut }: {
       if (offlineVerdict(g.command, voiceRoutes.allDown()) === 'no_connection') { noConnection(id); return; }
       deliver(id, g.command, { path: 'device', matcher });
     });
-  }, [fail, noConnection, handleText, startCheck, deliver]);
+  }, [fail, noConnection, handleText, startCheck, deliver, answerTurn]);
 
   /** Server path: record → POST /command (skipTts) → deliver. */
   const sendRecording = useCallback(async (id: number) => {
@@ -552,6 +602,7 @@ export function useVoiceCommand({ readOut }: {
         command = await p;
       } else command = await getSttProvider().command(r.base64, r.mimeType, t.ctx, turnExtras(t, 'server', { skipTts: true }));
       if (!current(id)) return;
+      if (!isOtpCommand(command) && command.transcript.trim() && answerTurn(id, command.transcript)) { setLive(null); return; }
       voiceMetrics.mark(t.metric, 'finalText');
       setLive(command.transcript.trim() ? { text: isOtpCommand(command) || t.otp ? maskOtp(6) : command.transcript, final: true, checking: false, source: 'server', turn: id } : null);
       deliver(id, command, { path: 'server', matcher: command.matcher === 'labse' || command.method === 'semantic' ? 'labse' : 'server' });
@@ -560,7 +611,7 @@ export function useVoiceCommand({ readOut }: {
     } finally {
       if (current(id)) setThinking(false);
     }
-  }, [ptt.pressOut, pcm.stop, deliver, fail]);
+  }, [ptt.pressOut, pcm.stop, deliver, fail, answerTurn]);
 
   /** Start a turn (press-in, or a hands-free tap). Visual state flips synchronously — before permissions resolve. */
   const beginTurn = useCallback((pressedAt: number = now()) => {
@@ -576,7 +627,11 @@ export function useVoiceCommand({ readOut }: {
     }
     const id = ++req.current;
     const s = getVoiceSettings();
-    const ctx = currentCommandContext();
+    let ctx = currentCommandContext();
+    // v1.4.5 TA "How much?": the next turn on the same screen is sent as expect 'amount' (≤ 60 s).
+    const ask = expectNextRef.current;
+    expectNextRef.current = null;
+    if (ask && !ctx.expect && ask.screen === ctx.screen && Date.now() - ask.at < 60_000) ctx = { ...ctx, expect: ask.expect };
     const lang = recognizerLang(s.locale);
     const sup = deviceAsrSupport(lang);
     const why = explainAsrPath({ platform: Platform.OS, flagOn: s.onDeviceAsr, moduleLoaded: sup.moduleLoaded, recognitionAvailable: sup.available, disabledThisSession: deviceOff.current, disabledBy: deviceOffBy.current });
@@ -587,7 +642,7 @@ export function useVoiceCommand({ readOut }: {
     const t: Turn = {
       id, metric, mode: s.mode, path, ctx, otp, pressedAt, released: false, asr: null, partial: '', handled: false, result: null, stage: 'nothing',
       toastId: null, audioUri: null, checkStarted: false, wantCheck: path === 'device' && !otp && sup.canRecord, timers: [],
-      partials: [], gate: 'none', gateResolve: null,
+      partials: [], gate: 'none', gateResolve: null, prevPreview: previewRef.current,
     };
     if (path === 'device') t.check = new TurnCheck((r) => onCheck(id, r));
     turnRef.current = t;

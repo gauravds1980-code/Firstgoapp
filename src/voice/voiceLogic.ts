@@ -265,6 +265,14 @@ const CLEAR_AUTO = { autoExecute: undefined, confidenceBand: undefined, autoReas
 
 /** Re-stage a clarify command with the candidate the dealer picked (Confirm still required). */
 export function withCandidate(cmd: CommandResponse, c: IntentCandidate): CommandResponse {
+  // v1.4.5: a candidate carrying its own navigate action (TA "Repay the full ₹4,50,000") stages exactly that.
+  if (c.action && c.action.type === 'navigate') {
+    return {
+      ...cmd, status: 'ok', intent: c.intent, score: c.score, matchedPhrase: c.phrase, candidates: undefined, ...CLEAR_AUTO,
+      action: c.action, ...(c.slots ? { slots: c.slots } : {}),
+      ...(c.intent === 'TA_REPAY' ? { responseText: `${c.phrase.replace(/[?.]$/, '')} on Trade Advance?`.replace(' on Trade Advance on Trade Advance', ' on Trade Advance') } : {}),
+    };
+  }
   if (c.option) {
     const o = c.option;
     const intent = SELECT_INTENTS.has(c.intent) ? c.intent : o.kind === 'vehicle_model' ? 'SELECT_VEHICLE_MODEL' : 'SELECT_OPTION';

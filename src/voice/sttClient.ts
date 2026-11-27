@@ -54,9 +54,13 @@ function parseCandidates(v: unknown): IntentCandidate[] | undefined {
   if (!Array.isArray(v)) return undefined;
   const out = v.filter(isObj).filter((c) => typeof c.intent === 'string').map((c): IntentCandidate => {
     const option = parseOption(c.option);
+    const action = isObj(c.action) ? parseAction(c.action) : undefined;
+    const slots = isObj(c.slots) ? parseResponse({ slots: c.slots }).slots : undefined;
     return {
       intent: String(c.intent), phrase: str(c.phrase) ?? '', score: typeof c.score === 'number' ? c.score : 0,
       ...(option ? { option } : {}),
+      ...(action && action.type !== 'none' ? { action } : {}),
+      ...(slots && Object.keys(slots).length ? { slots } : {}),
     };
   });
   return out.length ? out : undefined;
@@ -159,6 +163,8 @@ export function parseResponse(body: unknown): CommandResponse {
     ...(BANDS.includes(b.confidenceBand as ConfidenceBand) ? { confidenceBand: b.confidenceBand as ConfidenceBand } : {}),
     ...(typeof b.autoReason === 'string' ? { autoReason: b.autoReason } : {}),
     ...(typeof b.matcher === 'string' ? { matcher: b.matcher } : {}),
+    ...(b.expectNext === 'amount' || b.expectNext === 'otp' || b.expectNext === 'phone' || b.expectNext === 'digits' ? { expectNext: b.expectNext } : {}),
+    ...(b.otp === true ? { otp: true } : {}),
   };
 }
 
