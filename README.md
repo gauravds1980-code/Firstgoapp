@@ -2,7 +2,7 @@
 
 Dealer first go app.
 
-**Current version: v1.4.1** (versionCode 18) — Proposal B white action tiles with Phosphor icons and live hero numbers; Zippy docks by default on Portfolio, Cases, Payouts and TA/INF. Voice from v1.4.0 is unchanged. See [VOICE.md](VOICE.md).
+**Current version: v1.4.2** (versionCode 19) — Zippy voice gets live words from the phone recogniser (with service fallback), a confidence gate that waits briefly for Whisper on shaky results or asks "Did you mean…", and short non-verbal cues; spoken Piper replies are behind `voice.spokenReplies` (off by default). See [VOICE.md](VOICE.md).
 
 FIRSTgo v1.2.0 is the IDFC FIRST Bank dealer-side vehicle loan origination prototype for the bank's wheels business (two-wheeler, car and commercial vehicle). Dealers log in, pull a pre-qualified offer (scan the customer’s QR or search by mobile), and walk a new-vehicle journey through KYC, mandate, agreement, and disbursal. All data is mock. There are no real bank APIs — the integrations in `src/services/` are typed stubs.
 
