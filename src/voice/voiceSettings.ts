@@ -15,6 +15,7 @@ import { defaultOnDeviceAsr, type TalkMode, type VoiceLocale } from './voiceMode
  *   primary path (live words, no upload wait). Default ON on native, OFF on web. When off or
  *   unavailable the app records and sends the clip to the voice server, as before.
  * metricsLog (v1.4.0, dev flag) — print one `[voice-metrics]` line per turn to the console.
+ * debugAsr (v1.4.2) — show one voice debug line under the live pill (which ASR path, why). Release builds too.
  *
  * Kept in memory (sync reads for the voice hook) and mirrored to secureStorage (Keychain / Keystore on
  * device, localStorage on web) — the app already ships expo-secure-store, so no new native module.
@@ -25,6 +26,7 @@ export type VoiceSettings = {
   locale: VoiceLocale;
   onDeviceAsr: boolean;
   metricsLog: boolean;
+  debugAsr: boolean;
 };
 
 const KEYS: Record<keyof VoiceSettings, string> = {
@@ -33,6 +35,7 @@ const KEYS: Record<keyof VoiceSettings, string> = {
   locale: 'firstgo.voice.locale',
   onDeviceAsr: 'firstgo.voice.onDeviceAsr',
   metricsLog: 'firstgo.voice.metricsLog',
+  debugAsr: 'firstgo.voice.debugAsr',
 };
 
 export const DEFAULT_VOICE_SETTINGS: VoiceSettings = {
@@ -41,6 +44,7 @@ export const DEFAULT_VOICE_SETTINGS: VoiceSettings = {
   locale: 'en-IN',
   onDeviceAsr: defaultOnDeviceAsr(Platform.OS),
   metricsLog: false,
+  debugAsr: false,
 };
 
 let settings: VoiceSettings = { ...DEFAULT_VOICE_SETTINGS };
@@ -91,6 +95,7 @@ export async function loadVoiceSettings(): Promise<void> {
 }
 
 const subscribe = (l: () => void) => { listeners.add(l); return () => { listeners.delete(l); }; };
+export const subscribeVoiceSettings = subscribe;
 
 export function useVoiceSettings(): VoiceSettings {
   return useSyncExternalStore(subscribe, getVoiceSettings, getVoiceSettings);

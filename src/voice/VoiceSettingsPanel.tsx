@@ -52,6 +52,7 @@ export function VoiceSettingsPanel() {
     : !sup.moduleLoaded ? 'Not in this build — the voice server is used.'
     : !sup.available ? 'No speech service on this phone — the voice server is used.'
     : sup.onDevice ? 'Works offline on this phone. The server double-checks in the background.'
+    : sup.service && sup.service !== 'default' ? 'Uses the Google speech service on this phone. The server double-checks in the background.'
     : 'Uses the phone’s recognizer. The server double-checks in the background.';
   const summary = showStats ? voiceMetrics.summary() : null;
   const turns = voiceMetrics.turns();
@@ -109,6 +110,16 @@ export function VoiceSettingsPanel() {
             <PressableScale onPress={() => { voiceMetrics.reset(); refresh(); }} accessibilityRole="button" accessibilityLabel="Reset stats" style={{ minHeight: touch.min, justifyContent: 'center' }}>
               <Text variant="label" color={colors.primary}>Reset</Text>
             </PressableScale>
+          </View>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
+            <View style={{ flex: 1, gap: 2 }}>
+              <Text variant="caption" color={colors.text}>Show voice debug line</Text>
+              <Text variant="caption" color={colors.textMuted}>One line under the live words: which recognizer was used and why.</Text>
+            </View>
+            <ZippyAvoid>
+              <Switch value={s.debugAsr} onValueChange={(on) => setVoiceSetting('debugAsr', on)} accessibilityLabel="Show voice debug line"
+                trackColor={{ false: colors.borderStrong, true: colors.primary }} thumbColor={colors.surface} ios_backgroundColor={colors.borderStrong} />
+            </ZippyAvoid>
           </View>
           {SHOW_DEV_UI && (
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}>

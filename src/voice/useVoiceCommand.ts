@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Platform } from 'react-native';
+import { AppState, Platform } from 'react-native';
 import { File } from 'expo-file-system';
 import { haptic } from '../utils/haptics';
 import { applyCommand, planCommand, ROUTE_LABEL, stopSpeaking, type ApplyOutcome } from './applyCommand';
 import { PTT_MAX_HOLD_MS, PTT_MIN_HOLD_MS } from './config';
-import { deviceAsrPermission, deviceAsrSupport, startDeviceAsr, warmDeviceAsr, type DeviceAsrHandle } from './deviceAsr';
+import { countAsrPartial, markAsrStarted, resetAsrTurn, updateAsrDiag } from './asrDiag';
+import { deviceAsrPermission, deviceAsrSupport, markOnDeviceBroken, markPersistBroken, startDeviceAsr, warmDeviceAsr, type DeviceAsrHandle } from './deviceAsr';
 import { chooseCandidate, localCommand, matchCommand, needsServerText } from './intentMatcher';
 import { isReadingOut, playReply } from './piper';
 import { getSttProvider } from './sttClient';
@@ -17,10 +18,10 @@ import { currentCommandContext } from './voiceContext';
 import { autoToastText, isOtpCommand, maskOtp, planTarget, shouldAutoExecute, undoSlotsFor, withTypedValue } from './voiceLogic';
 import { voiceMetrics, type TurnMatcher, type TurnPath } from './voiceMetrics';
 import {
-  chooseAsrPath, classifyAsrError, contextualStrings, didYouMeanFrom, oneTapActs, reconcile, recognizerLang, type AsrPath, type TalkMode, type TurnStage,
+  classifyAsrError, explainAsrPath, contextualStrings, didYouMeanFrom, oneTapActs, reconcile, recognizerLang, type AsrPath, type TalkMode, type TurnStage,
 } from './voiceMode';
 import { getVoiceOptions } from './voiceOptions';
-import { getVoiceSettings } from './voiceSettings';
+import { getVoiceSettings, subscribeVoiceSettings } from './voiceSettings';
 import { captureUndo, runUndo, type UndoRecord } from './voiceUndo';
 
 /** `expect` is what the screen asked for when the clip was sent (used for "Type it instead" with no row). */
@@ -106,6 +107,7 @@ export function useVoiceCommand({ readOut }: {
   const altRef = useRef<CommandResponse | null>(null);
   const deviceOff = useRef(false);
   const deviceFails = useRef(0);
+  const deviceOffBy = useRef<'permission' | 'error'>('error');
   const readOutRef = useRef(readOut);
   readOutRef.current = readOut;
 
@@ -117,6 +119,19 @@ export function useVoiceCommand({ readOut }: {
   const setToast = useCallback((t: VoiceToast | null) => { toastRef.current = t; setToastState(t); }, []);
 
   useEffect(() => { void warmDeviceAsr(); }, []);
+  // v1.4.2: the phone recognizer gets another chance when the dealer toggles it in Settings, or on the next
+  // app foreground after it was paused for a non-permission reason (no app restart needed).
+  useEffect(() => {
+    let flag = getVoiceSettings().onDeviceAsr;
+    const unsub = subscribeVoiceSettings(() => {
+      const next = getVoiceSettings().onDeviceAsr;
+      if (next !== flag) { flag = next; deviceOff.current = false; deviceFails.current = 0; deviceOffBy.current = 'error'; }
+    });
+    const sub = AppState.addEventListener('change', (st) => {
+      if (st === 'active' && deviceOff.current && deviceOffBy.current !== 'permission') { deviceOff.current = false; deviceFails.current = 0; }
+    });
+    return () => { unsub(); sub.remove(); };
+  }, []);
   // One `[voice-metrics]` console line per turn in dev builds or with the metricsLog dev flag (never a transcript).
   useEffect(() => { voiceMetrics.setLogger((l) => { if (__DEV__ || getVoiceSettings().metricsLog) console.log(l); }); }, []);
 
@@ -345,7 +360,8 @@ export function useVoiceCommand({ readOut }: {
     const ctx = currentCommandContext();
     const lang = recognizerLang(s.locale);
     const sup = deviceAsrSupport(lang);
-    const path = chooseAsrPath({ platform: Platform.OS, flagOn: s.onDeviceAsr, moduleLoaded: sup.moduleLoaded, recognitionAvailable: sup.available, disabledThisSession: deviceOff.current });
+    const why = explainAsrPath({ platform: Platform.OS, flagOn: s.onDeviceAsr, moduleLoaded: sup.moduleLoaded, recognitionAvailable: sup.available, disabledThisSession: deviceOff.current, disabledBy: deviceOffBy.current });
+    const path = why.path; resetAsrTurn(path, why.reason);
     const otp = ctx.expect === 'otp';
     const metric = voiceMetrics.start({ mode: s.mode, path: path === 'device' ? 'device' : 'server' }, pressedAt);
     const t: Turn = {
@@ -376,7 +392,8 @@ export function useVoiceCommand({ readOut }: {
         if (!current(id)) return;
         if (perm !== 'granted') {
           // Speech recognition refused (iOS asks separately): the server path still works with the mic alone.
-          deviceOff.current = true;
+          deviceOff.current = true; deviceOffBy.current = 'permission';
+          updateAsrDiag({ lastError: 'not-allowed' });
           setListening(false); setLive(null);
           setInfo('Using the voice server. Hold the mic again to talk.');
           voiceMetrics.end(metric, { outcome: 'permission' });
@@ -398,6 +415,7 @@ export function useVoiceCommand({ readOut }: {
         return;
       }
       const names = getVoiceOptions(ctx.screen).map((o) => o.label);
+      const startedAt = now();
       t.asr = startDeviceAsr({
         locale: s.locale,
         contextualStrings: contextualStrings(names),
@@ -406,6 +424,7 @@ export function useVoiceCommand({ readOut }: {
         onPartial: (text) => {
           if (!current(id) || t.handled) return;
           t.partial = text;
+          countAsrPartial(now());
           setLive({ text: t.otp ? maskOtp(text.replace(/\D/g, '').length) : text, final: false, checking: false });
         },
         onSpeechEnd: () => { if (current(id) && t.mode === 'handsfree' && !t.released) { t.released = true; voiceMetrics.mark(metric, 'release'); } },
@@ -415,23 +434,34 @@ export function useVoiceCommand({ readOut }: {
           t.audioUri = uri;
           if (t.handled) startCheck(id);
         },
-        onError: (code) => {
+        onError: (code, _msg, info) => {
           if (!current(id) || t.handled) return;
-          const kind = classifyAsrError(code);
+          updateAsrDiag({ service: info.service, onDevice: info.onDeviceRequested, persist: info.persistRequested, lastError: code });
+          const kind = classifyAsrError(code, info);
           if (kind === 'cancelled') return;
           t.handled = true;
           clearTurnTimers(t);
           setListening(false);
           if (kind === 'no_speech') { setLive(null); setError(voiceErrorMessage(new VoiceError('no_speech'))); voiceMetrics.end(metric, { outcome: 'no_speech' }); return; }
-          if (kind === 'disable' || kind === 'permission') deviceOff.current = true;
-          else if (++deviceFails.current >= MAX_DEVICE_FAILURES) deviceOff.current = true;
+          if (kind === 'retry_network' || kind === 'drop_persist') {
+            // On-device model missing / audio copy refused: next turn uses the network recognizer / no copy. Not a failure.
+            if (kind === 'retry_network') markOnDeviceBroken(recognizerLang(s.locale)); else markPersistBroken();
+            setLive(null);
+            setInfo('Couldn’t hear that clearly. Hold the mic and try again.');
+            voiceMetrics.end(metric, { outcome: `asr_${kind}` });
+            return;
+          }
+          if (kind === 'permission') { deviceOff.current = true; deviceOffBy.current = 'permission'; }
+          else if (kind === 'disable' || ++deviceFails.current >= MAX_DEVICE_FAILURES) { deviceOff.current = true; deviceOffBy.current = 'error'; }
           setLive(null);
           setInfo(deviceOff.current ? 'Phone speech recognition isn’t available here. Using the voice server — hold the mic again.' : 'Couldn’t hear that clearly. Hold the mic and try again.');
           voiceMetrics.end(metric, { outcome: `asr_${kind}` });
         },
         onEnd: () => { if (current(id) && !t.handled) setListening(false); },
       });
-      if (!t.asr) { deviceOff.current = true; return; }
+      // start() threw: onError already classified it (e.g. drop_persist). Only a missing module disables here.
+      if (!t.asr) { if (!t.handled) { deviceOff.current = true; deviceOffBy.current = 'error'; } return; }
+      markAsrStarted({ service: t.asr.info.service, onDevice: t.asr.info.onDeviceRequested, persist: t.asr.info.persistRequested }, startedAt);
       // Cap: 15 s. Hands-free otherwise ends at the recognizer's end-of-speech.
       t.timers.push(setTimeout(() => { if (current(id) && !t.handled) t.asr?.stop(); }, PTT_MAX_HOLD_MS));
     })();
