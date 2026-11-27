@@ -1,5 +1,61 @@
 # Zippy voice commands
 
+## v1.4.5 — amounts, loan amount, TA repay, hands-off e-sign OTP, RC rows by name
+
+Server contract: `/workspace/v145-notes/CONTRACT.md` (server branch v145). The phone mirrors each server rule so the
+same answer comes back when the tunnel is down (`optionResolver.resolveOnPhone`, the offline reading), and
+`guardAnswer` runs on every delivered answer (server, Whisper check, phone).
+
+**Amounts** (`amountParse.ts`, mirror of the server's `amounts.find_amount`): 1 lakh / one lakh / ek lakh / एक लाख,
+1.2 lakh = ₹1,20,000, dedh / sava / dhai / saade / paune lakh, 95k, 80 hazaar, 2.5L, 1 lakh 20 thousand,
+1,10,000 (comma grouping is always money, never a PIN code). Tenures ("24 months"), model numbers ("Xtreme 125R")
+and 10-digit runs are not amounts. An amount phrase never navigates (no START_NEW_LOAN / "Want a loan" / any
+journey) unless a start verb was said ("start a new loan of 1 lakh"); "pay …" never suggests Auto pay.
+
+**Fields** (`voiceOptions.setVoiceFields`, sent as `fields`): Asset `loan-amount` {min = product minLoan, max =
+maxLoan(), step = loanStep, value, emi, tenure}; TaInf `ta-repay` {utilised}. Route-scoped, cleared on blur.
+
+**Loan amount** (SET_LOAN_AMOUNT, `fieldResolver.resolveLoanAmount`): "loan amount 1 lakh" / "loan 1 lakh" /
+"set loan amount to 80000" / "1 lakh ka loan" set the slider at once (toast "Loan amount ₹1,00,000" + Undo);
+a bare amount ("one lakh", "95 thousand", "1,10,000") asks "Set loan amount to ₹…?" first; rounded to the step;
+over / under the range: "₹2,00,000 is above the limit of ₹1,50,000. Set ₹1,50,000?" (one-tap). Off the vehicle
+screen: "You can set the loan amount on the vehicle screen." Never Continue, never a down payment.
+
+**TA repay** (TA_REPAY, `fieldResolver.resolveTaRepay`, `business.planRepay` / `applyRepayAmount`): "pay 80000",
+"repay 80k", "pay full", "80 hazaar jama karo", "poora chuka do" → ALWAYS the Confirm card "Repay ₹80,000 on Trade
+Advance?" → the repay sheet opens pre-filled with the plan (overdue / oldest first, the last tranche part-paid and
+shown) and asks by voice "Pay ₹80,000 now? Say yes to pay." A spoken yes runs the same code as the Pay button (still
+there); no / cancel closes. Over utilised → "Repay the full ₹4,50,000?"; nothing utilised → "Nothing to repay.";
+"pay" alone → "How much?" (the next turn on TaInf is sent with expect `amount`). "auto pay" is still the mandate.
+"enhance my limit" / "limit badhao" opens the Enhance sheet (submit stays a tap).
+
+**Spoken yes / no** (`voiceAsk.ts`, generic, reuse it for any final submit): a screen calls
+`askVoiceConfirm({ prompt, onYes, onNo })`; the hook shows + reads the prompt (Piper with spoken replies on, else
+the confirm cue) and reads the dealer's next turn first — yes / haan / ok / "yes pay" → onYes, no / nahi / cancel →
+onNo, anything else is a normal command. The same yes / no answers a voice Confirm card that was open at press.
+`voiceSay(text)` makes the session say a line (OTP retry).
+
+**E-sign OTP — fully hands-off** (requirement change, Gaurav; `otpParse.ts`): Esign is an OTP screen
+(`expectFor` = 'otp'): pill / sheet / transcript masked (••••••), no Whisper second check, no parallel stream, no
+/log, nothing in the offline queue in clear. Exactly 6 digits in one turn (digits, spaced, words, double / triple,
+Hinglish, Devanagari words + numerals, pairs "12 34 56" / "twelve thirty four fifty six"), from the server or the
+phone's own parse (offline works) → the boxes are filled and verified at once through the screen's own verify():
+no Confirm card, no "Did you mean", no tap; only "OTP entered, verifying" is shown / spoken. Verify fails → the boxes
+are cleared and "That OTP didn't work. Say the 6 digits again." Fewer / more digits → "Say all 6 digits or type
+them." and nothing is filled. DealerOtp / SearchMobile (OTP stage) keep fill-only (toast + Undo, the dealer taps
+Verify) with the same parser and exact-6 rule.
+
+**RC pendency rows** (`customerMatch.ts`, `optionResolver.resolveCustomer`): RcPendency registers its rows as
+`kind: 'customer'` options {name, loanNo, vehicle, status, regNo}. "update Vikram Rao", "Vikram Rao RC",
+"update Vikram Rau" (fuzzy surname within the same first name), "upload RC for Vikram Rao" open that row exactly like
+a tap ("Open Vikram Rao's RC?", Undo closes it; upload / submit stay taps). Two Vikrams → "Vikram Rao or Vikram
+Singh?"; "update Sanjay Pawar" → "Sanjay Pawar is not in pending RCs." Cases / Portfolio rows are not tappable, so
+they register nothing.
+
+Tests: `amountParse`, `loanAmount`, `taRepay`, `otpParse`, `rcPendency`, `v145Regression` (every RCA phrase through
+the server-answer and offline paths), `services/repayPlan`. The command catalogue is regenerated with
+`wt-v145-server/scripts/export_commands.py <app>` from the server's committed tree.
+
 ## v1.4.5 — voice routes, retry, offline /log queue
 
 - **Routes** (`src/voice/voiceRoutes.ts`, pure; singleton `voiceRoutes` in `config.ts`). Baked: `EXPO_PUBLIC_STT_URL` (primary)

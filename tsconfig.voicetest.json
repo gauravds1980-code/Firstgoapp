@@ -36,6 +36,7 @@
     "src/voice/__tests__/taRepay.test.ts",
     "src/voice/__tests__/otpParse.test.ts",
     "src/voice/__tests__/rcPendency.test.ts",
+    "src/voice/__tests__/v145Regression.test.ts",
     "src/tutorial/__tests__/stuckDetector.test.ts",
     "src/tutorial/__tests__/catalog.test.ts",
     "src/tutorial/__tests__/feed.test.ts",
