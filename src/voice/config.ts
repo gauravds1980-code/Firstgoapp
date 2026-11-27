@@ -55,5 +55,12 @@ export const ttsDoneUrl = (): string => `${STT_BASE_URL}/tts/done`;
 export const VOICE_STREAMING: boolean = (process.env.EXPO_PUBLIC_VOICE_STREAMING ?? '1').trim() !== '0';
 /** Server-path streaming keeps at most this much PCM in memory per turn (and never sends more). */
 export const STREAM_MAX_MS = 30_000;
+/**
+ * STREAM_FAST_FINAL (EXPO_PUBLIC_VOICE_STREAM_FAST_FINAL, DEFAULT ON): /stream/{id}/end?fast=1 lets the voice
+ * server return its last partial as the final when that partial already covers all the speech (no second
+ * decode; never for OTP / digit turns, the server decides). '0' sends fast=0 (always a full final decode).
+ * A server that does not know the parameter ignores it.
+ */
+export const STREAM_FAST_FINAL: boolean = (process.env.EXPO_PUBLIC_VOICE_STREAM_FAST_FINAL ?? '1').trim() !== '0';
 /** Target audio per /chunk POST (one in flight at a time; queued audio is coalesced). */
 export const STREAM_FLUSH_MS = 200;

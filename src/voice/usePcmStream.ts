@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Platform } from 'react-native';
 import { requireOptionalNativeModule } from 'expo';
 import { setAudioModeAsync, useAudioStream, type AudioStreamBuffer } from 'expo-audio';
-import { PTT_MAX_HOLD_MS, PTT_MIN_HOLD_MS, STREAM_FLUSH_MS, STREAM_MAX_MS, STT_BASE_URL, STT_TIMEOUT_MS } from './config';
+import { PTT_MAX_HOLD_MS, PTT_MIN_HOLD_MS, STREAM_FAST_FINAL, STREAM_FLUSH_MS, STREAM_MAX_MS, STT_BASE_URL, STT_TIMEOUT_MS } from './config';
 import { hasMicPermission, requestMicPermission } from './permissions';
 import { rmsDb, StreamSession, toMonoInt16, type FetchLike, type StreamPartial } from './serverStream';
 import type { CommandExtras } from './sttClient';
@@ -126,7 +126,7 @@ export function usePcmStream() {
     }
     if (!held.current) return 'failed';
     const s = new StreamSession({
-      fetch: fetchLike, baseUrl: STT_BASE_URL, flushMs: STREAM_FLUSH_MS, maxMs: STREAM_MAX_MS, timeoutMs: STT_TIMEOUT_MS, longPoll: !o.parallel,
+      fetch: fetchLike, baseUrl: STT_BASE_URL, flushMs: STREAM_FLUSH_MS, maxMs: STREAM_MAX_MS, timeoutMs: STT_TIMEOUT_MS, longPoll: !o.parallel, fastFinal: STREAM_FAST_FINAL,
       onPartial: o.onPartial, onBusy: o.onBusy,
     });
     keepMode.current = !!o.parallel;

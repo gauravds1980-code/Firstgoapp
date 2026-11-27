@@ -68,6 +68,11 @@ export type StreamSessionOptions = {
    * chunk responses shows at once. Off by default here; the app turns it on.
    */
   longPoll?: boolean;
+  /**
+   * Ask for the server's fast final: /end?fast=1 (true) or fast=0 (false); omitted when undefined (server default).
+   * The app passes config STREAM_FAST_FINAL (default true).
+   */
+  fastFinal?: boolean;
   /** Long poll: wait at least this long between polls that brought nothing new. Default 250 ms. */
   minPollGapMs?: number;
   /** Send chunks as JSON { seq, audioBase64 } instead of raw octets (also auto-selected after a 415). */
@@ -423,7 +428,7 @@ export class StreamSession {
     if (this._state === 'finishing') {
       try {
         // languageCode is repeated at /end (and in the fallback) so the final decode never auto-detects a different language.
-        const res = await this.postJson(this.url('end', { seq: this.lastSentSeq }), contextBody(c, this.withLang(extras)), this.o.timeoutMs);
+        const res = await this.postJson(this.url('end', this.o.fastFinal === undefined ? { seq: this.lastSentSeq } : { seq: this.lastSentSeq, fast: this.o.fastFinal ? 1 : 0 }), contextBody(c, this.withLang(extras)), this.o.timeoutMs);
         if (res.status === 409) { this._state = 'done'; throw new VoiceError('busy'); }
         if (res.ok) {
           this._state = 'done';

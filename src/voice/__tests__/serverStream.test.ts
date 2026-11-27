@@ -1,6 +1,7 @@
 /**
  * v1.4.2 server-path live streaming (StreamSession) against a fake fetch. Run: npm run test:voice
  */
+import { STREAM_FAST_FINAL } from '../config';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
@@ -381,4 +382,21 @@ test('long poll: delivers partials between chunks, never spins when the server a
   assert.ok(polls <= 30, `polls throttled (got ${polls})`);
   assert.ok(seen.length >= 2 && seen.every((r, i) => i === 0 || r > seen[i - 1]), `increasing revs ${seen}`);
   assert.ok(polls - at <= 1, 'polling stops after finish');
+});
+
+test('fastFinal: /end?fast=1 when on, fast=0 when off, no fast param when unset; config default is on', async () => {
+  assert.equal(STREAM_FAST_FINAL, true);
+  const fastOf = async (fastFinal?: boolean) => {
+    const f = fakeFetch(okRoute());
+    const s = new StreamSession({ fetch: f.fetch, baseUrl: BASE, id: 'ff', flushMs: 200, ...(fastFinal === undefined ? {} : { fastFinal }) });
+    await s.start(CTX, { sampleRate: 16000 });
+    for (let i = 0; i < 3; i++) { s.push(pcm(1600)); await tick(); }
+    await s.finish(CTX);
+    const end = new URL(f.calls.find((c) => step(c.url) === 'end')!.url);
+    assert.ok(end.searchParams.has('seq'));
+    return end.searchParams.get('fast');
+  };
+  assert.equal(await fastOf(true), '1');
+  assert.equal(await fastOf(false), '0');
+  assert.equal(await fastOf(undefined), null);
 });
