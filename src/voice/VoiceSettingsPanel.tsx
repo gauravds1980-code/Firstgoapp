@@ -17,6 +17,7 @@ const METRIC_LABEL: Record<MetricName, string> = {
   releaseToAction: 'Let go → screen acts',
   releaseToAudio: 'Let go → Zippy speaks',
   releaseToCheck: 'Let go → server double-check',
+  releaseToGate: 'Let go → unsure words checked',
 };
 
 const card = { gap: space.sm, padding: space.md, backgroundColor: colors.surface, borderRadius: radius.lg, borderWidth: 1, borderColor: colors.border } as const;

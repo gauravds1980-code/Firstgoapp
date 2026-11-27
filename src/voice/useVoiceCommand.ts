@@ -4,7 +4,9 @@ import { File } from 'expo-file-system';
 import { haptic } from '../utils/haptics';
 import { applyCommand, planCommand, ROUTE_LABEL, stopSpeaking, type ApplyOutcome } from './applyCommand';
 import { PTT_MAX_HOLD_MS, PTT_MIN_HOLD_MS } from './config';
+import { assessDeviceResult, downgradeCommand, gateDiagText, MAX_PARTIALS, normalizeAsrConfidence, runGate, WHISPER_DISAGREE_MIN } from './confidenceGate';
 import { countAsrPartial, markAsrStarted, resetAsrTurn, updateAsrDiag } from './asrDiag';
+import { getEarlyWhisper } from './earlyWhisper';
 import { deviceAsrPermission, deviceAsrSupport, markOnDeviceBroken, markPersistBroken, startDeviceAsr, warmDeviceAsr, type DeviceAsrHandle } from './deviceAsr';
 import { chooseCandidate, localCommand, matchCommand, needsServerText } from './intentMatcher';
 import { isReadingOut, playReply } from './piper';
@@ -70,6 +72,14 @@ type Turn = {
   checkStarted: boolean;
   wantCheck: boolean;
   timers: ReturnType<typeof setTimeout>[];
+  /** v1.4.2: recent distinct partials (capped at MAX_PARTIALS) for the confidence gate's stability score. */
+  partials: string[];
+  /**
+   * Confidence gate: 'waiting' = a shaky phone result is held while Whisper is awaited (onCheck resolves
+   * `gateResolve` instead of reconciling); 'done' = delivered, later checks go through reconcile as before.
+   */
+  gate: 'none' | 'waiting' | 'done';
+  gateResolve: ((r: CommandResponse | null) => void) | null;
 };
 
 /**
@@ -137,6 +147,8 @@ export function useVoiceCommand({ readOut }: {
 
   const clearTurnTimers = (t: Turn | null) => { if (t) { t.timers.forEach(clearTimeout); t.timers = []; } };
   const current = (id: number) => turnRef.current?.id === id && req.current === id;
+  /** The turn's 'release' metric mark (same clock as now()); the gate's cap is measured from it. */
+  const releaseTime = (t: Turn): number => voiceMetrics.turns().find((x) => x.id === t.metric)?.marks.release ?? now();
 
   /** Reply AFTER the action: bundled clip or Piper /tts. Never blocks the action. OTP digits are never spoken. */
   const speakAfter = useCallback((cmd: CommandResponse, metric?: number) => {
@@ -241,6 +253,8 @@ export function useVoiceCommand({ readOut }: {
     if (!t || t.id !== id) return;
     voiceMetrics.mark(t.metric, 'check');
     setLive((l) => (l && current(id) ? { ...l, checking: false } : l));
+    // The confidence gate is holding a shaky phone result for this check: hand it over (the gate delivers once).
+    if (t.gate === 'waiting' && t.gateResolve) { const r = t.gateResolve; t.gateResolve = null; r(server); return; }
     const device = t.result;
     let stage: TurnStage = t.stage;
     if (stage === 'preview' && previewTurn.current !== id) stage = 'gone';
@@ -262,6 +276,9 @@ export function useVoiceCommand({ readOut }: {
     setToast({ ...cur, alt: server.matchedPhrase ?? server.intent.toLowerCase().replace(/_/g, ' ') });
   }, [deliver, setPreview, setToast]);
 
+  /** The Whisper check failed: a gate waiting on it stops waiting (null = no Whisper result). */
+  const gateGiveUp = (t: Turn) => { if (t.gate === 'waiting' && t.gateResolve) { const r = t.gateResolve; t.gateResolve = null; r(null); } };
+
   /** Upload the recognizer's parallel recording to Whisper (background). Deletes the file. */
   const startCheck = useCallback((id: number) => {
     const t = turnRef.current;
@@ -272,23 +289,29 @@ export function useVoiceCommand({ readOut }: {
       let b64 = '';
       const file = new File(uri);
       try { b64 = await file.base64(); } catch { /* unreadable */ } finally { try { if (file.exists) file.delete(); } catch { /* best effort */ } }
-      if (!b64) { setLive((l) => (l ? { ...l, checking: false } : l)); return; }
+      if (!b64) { setLive((l) => (l ? { ...l, checking: false } : l)); gateGiveUp(t); return; }
       try {
         const server = await getSttProvider().command(b64, 'audio/wav', t.ctx, { skipTts: true });
         onCheck(id, server);
       } catch {
         // The device result stands; the check is best-effort.
         setLive((l) => (l && current(id) ? { ...l, checking: false } : l));
+        gateGiveUp(t);
       }
     })();
   }, [onCheck]);
 
-  /** Device / typed text → server text path (slots, numbers, OTP, options) or the local matcher. */
-  const handleText = useCallback(async (id: number, text: string, confidence: number, via: 'device' | 'typed') => {
+  /**
+   * Device / typed text → server text path (slots, numbers, OTP, options) or the local matcher.
+   * `local`: the already computed local reading. `guard` (confidence gate, shaky phone text and no usable
+   * Whisper): the server's text reading may act on its own only when it is itself sure (status ok and
+   * score ≥ WHISPER_DISAGREE_MIN); anything weaker becomes a one-tap "Did you mean …?" / say again.
+   */
+  const handleText = useCallback(async (id: number, text: string, confidence: number, via: 'device' | 'typed', opts: { local?: CommandResponse; guard?: boolean } = {}) => {
     const t = turnRef.current;
     if (!t || t.id !== id) return;
     const ctx = t.ctx;
-    const local = localCommand(text, matchCommand(text), confidence);
+    const local = opts.local ?? localCommand(text, matchCommand(text), confidence);
     const matcher = (local.matcher === 'keyword' ? 'keyword' : local.matcher === 'fuzzy' ? 'fuzzy' : 'none') as TurnMatcher;
     const serverText = needsServerText(text, ctx) || local.status === 'retry';
     if (!serverText) { deliver(id, local, { path: via === 'typed' ? 'device+text' : 'device', matcher }); return; }
@@ -298,7 +321,9 @@ export function useVoiceCommand({ readOut }: {
       if (!current(id)) return;
       // A weak server guess on a phrase the phone matched better: keep the local reading.
       const useLocal = local.status !== 'retry' && (cmd.status ?? 'ok') !== 'ok' && !(cmd.normalizedFields?.length);
-      deliver(id, useLocal ? local : cmd, { path: 'device+text', matcher: useLocal ? matcher : cmd.matcher === 'labse' || cmd.method === 'semantic' ? 'labse' : 'server' });
+      const chosen = useLocal ? local : cmd;
+      const sure = (chosen.status ?? 'ok') === 'ok' && chosen.score >= WHISPER_DISAGREE_MIN;
+      deliver(id, opts.guard && !sure ? downgradeCommand(chosen) : chosen, { path: 'device+text', matcher: useLocal ? matcher : cmd.matcher === 'labse' || cmd.method === 'semantic' ? 'labse' : 'server' });
     } catch (e) {
       if (!current(id)) return;
       // Server unreachable: the on-device reading still works for plain commands (never for numbers / OTP).
@@ -307,8 +332,13 @@ export function useVoiceCommand({ readOut }: {
     }
   }, [deliver, fail]);
 
-  /** The recognizer's final text for turn `id`. */
-  const onDeviceFinal = useCallback((id: number, raw: string, confidence: number) => {
+  /**
+   * The recognizer's final text for turn `id`. `rawConfidence` is the recogniser's own value (-1 / 0 =
+   * unknown on Android; 0.5 = built from the last partial). v1.4.2 confidence gate: a confident result acts at
+   * once (as before); a shaky one waits for Whisper (≤ WHISPER_WAIT_MS after release) or, with no audio copy,
+   * becomes a one-tap "Did you mean …?". Slots / numbers / OTP / on-screen options keep the server text path.
+   */
+  const onDeviceFinal = useCallback((id: number, raw: string, rawConfidence: number) => {
     const t = turnRef.current;
     if (!t || t.id !== id || t.handled) return;
     t.handled = true;
@@ -322,9 +352,57 @@ export function useVoiceCommand({ readOut }: {
     setLive({ text: t.otp ? maskOtp(text.replace(/\D/g, '').length) : text, final: true, checking: t.wantCheck });
     // The second check is best-effort: never leave "checking" up if the audio or Whisper never answers.
     if (t.wantCheck) t.timers.push(setTimeout(() => setLive((l) => (l && current(id) ? { ...l, checking: false } : l)), 8000));
-    void handleText(id, text, confidence, 'device');
+    const conf = normalizeAsrConfidence(rawConfidence, Platform.OS);
+    // The matcher saw 0.8 for "unknown" before v1.4.2; keep that so its behaviour is unchanged.
+    const matcherConf = conf ?? 0.8;
+    if (needsServerText(text, t.ctx)) {
+      // Slots / numbers / OTP / options: the server's text path decides (OTP never auto-verifies anyway). Not gated.
+      updateAsrDiag({ gate: 'not gated (server text)' });
+      void handleText(id, text, matcherConf, 'device');
+      startCheck(id);
+      return;
+    }
+    const local = localCommand(text, matchCommand(text), matcherConf);
+    const matcher = (local.matcher === 'keyword' ? 'keyword' : local.matcher === 'fuzzy' ? 'fuzzy' : 'none') as TurnMatcher;
+    const a = assessDeviceResult({
+      text, confidence: conf, local: { status: local.status, score: local.score, band: local.confidenceBand }, partials: t.partials, heardSpeech: true,
+    });
+    if (!a.shaky) {
+      t.gate = 'done';
+      updateAsrDiag({ gate: gateDiagText({ decision: 'confident' }) });
+      voiceMetrics.tag(t.metric, { note: 'gate:confident' });
+      void handleText(id, text, matcherConf, 'device', { local });
+      startCheck(id);
+      return;
+    }
+    // Shaky: don't act yet. The pill keeps the draft text with the "checking" dot; the Whisper check starts now
+    // if the audio file already exists (else onAudio starts it, since the turn is handled).
+    t.gate = 'waiting';
+    setThinking(true);
+    const whisper = t.wantCheck ? new Promise<CommandResponse | null>((res) => { t.gateResolve = res; }) : null;
     startCheck(id);
-  }, [fail, handleText, startCheck]);
+    const releasedAt = releaseTime(t);
+    // With chunked streaming (voice-stream / DA-30), Whisper's result is ready at release, so the shaky path
+    // costs ~0 ms instead of up to 600 ms; the streaming client registers its result in earlyWhisper.ts and it
+    // races the WAV check here (first usable wins).
+    const early = getEarlyWhisper({ id, ctx: t.ctx, releasedAt });
+    void runGate({ shaky: true, wantCheck: t.wantCheck, device: local, releasedAt, now, whisper, early }).then((g) => {
+      if (!current(id) || turnRef.current !== t) return;
+      t.gate = 'done';
+      t.gateResolve = null;
+      voiceMetrics.mark(t.metric, 'gate');
+      // Phone had no match and no usable Whisper: today's server /text fallback, guarded (see handleText).
+      const retryText = g.downgraded && local.status === 'retry';
+      updateAsrDiag({ gate: gateDiagText({ decision: g.decision, waitedMs: g.waitedMs, reasons: a.reasons, confidence: conf, retryText }) });
+      voiceMetrics.tag(t.metric, { note: `gate:${g.decision}` });
+      if (g.use === 'whisper') {
+        deliver(id, g.command, { path: 'server', matcher: g.command.matcher === 'labse' || g.command.method === 'semantic' ? 'labse' : 'server' });
+        return;
+      }
+      if (retryText) { void handleText(id, text, matcherConf, 'device', { local, guard: true }); return; }
+      deliver(id, g.command, { path: 'device', matcher });
+    });
+  }, [fail, handleText, startCheck, deliver]);
 
   /** Server path: record → POST /command (skipTts) → deliver. */
   const sendRecording = useCallback(async (id: number) => {
@@ -367,6 +445,7 @@ export function useVoiceCommand({ readOut }: {
     const t: Turn = {
       id, metric, mode: s.mode, path, ctx, otp, pressedAt, released: false, asr: null, partial: '', handled: false, result: null, stage: 'nothing',
       toastId: null, audioUri: null, checkStarted: false, wantCheck: path === 'device' && !otp && sup.canRecord, timers: [],
+      partials: [], gate: 'none', gateResolve: null,
     };
     turnRef.current = t;
     setError(null); setInfo(null); setPreview(null); setThinking(false);
@@ -424,6 +503,7 @@ export function useVoiceCommand({ readOut }: {
         onPartial: (text) => {
           if (!current(id) || t.handled) return;
           t.partial = text;
+          if (t.partials[t.partials.length - 1] !== text) { t.partials.push(text); if (t.partials.length > MAX_PARTIALS) t.partials.shift(); }
           countAsrPartial(now());
           setLive({ text: t.otp ? maskOtp(text.replace(/\D/g, '').length) : text, final: false, checking: false });
         },
@@ -589,6 +669,7 @@ export function useVoiceCommand({ readOut }: {
     turnRef.current = {
       id, metric, mode: getVoiceSettings().mode, path: 'device', ctx: currentCommandContext(), otp: false, pressedAt: now(), released: true, asr: null, partial: '',
       handled: true, result: null, stage: 'nothing', toastId: null, audioUri: null, checkStarted: false, wantCheck: false, timers: [],
+      partials: [], gate: 'none', gateResolve: null,
     };
     voiceMetrics.mark(metric, 'release');
     voiceMetrics.mark(metric, 'finalText');

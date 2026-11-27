@@ -109,6 +109,7 @@ export async function deviceAsrPermission(request: boolean): Promise<'granted' |
 export interface DeviceAsrCallbacks {
   onStart?: () => void;
   onPartial?: (text: string) => void;
+  /** `confidence` is the recogniser's raw value (-1 = missing, 0 often = unknown on Android); 0.5 = built from the last partial. */
   onFinal?: (text: string, confidence: number) => void;
   onSpeechEnd?: () => void;
   onError?: (code: string, message: string, info: DeviceAsrStartInfo) => void;
@@ -157,7 +158,9 @@ export function startDeviceAsr(o: {
     if (!e.isFinal) { if (text) { lastPartial = text; o.onPartial?.(text); } return; }
     if (gotFinal) return;
     gotFinal = true;
-    o.onFinal?.(text || lastPartial, typeof best?.confidence === 'number' && best.confidence >= 0 ? best.confidence : 0.8);
+    // RAW confidence (-1 when missing; Android often 0 / -1 for every result): the hook normalises it
+    // (confidenceGate.normalizeAsrConfidence). Partial-fallback finals below pass 0.5 = known-shaky.
+    o.onFinal?.(text || lastPartial, typeof best?.confidence === 'number' && Number.isFinite(best.confidence) ? best.confidence : -1);
   }));
   subs.push(m.addListener('speechend', () => o.onSpeechEnd?.()));
   subs.push(m.addListener('nomatch', () => { if (!gotFinal) { gotFinal = true; if (lastPartial) o.onFinal?.(lastPartial, 0.5); else o.onError?.('no-speech', 'nomatch', info); } }));
