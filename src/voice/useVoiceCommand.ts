@@ -315,11 +315,15 @@ export function useVoiceCommand({ readOut }: {
       setPreview(null);
       voiceMetrics.tag(t.metric, { path: how.path, matcher: how.matcher, note: 'advance' });
       const route = t.ctx.screen;
+      // "submit MH12BC1260": the plate said with the submit word fills the RC field first.
+      const advReg = command.action.type === 'advance' ? command.action.reg : undefined;
+      if (advReg) voiceDraft.merge({ intent: 'SET_RC_NUMBER', transcript: command.transcript, slots: { rcNumber: advReg } });
       const d = decideAdvance(command, getVoiceStep(route));
       voiceMetrics.mark(t.metric, 'action');
       if (d.kind === 'press') {
         t.stage = 'acted';
-        d.control.press();
+        // A plate filled in this same turn reaches the sheet's state on its next render: press right after it.
+        if (advReg) { const c = d.control; setTimeout(() => c.press(), 60); } else d.control.press();
         haptic.success();
         const tid = Date.now();
         t.toastId = tid; undoRef.current = null; altRef.current = null;

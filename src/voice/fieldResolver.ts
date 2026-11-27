@@ -33,8 +33,8 @@ const BARE_FILLER: ReadonlySet<string> = new Set([
 ].map((w) => w.normalize('NFC')));
 
 /** Methods / intents of a field answer: exact (not fuzzy), so it wins over the command list offline. */
-export const FIELD_METHODS: ReadonlySet<string> = new Set(['amount', 'ta_repay', 'otp', 'token:customer', 'enhance', 'advance']);
-export const FIELD_INTENTS: ReadonlySet<string> = new Set([LOAN_INTENT, 'TA_REPAY', 'ENHANCE_TA_LIMIT']);
+export const FIELD_METHODS: ReadonlySet<string> = new Set(['amount', 'ta_repay', 'otp', 'token:customer', 'enhance', 'advance', 'rc_reg', 'drawdown']);
+export const FIELD_INTENTS: ReadonlySet<string> = new Set([LOAN_INTENT, 'TA_REPAY', 'ENHANCE_TA_LIMIT', 'SET_RC_NUMBER', 'SET_DRAWDOWN_AMOUNT']);
 export const isFieldAnswer = (c: CommandResponse | null | undefined): boolean =>
   !!c && (FIELD_INTENTS.has(c.intent) || FIELD_METHODS.has(c.method ?? ''));
 

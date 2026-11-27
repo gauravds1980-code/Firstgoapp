@@ -21,6 +21,7 @@
  */
 import { amountBlocksNavigation, payIsNotMandate, vehicleTokens } from './intentMatcher';
 import { FIELD_METHODS, isFieldAnswer, LOAN_ASSET_NO_FIELD_TEXT, LOAN_FIELD_ID, LOAN_NO_FIELD_TEXT, resolveEnhance, resolveLoanAmount, resolveTaRepay } from './fieldResolver';
+import { hasUpdateVerb, isRcTurn, resolveRc, updateRcGuard, updateRcName } from './rcResolve';
 import { parseResponse } from './sttClient';
 import type { CommandContext, CommandResponse, IntentCandidate, VoiceOption } from './types';
 import { planTarget } from './voiceLogic';
@@ -244,6 +245,10 @@ export async function serverOrOption(
  */
 export function resolveOnPhone(text: string, ctx: Pick<CommandContext, 'screen' | 'options' | 'fields' | 'expect' | 'context'>, confidence = 1): CommandResponse | null {
   if (!text?.trim() || ctx.expect === 'otp') return null;
+  // v1.4.5 S2.4: an RC number (RC sheet: fill / correction / "say the full number"; elsewhere a valid plate → Confirm).
+  const rc = resolveRc(text, ctx, confidence);
+  if (rc) return rc;
+  if (isRcTurn(ctx)) { const row = resolveCustomer(text, ctx.options, ctx.screen, confidence); if (row) return row; return null; }
   // TA "How much?" was asked: the next bare amount on TaInf is the repay amount.
   const amountTurn = ctx.expect === 'amount';
   const repay = resolveTaRepay(text, ctx.screen, ctx.fields, confidence, amountTurn);
@@ -303,7 +308,7 @@ const LOAN_NAV_INTENTS: ReadonlySet<string> = new Set([
  * (START_NEW_LOAN / any journey) without a start verb, and "pay …" never becomes the UPI mandate. The phone's
  * field reading replaces it, else a non-acting line. `heard` = what the dealer said (device text / transcript).
  */
-export function guardAnswer(cmd: CommandResponse, heard: string, ctx: Pick<CommandContext, 'screen' | 'options' | 'fields' | 'expect'>): CommandResponse {
+export function guardAnswer(cmd: CommandResponse, heard: string, ctx: Pick<CommandContext, 'screen' | 'options' | 'fields' | 'expect' | 'context'>): CommandResponse {
   const text = heard ?? '';
   if (!text.trim() || ctx.expect === 'otp' || isFieldAnswer(cmd)) return cmd;
   // v1.4.5: a name on a screen with customer rows beats an RC / down-payment reading ("upload RC for Vikram Rao"
@@ -311,6 +316,19 @@ export function guardAnswer(cmd: CommandResponse, heard: string, ctx: Pick<Comma
   if (ROW_STEALERS.has(cmd.intent) && ctx.options?.some((o) => o.kind === 'customer')) {
     const row = resolveCustomer(text, ctx.options, ctx.screen, cmd.confidence);
     if (row) return row;
+  }
+  // v1.4.5 S2.4: on the RC sheet the phone's plate reading beats an older server's NUMBER + OTP reading; letters +
+  // digits are never an OTP anywhere; "I want to update Vikram Rao's RC" is never a new loan.
+  if (cmd.intent !== 'ADVANCE' && (isRcTurn(ctx) || (cmd.normalizedFields ?? []).some((f) => f.type === 'OTP' || f.type === 'NUMBER'))) {
+    const rc = resolveRc(text, ctx, cmd.confidence);
+    if (rc) return rc;
+  }
+  const upd = updateRcGuard(text, cmd, ctx);
+  if (upd) return upd;
+  if ((updateRcName(text) || hasUpdateVerb(text)) && ctx.options?.some((o) => o.kind === 'customer') && cmd.intent !== 'SELECT_OPTION' && cmd.action.type !== 'select') {
+    // Only a named row (one / several / already submitted) — "open portfolio" is never "Portfolio is not in pending RCs".
+    const row = resolveCustomer(text, ctx.options, ctx.screen, cmd.confidence);
+    if (row && row.autoReason !== 'customer_absent') return row;
   }
   const t = planTarget(cmd);
   const loanNav = (LOAN_NAV_INTENTS.has(cmd.intent) || (t.kind === 'navigate' && cmd.intent !== 'TA_REPAY' && cmd.intent !== 'ENHANCE_TA_LIMIT' && t.filter !== 'down_payment'))

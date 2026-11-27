@@ -37,6 +37,20 @@ a complete-looking invalid value is explained by voice. Voice "proceed" = Procee
 invalid); "send request" / "proceed" on the reason step → "Send the request for a new limit of ₹15,00,000?" — a
 spoken yes (or the button) sends it. A pending request → "An enhancement to ₹X is already pending."
 
+**RC number** (RcPendency; `rcParse.ts` = server `rc_reg.parse`, `rcResolve.ts`): the screen sends `context.tab` and
+`dealerState` (DealerProfile gains an optional `stateCode`; default MH). With a row's entry sheet open it sends sheet
+`rc-entry`, the customer {name, lan}, the `vehicle-reg` field (typed value), `expect: 'reg'` and the Submit CTA.
+Plates: "MH12BC1260", "RC number is M H 12 B C 1 2 6 0", "M H twelve B C one two six zero", "em ech twelve bee see
+1260", "M for Mumbai H for Hotel 12 B C 1260", "Mike Hotel 12 Bravo Charlie 1260", "double one", "22 BH 1234 AA",
+"एम एच 12 बी सी 1260" → shape = the typed `REG_REGEX` core, state code checked against the official list, STT
+confusions snapped toward the dealer's state (KH → MH). The field is filled at once (toast "RC number MH 12 BC 1260"
++ Undo) and the app asks "M H twelve B C one two six zero. Submit MH12BC1260 for Vikram Rao?" — a spoken yes
+submits; "submit" / "proceed" / "aage chaliye" after a number = the same spoken confirm; Submit stays a button. Bad
+code → "X Q is not an Indian state code. Say the RC number again, like M H 12 A B 1234."; digits alone → "Say the
+full RC number …" — spaced plate digits are never an OTP (an older server's NUMBER + OTP reading is replaced). A
+plate said elsewhere → "RC number M H twelve …?" (Confirm). "I want to update Vikram Rao's RC" / "update Vikram
+Rao's RC" open that row (never Start new loan); said on another screen → RcPendency opens the row by name.
+
 ## v1.4.5 — amounts, loan amount, TA repay, hands-off e-sign OTP, RC rows by name
 
 Server contract: `/workspace/v145-notes/CONTRACT.md` (server branch v145). The phone mirrors each server rule so the

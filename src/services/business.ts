@@ -157,8 +157,11 @@ export interface RcCase { lan: string; customer: string; vehicle: string; disbur
 /** Indian registration format, e.g. MH12AB1234, DL3CAB1234, KA01M1234; also BH series 22BH1234AA. */
 export const REG_REGEX = /^(?:[A-Z]{2}\d{1,2}[A-Z]{0,3}\d{4}|\d{2}BH\d{4}[A-Z]{1,2})$/;
 export const normaliseReg = (s: string) => s.toUpperCase().replace(/[^A-Z0-9]/g, '');
+/** The two REG_REGEX shapes with their groups (state, RTO, series, number) / (year, BH, number, letters). */
+export const NORMAL_REG_RE = /^([A-Z]{2})(\d{1,2})([A-Z]{0,3})(\d{4})$/;
+export const BH_REG_RE = /^(\d{2})(BH)(\d{4})([A-Z]{1,2})$/;
 export const prettyReg = (s: string) => {
-  const r = normaliseReg(s); const m = r.match(/^([A-Z]{2})(\d{1,2})([A-Z]{0,3})(\d{4})$/);
+  const r = normaliseReg(s); const m = r.match(NORMAL_REG_RE) ?? r.match(BH_REG_RE);
   return m ? [m[1], m[2], m[3], m[4]].filter(Boolean).join(' ') : r;
 };
 

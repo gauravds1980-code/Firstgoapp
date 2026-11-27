@@ -199,8 +199,10 @@ export function decideAdvance(cmd: CommandResponse, step: VoiceStepSpec | null):
   if (c.enabled === false) return { kind: 'blocked', text: c.hint || BLOCKED_TEXT };
   const confirmed = a.type === 'advance' && (a as Extract<VoiceAction, { type: 'advance' }>).confirmed === true;
   if (c.destructive && !confirmed) {
-    const server = cmd.method !== 'advance' && cmd.autoReason === 'advance_destructive' ? cmd.responseText : undefined;
-    return { kind: 'confirm', control: c, prompt: c.confirmPrompt || server || `${spokenLabel(c.label)}?` };
+    const server = cmd.autoReason === 'advance_destructive' ? cmd.responseText : undefined;
+    // The plate said WITH the submit word is newer than the registered prompt ("Submit MH12BC1260 for Vikram Rao?").
+    const withReg = a.type === 'advance' && (a as Extract<VoiceAction, { type: 'advance' }>).reg ? server : undefined;
+    return { kind: 'confirm', control: c, prompt: withReg || c.confirmPrompt || (cmd.engine !== 'device' ? server : undefined) || `${spokenLabel(c.label)}?` };
   }
   return { kind: 'press', control: c, text: c.destructive ? 'Done.' : CONTINUE_TEXT };
 }

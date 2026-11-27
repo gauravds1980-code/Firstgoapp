@@ -243,6 +243,10 @@ export function slotsFromFields(fields: NormalizedField[]): VoiceSlots {
       if (Number.isFinite(n) && n > 0) out.downPayment = Math.round(n);
     } else if (f.type === 'OTP') {
       if (OTP_RE.test(digits)) out.otp = digits;
+    } else if (f.type === 'VEHICLE_REG') {
+      // v1.4.5 S2.4: storage form (MH12BC1260); the RC sheet fills its Registration number from it.
+      const reg = f.value.toUpperCase().replace(/[^A-Z0-9]/g, '');
+      if (/^(?:[A-Z]{2}\d{1,2}[A-Z]{0,3}\d{4}|\d{2}BH\d{4}[A-Z]{1,2})$/.test(reg)) out.rcNumber = reg;
     }
   }
   return out;
@@ -251,7 +255,7 @@ export function slotsFromFields(fields: NormalizedField[]): VoiceSlots {
 /** Confirm label for a fill. */
 export function fillLabel(fields: NormalizedField[]): string {
   const t = fields[0]?.type;
-  return t === 'OTP' ? 'Use this OTP' : t === 'AMOUNT' ? 'Use this amount' : 'Use this number';
+  return t === 'OTP' ? 'Use this OTP' : t === 'AMOUNT' ? 'Use this amount' : t === 'VEHICLE_REG' ? 'Use this RC number' : 'Use this number';
 }
 
 /** Field type for a typed value when the server sent no row to edit. */
@@ -419,7 +423,7 @@ const DESTRUCTIVE_ROUTES: ReadonlySet<string> = new Set(['Esign', 'Mandate', 'Di
 const DESTRUCTIVE_FILTERS: ReadonlySet<string> = new Set(['confirm', 'submit', 'verify', 'esign', 'rc', 'delivery_photo', 'repay']);
 
 /** Field types a validated spoken value may auto-fill. */
-const AUTO_FIELD_TYPES: ReadonlySet<string> = new Set(['PHONE', 'OTP', 'AMOUNT', 'PIN', 'PINCODE']);
+const AUTO_FIELD_TYPES: ReadonlySet<string> = new Set(['PHONE', 'OTP', 'AMOUNT', 'PIN', 'PINCODE', 'VEHICLE_REG']);
 
 /** Would this command verify / submit / confirm / sign / pay / upload (directly or via its target)? */
 export function isDestructiveCommand(cmd: CommandResponse): boolean {
@@ -475,6 +479,7 @@ export function undoSlotsFor(t: PlanTarget): UndoSlot[] {
     if (f.type === 'PHONE') out.add('mobile');
     else if (f.type === 'OTP') out.add('otp');
     else if (f.type === 'AMOUNT') out.add('amount');
+    else if (f.type === 'VEHICLE_REG') out.add('reg');
   }
   return [...out];
 }
@@ -532,6 +537,7 @@ export function autoToastText(cmd: CommandResponse, t: PlanTarget, routeLabel?: 
     if (f.type === 'PHONE') return `Mobile number ${shown}`;
     if (f.type === 'AMOUNT') return `Amount ${shown}`;
     if (f.type === 'PIN' || f.type === 'PINCODE') return `PIN code ${shown}`;
+    if (f.type === 'VEHICLE_REG') return `RC number ${shown}`;
     return `Filled ${shown}`;
   }
   if (t.kind === 'navigate') {
