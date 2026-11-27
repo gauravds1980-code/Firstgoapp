@@ -180,3 +180,94 @@ test('gate: a shaky phone result takes the stream answer as Whisper (stream) wit
   assert.equal(g.command.intent, 'OPEN_PAYOUTS');
   unmount();
 });
+
+// ---- TurnCheck: one Whisper check per turn (stream /end via earlyWhisper.ts, or the WAV upload) ----
+import { TurnCheck } from '../parallelWhisper';
+import { voiceTranscript } from '../voiceTranscript';
+
+const answer = (transcript: string): CommandResponse => ({ transcript, confidence: 0.9, intent: 'OPEN_PAYOUTS', score: 0.92, matchedPhrase: 'open payouts', action: { type: 'navigate', route: '/payouts' } } as CommandResponse);
+
+/** What useVoiceCommand does: deliver = onCheck → (use_server) publishes `live` with source 'server' → the transcript. */
+function hookLike(turnId: number) {
+  const got: { text: string; from: string }[] = [];
+  const check = new TurnCheck((r, from) => {
+    got.push({ text: r.transcript, from });
+    voiceTranscript.live({ text: r.transcript, final: true, source: 'server', turn: turnId });
+  });
+  return { check, got };
+}
+
+test('check: the streamed /end (read through getEarlyWhisper) is the turn\'s Whisper check; the later WAV answer is dropped', async () => {
+  voiceTranscript.clear();
+  const streams = new TurnStreams();
+  const off = registerTurnStreams(streams);
+  const { check, got } = hookLike(7);
+  // Phone final first (device line), then release registers the stream, then the turn is handled.
+  voiceTranscript.live({ text: 'show my pay outs', final: true, source: 'device', turn: 7 });
+  streams.set(7, Promise.resolve(answer('show my payouts')));
+  void getEarlyWhisper(turn(7))?.then((r) => check.stream(r));
+  check.ready();
+  await tick();
+  assert.deepEqual(got, [{ text: 'show my payouts', from: 'stream' }]);
+  assert.equal(check.needWav, false, 'no WAV upload once the stream answered');
+  check.wav(answer('show my payouts')); // a WAV check already in flight lands later
+  assert.equal(got.length, 1);
+  const dealer = voiceTranscript.entries().filter((e) => e.role === 'dealer');
+  assert.equal(dealer.length, 1, 'one line for the turn, corrected in place');
+  assert.equal(dealer[0].role === 'dealer' && dealer[0].source, 'server');
+  assert.equal(dealer[0].role === 'dealer' && dealer[0].text, 'show my payouts');
+  off();
+  voiceTranscript.clear();
+});
+
+test('check: a stream answer before the phone final is held until ready(); WAV first wins and the stream is dropped', async () => {
+  const a = hookLike(1);
+  a.check.stream(answer('go home'));
+  assert.equal(a.got.length, 0, 'held: the turn has no phone result yet');
+  a.check.ready();
+  assert.deepEqual(a.got, [{ text: 'go home', from: 'stream' }]);
+
+  const b = hookLike(2);
+  b.check.ready();
+  b.check.wav(answer('open leads'));
+  b.check.stream(answer('open leads'));
+  assert.deepEqual(b.got, [{ text: 'open leads', from: 'wav' }]);
+});
+
+test('check: null / empty stream answers are ignored (WAV still runs); settle() (gate used Whisper) drops both', () => {
+  const a = hookLike(3);
+  a.check.ready();
+  a.check.stream(null);
+  a.check.stream(answer('  '));
+  assert.equal(a.check.needWav, true);
+  a.check.wav(answer('open payouts'));
+  assert.equal(a.got.length, 1);
+
+  const b = hookLike(4);
+  b.check.stream(answer('go home')); // held
+  b.check.settle();
+  b.check.ready();
+  b.check.wav(answer('go home'));
+  assert.equal(b.got.length, 0);
+  assert.equal(b.check.needWav, false);
+});
+
+test('check + gate: a shaky turn gets the stream answer once, whether the gate or the check sees it first', async () => {
+  const streams = new TurnStreams();
+  const off = registerTurnStreams(streams);
+  streams.set(9, Promise.resolve(answer('open payouts')));
+  let gateResolve: ((r: CommandResponse | null) => void) | null = null;
+  const whisper = new Promise<CommandResponse | null>((res) => { gateResolve = res; });
+  let reconciled = 0;
+  // onCheck: hands the answer to the waiting gate, else reconciles.
+  const check = new TurnCheck((r) => { if (gateResolve) { const g = gateResolve; gateResolve = null; g(r); } else reconciled += 1; });
+  void getEarlyWhisper(turn(9))?.then((r) => check.stream(r));
+  check.ready();
+  const device: CommandResponse = { transcript: 'open pay', confidence: 0.4, intent: 'OPEN_PAYOUTS', score: 0.6, status: 'clarify', matchedPhrase: 'open payouts', action: { type: 'navigate', route: '/payouts' } } as CommandResponse;
+  const g = await runGate({ shaky: true, wantCheck: true, device, releasedAt: Date.now(), now: () => Date.now(), whisper, early: getEarlyWhisper(turn(9)) });
+  assert.equal(g.use, 'whisper');
+  if (g.use === 'whisper') check.settle();
+  check.wav(answer('open payouts'));
+  assert.equal(reconciled, 0, 'no second reconcile after the gate used Whisper');
+  off();
+});

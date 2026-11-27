@@ -99,3 +99,44 @@ export function registerTurnStreams(streams: TurnStreams): () => void {
   setEarlyWhisperSource(streams.source);
   return () => { clearEarlyWhisperSource(streams.source); streams.clear(); };
 }
+
+/**
+ * ONE Whisper second check per turn, from whichever source answers first: the streamed /end (read through
+ * earlyWhisper.getEarlyWhisper, so it is the same answer the confidence gate sees) or the persisted-WAV upload.
+ * `deliver` is useVoiceCommand.onCheck: it hands the answer to a waiting gate, or reconciles it with the phone's
+ * result and, for a Whisper correction, re-publishes `live` with source 'server' (that is what the pill and the
+ * transcript sheet show). The second answer is dropped, so the sheet never gets a duplicate correction and the
+ * dealer never gets two "Did you mean"s / Undo offers.
+ *  - A stream answer that lands before the turn is handled (the phone's final not in yet) is held until `ready()`.
+ *  - `settle()`: the gate already used a Whisper answer (either source); later answers are dropped.
+ *  - `needWav`: false once settled, so the WAV upload is skipped when the stream already answered.
+ * Null / empty stream answers are ignored (the WAV check still runs). Pure, unit-tested.
+ */
+export class TurnCheck {
+  private settled = false;
+  private handled = false;
+  private held: CommandResponse | null = null;
+  constructor(private readonly deliver: (r: CommandResponse, from: 'stream' | 'wav') => void) {}
+  get needWav(): boolean { return !this.settled; }
+  get done(): boolean { return this.settled; }
+  /** The turn's stream /end answer (null = nothing usable). */
+  stream(r: CommandResponse | null): void {
+    if (!r || !r.transcript.trim() || this.settled) return;
+    if (this.handled) this.fire(r, 'stream'); else this.held = r;
+  }
+  /** The persisted-WAV check's answer. */
+  wav(r: CommandResponse): void { this.fire(r, 'wav'); }
+  /** The turn is handled (the phone's final was delivered or is held by the gate): release a held stream answer. */
+  ready(): void {
+    this.handled = true;
+    const r = this.held;
+    this.held = null;
+    if (r) this.fire(r, 'stream');
+  }
+  settle(): void { this.settled = true; this.held = null; }
+  private fire(r: CommandResponse, from: 'stream' | 'wav'): void {
+    if (this.settled) return;
+    this.settled = true;
+    this.deliver(r, from);
+  }
+}

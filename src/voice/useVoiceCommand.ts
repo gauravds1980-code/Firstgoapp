@@ -9,7 +9,7 @@ import { countAsrPartial, markAsrStarted, resetAsrTurn, updateAsrDiag } from './
 import { getEarlyWhisper } from './earlyWhisper';
 import { deviceAsrPermission, deviceAsrSupport, markOnDeviceBroken, markPersistBroken, startDeviceAsr, warmDeviceAsr, type DeviceAsrHandle } from './deviceAsr';
 import { chooseCandidate, localCommand, matchCommand, needsServerText, serverOverConfirm, shouldAskServerOnConfirm } from './intentMatcher';
-import { isParallelBroken, isParallelClash, markParallelBroken, parallelDiagText, registerTurnStreams, settleParallel, TurnStreams, wantParallelStream, type ParallelOffReason } from './parallelWhisper';
+import { isParallelBroken, isParallelClash, markParallelBroken, parallelDiagText, registerTurnStreams, settleParallel, TurnCheck, TurnStreams, wantParallelStream, type ParallelOffReason } from './parallelWhisper';
 import { isReadingOut, playReply } from './piper';
 import { playVoiceCue } from './playVoiceCue';
 import { liveTextFromPartial } from './serverStream';
@@ -102,6 +102,8 @@ type Turn = {
   streamed?: boolean;
   /** v1.4.2 device path, voice.parallelStream: PCM streamed to Whisper alongside the recogniser (parallelWhisper.ts). */
   par?: { startedAt: number; released: boolean };
+  /** One Whisper second check per turn: the streamed /end or the WAV upload, whichever answers first (parallelWhisper.ts). */
+  check?: TurnCheck;
 };
 
 /**
@@ -183,6 +185,10 @@ export function useVoiceCommand({ readOut }: {
     if (!t.par || t.par.released) return;
     t.par.released = true;
     streams.set(t.id, settleParallel(pcmRef.current.stop(), t.ctx, parallelOff));
+    // Read it back through earlyWhisper.ts (the same promise the gate gets) and feed it to the turn's check, so a
+    // confident turn's Whisper correction shows in the pill / transcript sheet exactly like the WAV check's.
+    const id = t.id;
+    void getEarlyWhisper({ id, ctx: t.ctx, releasedAt: releaseTime(t) })?.then((r) => { if (current(id)) t.check?.stream(r); });
   };
   /** The turn ended without a release (error / too short / new turn): drop the parallel capture unsent. */
   const dropParallel = (t: Turn | null) => { if (t?.par && !t.par.released) { t.par.released = true; void pcmRef.current.cancel(); } };
@@ -334,9 +340,13 @@ export function useVoiceCommand({ readOut }: {
   /** Upload the recognizer's parallel recording to Whisper (background). Deletes the file. */
   const startCheck = useCallback((id: number) => {
     const t = turnRef.current;
-    if (!t || t.id !== id || t.checkStarted || !t.audioUri || !t.wantCheck) return;
+    if (!t || t.id !== id) return;
+    if (t.handled) t.check?.ready(); // a stream answer that came in before the phone's final goes now
+    if (t.checkStarted || !t.audioUri || !t.wantCheck) return;
     t.checkStarted = true;
     const uri = t.audioUri;
+    // The streamed /end already answered (or the gate used Whisper): no second upload, just drop the file.
+    if (t.check && !t.check.needWav) { try { const f = new File(uri); if (f.exists) f.delete(); } catch { /* best effort */ } return; }
     void (async () => {
       let b64 = '';
       const file = new File(uri);
@@ -344,7 +354,7 @@ export function useVoiceCommand({ readOut }: {
       if (!b64) { setLive((l) => (l ? { ...l, checking: false } : l)); gateGiveUp(t); return; }
       try {
         const server = await getSttProvider().command(b64, 'audio/wav', t.ctx, { skipTts: true });
-        onCheck(id, server);
+        if (t.check) t.check.wav(server); else onCheck(id, server);
       } catch {
         // The device result stands; the check is best-effort.
         setLive((l) => (l && current(id) ? { ...l, checking: false } : l));
@@ -467,6 +477,7 @@ export function useVoiceCommand({ readOut }: {
       updateAsrDiag({ gate: gateDiagText({ decision: g.decision, waitedMs: g.waitedMs, reasons: a.reasons, confidence: conf, retryText }) });
       voiceMetrics.tag(t.metric, { note: `gate:${g.decision}` });
       if (g.use === 'whisper') {
+        t.check?.settle(); // the gate used Whisper's answer (stream or WAV): a later one must not reconcile again
         deliver(id, g.command, { path: 'server', matcher: g.command.matcher === 'labse' || g.command.method === 'semantic' ? 'labse' : 'server' });
         return;
       }
@@ -525,6 +536,7 @@ export function useVoiceCommand({ readOut }: {
       toastId: null, audioUri: null, checkStarted: false, wantCheck: path === 'device' && !otp && sup.canRecord, timers: [],
       partials: [], gate: 'none', gateResolve: null,
     };
+    if (path === 'device') t.check = new TurnCheck((r) => onCheck(id, r));
     turnRef.current = t;
     setError(null); setInfo(null); setPreview(null); setThinking(false);
     setListening(true);
@@ -661,7 +673,7 @@ export function useVoiceCommand({ readOut }: {
       // Cap: 15 s. Hands-free otherwise ends at the recognizer's end-of-speech.
       t.timers.push(setTimeout(() => { if (current(id) && !t.handled) t.asr?.stop(); }, PTT_MAX_HOLD_MS));
     })();
-  }, [ptt.pressIn, ptt.cancel, pcm.begin, pcm.cancel, pcm.available, sendRecording, onDeviceFinal, startCheck, setPreview]);
+  }, [ptt.pressIn, ptt.cancel, pcm.begin, pcm.cancel, pcm.available, sendRecording, onDeviceFinal, startCheck, onCheck, setPreview]);
 
   /** Push-to-talk release (or the 15 s cap): end the turn now — no post-release silence wait. */
   const endInput = useCallback((releasedAt: number = now()) => {
