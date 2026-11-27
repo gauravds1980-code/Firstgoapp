@@ -400,3 +400,23 @@ test('fastFinal: /end?fast=1 when on, fast=0 when off, no fast param when unset;
   assert.equal(await fastOf(false), '0');
   assert.equal(await fastOf(undefined), null);
 });
+
+test('server without /stream (start 404) and connection refused → WAV fallback, no chunks, no /end', async () => {
+  const refused = () => Object.assign(new TypeError('fetch failed'), { cause: Object.assign(new Error('connect ECONNREFUSED 127.0.0.1:8794'), { code: 'ECONNREFUSED' }) });
+  for (const [startReply, reason] of [[{ status: 404, body: { detail: 'Not Found' } }, 'start_http'], [refused(), 'start_network']] as const) {
+    const base = okRoute();
+    const f = fakeFetch((c) => (step(c.url) === 'start' ? startReply : base(c)));
+    const reasons: string[] = [];
+    const s = new StreamSession({ fetch: f.fetch, baseUrl: BASE, flushMs: 100, onFallback: (r) => reasons.push(r) });
+    await s.start(CTX, { sampleRate: 16000 });
+    for (let i = 0; i < 4; i++) { s.push(pcm(1600, i + 1)); await tick(); }
+    const out = await s.finish(CTX, { skipTts: true });
+    assert.equal(out.intent, 'OPEN_PAYOUTS');
+    assert.equal(s.stats.via, 'command');
+    assert.equal(s.stats.fallback, reason);
+    assert.deepEqual(reasons, [reason]);
+    assert.ok(!f.calls.some((c) => step(c.url) === 'chunk' || step(c.url) === 'end'), 'nothing streamed after a failed start');
+    const wav = Buffer.from(JSON.parse(String(f.calls.find((c) => c.url === `${BASE}/command`)!.body)).audio, 'base64');
+    assert.equal(wav.length, 44 + 4 * 1600 * 2, 'the whole clip is uploaded');
+  }
+});

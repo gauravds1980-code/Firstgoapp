@@ -271,3 +271,29 @@ test('check + gate: a shaky turn gets the stream answer once, whether the gate o
   assert.equal(reconciled, 0, 'no second reconcile after the gate used Whisper');
   off();
 });
+
+test('streaming fails mid-turn (chunk 500): the early-Whisper source resolves with the WAV /command answer', async () => {
+  resetParallelBroken();
+  const calls: { url: string; method: string }[] = [];
+  const fetch = async (url: string, init: FetchInit) => {
+    calls.push({ url, method: init.method });
+    const p = new URL(url).pathname;
+    const fail = p.endsWith('/chunk') && new URL(url).searchParams.get('seq') === '1';
+    const body = p === '/command'
+      ? { transcript: 'open payouts via wav', confidence: 0.9, intent: 'OPEN_PAYOUTS', score: 0.92, matchedPhrase: 'open payouts', action: { type: 'navigate', route: '/payouts' } }
+      : { ok: true, partial: null };
+    const status = fail ? 500 : 200;
+    return { ok: !fail, status, json: async () => body };
+  };
+  const streams = new TurnStreams();
+  const unmount = registerTurnStreams(streams);
+  const cap = await capture(fetch, 's-fail', 3000);
+  streams.set(7, settleParallel(Promise.resolve(cap), CTX, () => assert.fail('no auto-off on a stream failure')));
+  const r = await getEarlyWhisper(turn(7));
+  assert.equal(r?.transcript, 'open payouts via wav');
+  assert.ok(calls.some((c) => new URL(c.url).pathname === '/command' && c.method === 'POST'), 'whole-clip WAV upload used');
+  assert.ok(!calls.some((c) => c.url.includes('/end')), 'no /end after the stream failed');
+  assert.ok(calls.some((c) => c.method === 'DELETE'));
+  assert.equal(isParallelBroken(), false);
+  unmount();
+});
