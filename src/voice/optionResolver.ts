@@ -177,6 +177,8 @@ export function resolveScreenOption(text: string, options: readonly VoiceOption[
  */
 export function offlineReading(local: CommandResponse, option: CommandResponse | null, expect?: string): CommandResponse {
   // v1.4.5: an exact field answer (loan amount, TA repay, OTP, customer row) always beats the command list.
+  // v1.4.5 S2.7: "open TA" on a list screen is the sure command, not "Ta is not on this list." (an absent name).
+  if (option && option.autoReason === 'customer_absent' && (local.status ?? 'ok') === 'ok' && local.autoExecute === true) return local;
   if (option && isFieldAnswer(option)) return option;
   if (expect || !option) return local;
   if (option.autoExecute === true || (local.status ?? 'ok') !== 'ok') return option;

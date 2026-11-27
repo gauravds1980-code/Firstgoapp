@@ -4,7 +4,9 @@
  */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { resolveOnPhone } from '../optionResolver';
+import { customerOptions } from '../customerMatch';
+import { localCommand, matchCommand } from '../intentMatcher';
+import { guardAnswer, offlineReading, resolveOnPhone } from '../optionResolver';
 import { parseResponse } from '../sttClient';
 import { AutoAdvancer, AUTO_ADVANCE_MS } from '../autoAdvance';
 import { autoToastText, expectFor, planTarget, shouldAutoExecute, slotsForSelect, slotsFromFields, undoSlotsFor, validFields } from '../voiceLogic';
@@ -140,4 +142,43 @@ test('S2.6 mobile fill (server) parses; DealerLogin expects a phone number', () 
   const d = decideAdvance(resolveAdvance('proceed', step)!, step);
   if (d.kind === 'press') d.control.press();
   assert.equal(n, 1);
+});
+
+test('Cases / Portfolio rows by name: "open Rahul Sharma" opens the row (auto + Undo), duplicates clarify, unknown says so', () => {
+  const rows = customerOptions([
+    { lan: 'TW-1', name: 'Rahul Sharma', vehicle: 'Honda Activa 6G' },
+    { lan: 'TW-2', name: 'Priya Kulkarni', vehicle: 'Hero Splendor+' },
+    { lan: 'TW-3', name: 'Priya Kulkarni', vehicle: 'TVS Jupiter' },
+  ], (r) => r);
+  const ctx = { screen: 'Cases', options: rows };
+  const c = resolveOnPhone('open Rahul Sharma', ctx)!;
+  assert.equal(c.intent, 'SELECT_OPTION');
+  assert.equal(c.responseText, 'Open Rahul Sharma?');
+  assert.ok(shouldAutoExecute(c, false));
+  const t = planTarget(c);
+  assert.ok(t.kind === 'select' && slotsForSelect(t).customerLan === 'TW-1');
+  assert.deepEqual(t.kind === 'select' && undoSlotsFor(t), ['customer']);
+  const dup = resolveOnPhone('open Priya Kulkarni', { screen: 'Portfolio', options: rows })!;
+  assert.equal(dup.status, 'clarify');
+  assert.equal(dup.responseText, 'Priya Kulkarni, Hero Splendor+ or Priya Kulkarni, TVS Jupiter?');
+  const none = resolveOnPhone('open Sanjay Pawar', ctx)!;
+  assert.equal(none.responseText, 'Sanjay Pawar is not on this list.');
+  // Server answer (CONTRACT S2.7) is the same select.
+  const srv = parseResponse({ intent: 'SELECT_OPTION', method: 'token:customer', status: 'ok', confidenceBand: 'auto', autoExecute: true, autoReason: 'option',
+    action: { type: 'select', kind: 'customer', id: 'TW-1', label: 'Rahul Sharma', value: 'TW-1' }, responseText: 'Open Rahul Sharma?' });
+  const st = planTarget(srv);
+  assert.ok(st.kind === 'select' && slotsForSelect(st).customerLan === 'TW-1');
+  // Plain commands on these screens are not stolen by the rows.
+  const nav = parseResponse({ transcript: 'open payouts', intent: 'OPEN_PAYOUTS', score: 1, action: { type: 'navigate', route: 'Payouts' }, status: 'ok' });
+  assert.equal(guardAnswer(nav, 'open payouts', ctx).intent, 'OPEN_PAYOUTS');
+});
+
+test('offline on a list screen: a sure command ("open TA") beats an absent-name reading', () => {
+  const rows = customerOptions([{ lan: 'TW-1', name: 'Rahul Sharma', vehicle: 'Activa' }], (r) => r);
+  for (const t of ['open TA', 'open payouts', 'go home']) {
+    const off = offlineReading(localCommand(t, matchCommand(t)), resolveOnPhone(t, { screen: 'Cases', options: rows }));
+    assert.notEqual(off.intent, 'UNKNOWN', t);
+  }
+  const absent = offlineReading(localCommand('open Sanjay Pawar', matchCommand('open Sanjay Pawar')), resolveOnPhone('open Sanjay Pawar', { screen: 'Cases', options: rows }));
+  assert.equal(absent.responseText, 'Sanjay Pawar is not on this list.');
 });

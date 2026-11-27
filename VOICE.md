@@ -72,6 +72,13 @@ ms after the last edit; any edit (or a voice Undo) cancels the countdown; a part
 number never sends; one send per number (a tap during the countdown sends once; a failed send re-arms). The buttons
 stay; voice "proceed" / "send OTP" press them. Consent / login OTP stays fill-only.
 
+**Cases / Portfolio rows** (`components/CaseDetailSheet.tsx` `useCaseRows`): rows are tappable and open the loan
+in a detail sheet (product, amount, disbursed on, POS, DPD, status — there is no separate case screen). The rows
+on screen (Portfolio: the selected DPD bucket) are registered as `kind: 'customer'` options with the same matcher
+as RcPendency: "open Rahul Sharma" opens the row like a tap (toast + Undo closes it), two rows with one name →
+"Priya Kulkarni, Hero Splendor+ or Priya Kulkarni, TVS Jupiter?", unknown → "Sanjay Pawar is not on this list."
+Offline, a sure command ("open TA", "open payouts") is never turned into "… is not on this list."
+
 ## v1.4.5 — amounts, loan amount, TA repay, hands-off e-sign OTP, RC rows by name
 
 Server contract: `/workspace/v145-notes/CONTRACT.md` (server branch v145). The phone mirrors each server rule so the
@@ -121,8 +128,8 @@ Verify) with the same parser and exact-6 rule.
 `kind: 'customer'` options {name, loanNo, vehicle, status, regNo}. "update Vikram Rao", "Vikram Rao RC",
 "update Vikram Rau" (fuzzy surname within the same first name), "upload RC for Vikram Rao" open that row exactly like
 a tap ("Open Vikram Rao's RC?", Undo closes it; upload / submit stay taps). Two Vikrams → "Vikram Rao or Vikram
-Singh?"; "update Sanjay Pawar" → "Sanjay Pawar is not in pending RCs." Cases / Portfolio rows are not tappable, so
-they register nothing.
+Singh?"; "update Sanjay Pawar" → "Sanjay Pawar is not in pending RCs." (v1.4.5 S2: Cases / Portfolio rows are now
+tappable and registered too — see the S2 section.)
 
 Tests: `amountParse`, `loanAmount`, `taRepay`, `otpParse`, `rcPendency`, `v145Regression` (every RCA phrase through
 the server-answer and offline paths), `services/repayPlan`. The command catalogue is regenerated with
