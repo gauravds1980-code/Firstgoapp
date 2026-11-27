@@ -25,6 +25,7 @@ import { parseResponse } from './sttClient';
 import type { CommandContext, CommandResponse, IntentCandidate, VoiceOption } from './types';
 import { planTarget } from './voiceLogic';
 import { getVoiceField } from './voiceOptions';
+import { customerPhrases, matchCustomer } from './customerMatch';
 import { tokenSimilarity } from './voiceNormalize';
 import { shortBrand } from './voiceOptions';
 
@@ -252,9 +253,47 @@ export function resolveOnPhone(text: string, ctx: Pick<CommandContext, 'screen' 
   if (loan) return loan;
   const enhance = resolveEnhance(text, ctx.screen, confidence);
   if (enhance) return enhance;
+  const row = resolveCustomer(text, ctx.options, ctx.screen, confidence);
+  if (row) return row;
   return resolveScreenOption(text, ctx.options, confidence);
 }
 
+/**
+ * v1.4.5 customer rows (RcPendency; CONTRACT.md 3.5, server select_customer.py): one clear row → open it at once
+ * ("Open Vikram Rao's RC?", same as a tap; upload stays a manual tap), duplicates → clarify "Vikram Rao or
+ * Vikram Singh?", absent → "Sanjay Pawar is not in pending RCs.", submitted → already submitted. Null = no name.
+ */
+export function resolveCustomer(text: string, options: readonly VoiceOption[] | undefined, screen?: string, confidence = 1): CommandResponse | null {
+  const m = matchCustomer(text, options);
+  if (!m) return null;
+  const rc = screen === 'RcPendency';
+  const base = { transcript: text, confidence, engine: 'device', method: 'token:customer', matcher: 'customer' };
+  const cand = (o: VoiceOption, score: number, phrase?: string) => ({ intent: 'SELECT_OPTION', phrase: phrase ?? o.label, score, option: { id: o.id, kind: 'customer', label: o.label, value: o.value ?? o.id } });
+  if (m.kind === 'absent') {
+    return parseResponse({ ...base, intent: 'UNKNOWN', score: 0.3, matchedPhrase: null, action: { type: 'none' }, status: 'retry',
+      responseText: `${m.name} is ${rc ? 'not in pending RCs' : 'not on this list'}.`, confidenceBand: 'retry', autoExecute: false, autoReason: 'customer_absent' });
+  }
+  if (m.kind === 'submitted') {
+    const reg = m.option.regNo ? ` (${m.option.regNo})` : '';
+    return parseResponse({ ...base, intent: 'UNKNOWN', score: 0.5, matchedPhrase: m.option.label, action: { type: 'none' }, status: 'retry',
+      responseText: `${m.option.label}'s RC is already submitted${reg}.`, confidenceBand: 'retry', autoExecute: false, autoReason: 'customer_submitted' });
+  }
+  if (m.kind === 'several') {
+    const phrases = customerPhrases(m.options);
+    return parseResponse({ ...base, intent: 'UNKNOWN', score: 0.6, matchedPhrase: phrases[0], action: { type: 'none' }, status: 'clarify',
+      responseText: `${phrases.slice(0, -1).join(', ')} or ${phrases[phrases.length - 1]}?`, confidenceBand: 'clarify', autoExecute: false, autoReason: 'option',
+      candidates: m.options.map((o, i) => cand(o, 0.6, phrases[i])) });
+  }
+  const o = m.option;
+  const value = o.value ?? o.id;
+  const score = m.level === 'full' || m.level === 'fuzzy' ? 0.95 : 0.8;
+  return parseResponse({ ...base, intent: 'SELECT_OPTION', score, matchedPhrase: o.label,
+    action: { type: 'select', kind: 'customer', id: o.id, label: o.label, value }, slots: { customerLan: value },
+    status: 'ok', responseText: rc ? `Open ${o.label}'s RC?` : `Open ${o.label}?`, confidenceBand: 'auto', autoExecute: true, autoReason: 'option',
+    candidates: [cand(o, score)] });
+}
+
+const ROW_STEALERS: ReadonlySet<string> = new Set(['UPLOAD_RC', 'SHOW_RC_PENDENCY', 'CHANGE_DOWN_PAYMENT', 'TAKE_DELIVERY_PHOTO']);
 const LOAN_NAV_INTENTS: ReadonlySet<string> = new Set([
   'START_NEW_LOAN', 'START_MOBILE_JOURNEY', 'NEW_TWO_WHEELER_LOAN', 'NEW_CAR_LOAN', 'NEW_CONSUMER_DURABLE_LOAN', 'SEARCH_MOBILE_NUMBER', 'SEARCH_CUSTOMER',
 ]);
@@ -267,6 +306,12 @@ const LOAN_NAV_INTENTS: ReadonlySet<string> = new Set([
 export function guardAnswer(cmd: CommandResponse, heard: string, ctx: Pick<CommandContext, 'screen' | 'options' | 'fields' | 'expect'>): CommandResponse {
   const text = heard ?? '';
   if (!text.trim() || ctx.expect === 'otp' || isFieldAnswer(cmd)) return cmd;
+  // v1.4.5: a name on a screen with customer rows beats an RC / down-payment reading ("upload RC for Vikram Rao"
+  // opens Vikram Rao's row, never Docs; upload stays a manual tap).
+  if (ROW_STEALERS.has(cmd.intent) && ctx.options?.some((o) => o.kind === 'customer')) {
+    const row = resolveCustomer(text, ctx.options, ctx.screen, cmd.confidence);
+    if (row) return row;
+  }
   const t = planTarget(cmd);
   const loanNav = (LOAN_NAV_INTENTS.has(cmd.intent) || (t.kind === 'navigate' && cmd.intent !== 'TA_REPAY' && cmd.intent !== 'ENHANCE_TA_LIMIT' && t.filter !== 'down_payment'))
     && t.kind === 'navigate' && amountBlocksNavigation(text);

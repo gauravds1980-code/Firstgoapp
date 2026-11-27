@@ -59,6 +59,13 @@ export interface VoiceOption {
   variant?: string;
   /** Asset id, tenure months, etc. */
   value?: string;
+  /** v1.4.5 customer rows (kind 'customer', CONTRACT.md 2.2): name, loan number, vehicle, RC status / reg no. */
+  name?: string;
+  loanNo?: string;
+  lan?: string;
+  vehicle?: string;
+  status?: string;
+  regNo?: string;
 }
 
 /** Server-picked chip for SELECT_VEHICLE_MODEL / SELECT_OPTION. */

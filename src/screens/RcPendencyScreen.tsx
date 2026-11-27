@@ -1,4 +1,5 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { useFocusEffect, useIsFocused } from '@react-navigation/native';
 import { Alert, Image, Linking, Platform, View } from 'react-native';
 import Animated, { FadeInDown, FadeOut, LinearTransition } from 'react-native-reanimated';
 import * as ImagePicker from 'expo-image-picker';
@@ -15,6 +16,10 @@ import { colors, radius, space, touch } from '../theme/tokens';
 import { NB_HYPHEN } from '../navigation/types';
 import { haptic, hapticMoment } from '../utils/haptics';
 import { reportValidationError } from '../tutorial/tutorialStore';
+import { customerOptions } from '../voice/customerMatch';
+import { useVoiceDraft, voiceDraft } from '../voice/voiceDraft';
+import { clearVoiceOptions, setVoiceOptions } from '../voice/voiceOptions';
+import { useUndoSource } from '../voice/voiceUndo';
 
 const ageTone = (d: number) => (d > 30 ? colors.danger : d > 15 ? colors.cta : colors.successBright);
 const ageLabel = (d: number) => (d > 30 ? 'Overdue' : d > 15 ? 'Due soon' : 'On time');
@@ -40,6 +45,26 @@ export default function RcPendencyScreen() {
 
   useSectionTracker('list');
   useZippyPending(pending.length ? [{ id: 'rc', label: `${pending.length} RC${pending.length === 1 ? '' : 's'} still to share`, detail: `Oldest is ${pending[0]!.daysPending} days — over 30 days counts as overdue.`, actionLabel: 'Share oldest RC', onAction: () => openSheet([pending[0]!.lan]) }] : []);
+
+  // v1.4.5 voice: the rows as customer options (CONTRACT.md 2.2) so "update Vikram Rao" / "Vikram Rao RC" opens that
+  // row exactly like a tap. Submitted rows are sent too ("… is already submitted"). Upload / submit stay taps.
+  useFocusEffect(useCallback(() => {
+    const token = setVoiceOptions(customerOptions(cases, (c) => ({ lan: c.lan, name: c.customer, vehicle: c.vehicle, status: c.status, ...(c.regNo ? { regNo: c.regNo } : {}) })), 'RcPendency');
+    return () => clearVoiceOptions(token);
+  }, [cases]));
+  const draft = useVoiceDraft();
+  const focused = useIsFocused();
+  useEffect(() => {
+    if (!focused || !draft?.slots.customerLan) return;
+    const lan = voiceDraft.take('customerLan');
+    const row = cases.find((c) => c.lan === lan);
+    if (!row || row.status !== 'Pending') return;
+    haptic.select();
+    setTab('Pending');
+    openSheet([row.lan]); // same as tapping the row
+  }, [draft, focused, cases]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Voice Undo (auto-opened row): close it again.
+  useUndoSource<string[] | null>('customer', () => editing, (v) => setEditing(v), focused);
 
   const toggle = (lan: string) => { haptic.select(); setSelected((s) => (s.includes(lan) ? s.filter((x) => x !== lan) : [...s, lan])); };
   const openSheet = (lans: string[]) => { setDrafts((d) => { const n = { ...d }; lans.forEach((l) => { n[l] = n[l] ?? { reg: '' }; }); return n; }); setEditing(lans); };
