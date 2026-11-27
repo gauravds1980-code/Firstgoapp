@@ -276,14 +276,16 @@ export class StreamSession {
    * POST /start. Never throws: a failure flips the session to 'fallback' (or 'busy' on 409) and `finish()`
    * deals with it. Audio pushed before / during start is kept and sent once start succeeds.
    */
-  start(ctx: CommandContext | undefined, fmt: StreamFormat): Promise<void> {
+  /** `extras`: optional turn metadata (turnId, path, …) sent in the /start body; skipTts / languageCode are not. */
+  start(ctx: CommandContext | undefined, fmt: StreamFormat, extras?: CommandExtras): Promise<void> {
     if (this._state !== 'idle') return this.startP ?? Promise.resolve();
     this.ctx = ctx;
     this.rate = Math.round(fmt.sampleRate) || 16000;
     this.channels = 1; // push() down-mixes, so the server always gets mono
     this.languageCode = fmt.languageCode;
     this._state = 'starting';
-    const body = { ...contextBody(ctx), sampleRate: this.rate, channels: 1, encoding: 'int16', ...(fmt.languageCode ? { languageCode: fmt.languageCode } : {}) };
+    const meta = extras ? (({ skipTts: _s, languageCode: _l, ...m }) => m)(extras) : undefined;
+    const body = { ...contextBody(ctx, meta), sampleRate: this.rate, channels: 1, encoding: 'int16', ...(fmt.languageCode ? { languageCode: fmt.languageCode } : {}) };
     this.startP = (async () => {
       try {
         const res = await this.postJson(this.url('start'), body, this.o.requestTimeoutMs);

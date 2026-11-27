@@ -30,6 +30,7 @@ import { getVoiceOptions } from './voiceOptions';
 import { getVoiceSettings, subscribeVoiceSettings } from './voiceSettings';
 import { captureUndo, runUndo, type UndoRecord } from './voiceUndo';
 import { cueKindFor, replyMode, type VoiceCueKind } from './voiceCues';
+import { logDelivered, logTurnEnd, logTurnOutcome, noteDeviceText, turnExtras } from './voiceTurnLogApp';
 
 /**
  * End-of-turn reply (v1.4.2). `voice.spokenReplies` on → Piper (bundled clip or /tts) as before; off (default) →
@@ -184,7 +185,7 @@ export function useVoiceCommand({ readOut }: {
   const releaseParallel = (t: Turn) => {
     if (!t.par || t.par.released) return;
     t.par.released = true;
-    streams.set(t.id, settleParallel(pcmRef.current.stop(), t.ctx, parallelOff));
+    streams.set(t.id, settleParallel(pcmRef.current.stop(), t.ctx, parallelOff, turnExtras(t, 'device+check', { skipTts: true })));
     // Read it back through earlyWhisper.ts (the same promise the gate gets) and feed it to the turn's check, so a
     // confident turn's Whisper correction shows in the pill / transcript sheet exactly like the WAV check's.
     const id = t.id;
@@ -239,7 +240,7 @@ export function useVoiceCommand({ readOut }: {
   const runConfirmed = useCallback((cmd: CommandResponse, navDelayMs = 250) => {
     const out = applyCommand(cmd, { navDelayMs });
     const t = turnRef.current;
-    if (t) t.stage = 'confirmed';
+    if (t) { t.stage = 'confirmed'; logTurnOutcome(t, 'executed', 'confirmed'); }
     if (isActed(out.kind)) { haptic.success(); speakAfter(cmd, undefined, { acted: true }); return; }
     if (out.kind === 'assistant') {
       const text = readOutRef.current(out.action);
@@ -284,6 +285,7 @@ export function useVoiceCommand({ readOut }: {
         haptic.success();
         speakAfter(command, t.metric, { acted: true });
         voiceMetrics.end(t.metric, { outcome: 'auto' });
+        logDelivered(t, command, how.path, true);
         return;
       }
     }
@@ -293,6 +295,7 @@ export function useVoiceCommand({ readOut }: {
     setPreview({ command, plan, ...(t.ctx.expect ? { expect: t.ctx.expect } : {}) }, id);
     speakAfter(command, t.metric, { nothing });
     voiceMetrics.end(t.metric, { outcome: command.status === 'clarify' ? 'clarify' : command.status === 'retry' ? 'retry' : 'preview' });
+    logDelivered(t, command, how.path, false);
   }, [setPreview, setToast, speakAfter]);
 
   const fail = useCallback((id: number, e: unknown) => {
@@ -301,7 +304,7 @@ export function useVoiceCommand({ readOut }: {
     haptic.error();
     setThinking(false); setListening(false); setLive(null);
     setError(voiceErrorMessage(e));
-    if (t) voiceMetrics.end(t.metric, { outcome: e instanceof VoiceError ? e.code : 'error' });
+    if (t) { voiceMetrics.end(t.metric, { outcome: e instanceof VoiceError ? e.code : 'error' }); logTurnEnd(t, e); }
   }, []);
 
   /** Whisper's second check came back: keep, use it, re-stage "Did you mean", or offer Undo. Never a silent flip. */
@@ -353,7 +356,7 @@ export function useVoiceCommand({ readOut }: {
       try { b64 = await file.base64(); } catch { /* unreadable */ } finally { try { if (file.exists) file.delete(); } catch { /* best effort */ } }
       if (!b64) { setLive((l) => (l ? { ...l, checking: false } : l)); gateGiveUp(t); return; }
       try {
-        const server = await getSttProvider().command(b64, 'audio/wav', t.ctx, { skipTts: true });
+        const server = await getSttProvider().command(b64, 'audio/wav', t.ctx, turnExtras(t, 'device+check', { skipTts: true }));
         if (t.check) t.check.wav(server); else onCheck(id, server);
       } catch {
         // The device result stands; the check is best-effort.
@@ -385,7 +388,7 @@ export function useVoiceCommand({ readOut }: {
       // its own result, or calls back with guard: true, which skips this ask).
       const match = matchCommand(text);
       if (!opts.guard && shouldAskServerOnConfirm(match)) {
-        const server = await serverOverConfirm(local, match, () => getSttProvider().text(text, ctx, { skipTts: true }), { guard: opts.guard });
+        const server = await serverOverConfirm(local, match, () => getSttProvider().text(text, ctx, turnExtras(t, 'device+text', { skipTts: true })), { guard: opts.guard });
         if (!current(id)) return;
         if (server) {
           deliver(id, server, { path: 'device+text', matcher: server.matcher === 'labse' || server.method === 'semantic' ? 'labse' : 'server' });
@@ -397,7 +400,7 @@ export function useVoiceCommand({ readOut }: {
     }
     setThinking(true);
     try {
-      const cmd = await getSttProvider().text(text, ctx, { skipTts: true });
+      const cmd = await getSttProvider().text(text, ctx, turnExtras(t, 'server', { skipTts: true }));
       if (!current(id)) return;
       // A weak server guess on a phrase the phone matched better: keep the local reading.
       const useLocal = local.status !== 'retry' && (cmd.status ?? 'ok') !== 'ok' && !(cmd.normalizedFields?.length);
@@ -434,6 +437,7 @@ export function useVoiceCommand({ readOut }: {
     // The second check is best-effort: never leave "checking" up if the audio or Whisper never answers.
     if (t.wantCheck) t.timers.push(setTimeout(() => setLive((l) => (l && current(id) ? { ...l, checking: false } : l)), 8000));
     const conf = normalizeAsrConfidence(rawConfidence, Platform.OS);
+    noteDeviceText(t, text, conf);
     // The matcher saw 0.8 for "unknown" before v1.4.2; keep that so its behaviour is unchanged.
     const matcherConf = conf ?? 0.8;
     if (needsServerText(text, t.ctx)) {
@@ -494,17 +498,17 @@ export function useVoiceCommand({ readOut }: {
       if (r?.kind === 'fallback') r = await ptt.pressOut(); // live capture never started: this turn used the recorder
       if (!r || !current(id)) return;
       const t = turnRef.current!;
-      if (r.kind === 'too_short') { setListening(false); setLive(null); setError('Hold the mic while you speak, then let go.'); voiceMetrics.end(t.metric, { outcome: 'too_short' }); return; }
-      if (r.kind === 'permission_prompted') { setListening(false); setLive(null); setInfo('Microphone is on. Hold the mic and say a command.'); voiceMetrics.end(t.metric, { outcome: 'prompted' }); return; }
+      if (r.kind === 'too_short') { setListening(false); setLive(null); setError('Hold the mic while you speak, then let go.'); voiceMetrics.end(t.metric, { outcome: 'too_short' }); logTurnEnd(t, 'too_short'); return; }
+      if (r.kind === 'permission_prompted') { setListening(false); setLive(null); setInfo('Microphone is on. Hold the mic and say a command.'); voiceMetrics.end(t.metric, { outcome: 'prompted' }); logTurnEnd(t, 'prompted'); return; }
       setListening(false);
       setThinking(true);
       setLive({ text: r.kind === 'stream' && t.partial ? liveTextFromPartial({ text: t.partial }, t.otp) : '', final: true, checking: true, source: 'server', turn: id });
       let command: CommandResponse;
       if (r.kind === 'stream') {
-        const p = r.finish(t.ctx, { skipTts: true });
+        const p = r.finish(t.ctx, turnExtras(t, 'stream', { skipTts: true }));
         streams.set(id, p.then((c) => (c.transcript.trim() ? c : null))); // early-Whisper source, for consistency
         command = await p;
-      } else command = await getSttProvider().command(r.base64, r.mimeType, t.ctx, { skipTts: true });
+      } else command = await getSttProvider().command(r.base64, r.mimeType, t.ctx, turnExtras(t, 'server', { skipTts: true }));
       if (!current(id)) return;
       voiceMetrics.mark(t.metric, 'finalText');
       setLive(command.transcript.trim() ? { text: isOtpCommand(command) || t.otp ? maskOtp(6) : command.transcript, final: true, checking: false, source: 'server', turn: id } : null);
@@ -521,7 +525,7 @@ export function useVoiceCommand({ readOut }: {
     if (isReadingOut()) { setError(WAIT_FOR_ZIPPY); haptic.error(); return; }
     void stopSpeaking(); // barge-in on a short bundled clip
     const prev = turnRef.current;
-    if (prev) { clearTurnTimers(prev); prev.asr?.abort(); dropParallel(prev); }
+    if (prev) { clearTurnTimers(prev); prev.asr?.abort(); dropParallel(prev); logTurnEnd(prev, 'cancelled'); }
     const id = ++req.current;
     const s = getVoiceSettings();
     const ctx = currentCommandContext();
@@ -545,7 +549,7 @@ export function useVoiceCommand({ readOut }: {
     if (path === 'server') {
       const onEndpoint = s.mode === 'handsfree' ? (d: 'end' | 'no_speech' | 'max') => {
         if (!current(id) || t.released) return;
-        if (d === 'no_speech') { void ptt.cancel(); void pcm.cancel(); setListening(false); setLive(null); setError(voiceErrorMessage(new VoiceError('no_speech'))); voiceMetrics.end(metric, { outcome: 'no_speech' }); return; }
+        if (d === 'no_speech') { void ptt.cancel(); void pcm.cancel(); setListening(false); setLive(null); setError(voiceErrorMessage(new VoiceError('no_speech'))); voiceMetrics.end(metric, { outcome: 'no_speech' }); logTurnEnd(t, 'no_speech'); return; }
         t.released = true;
         voiceMetrics.mark(metric, 'release');
         void sendRecording(id);
@@ -555,7 +559,7 @@ export function useVoiceCommand({ readOut }: {
         t.streamed = true;
         voiceMetrics.tag(metric, { note: 'stream' });
         pcm.begin({
-          ctx, languageCode: s.locale === 'auto' ? undefined : recognizerLang(s.locale), onEndpoint,
+          ctx, languageCode: s.locale === 'auto' ? undefined : recognizerLang(s.locale), onEndpoint, extras: turnExtras(t, 'stream'),
           onPartial: (p) => {
             if (!current(id) || t.handled || !p.text.trim()) return;
             if (!t.partial) voiceMetrics.mark(metric, 'firstPartial');
@@ -583,6 +587,7 @@ export function useVoiceCommand({ readOut }: {
           setListening(false); setLive(null);
           setInfo('Using the voice server. Hold the mic again to talk.');
           voiceMetrics.end(metric, { outcome: 'permission' });
+          logTurnEnd(t, 'permission');
           return;
         }
         if (t.mode === 'ptt') {
@@ -590,6 +595,7 @@ export function useVoiceCommand({ readOut }: {
           setListening(false); setLive(null);
           setInfo('Microphone is on. Hold the mic and say a command.');
           voiceMetrics.end(metric, { outcome: 'prompted' });
+          logTurnEnd(t, 'prompted');
           return;
         }
       }
@@ -598,6 +604,7 @@ export function useVoiceCommand({ readOut }: {
         setListening(false); setLive(null);
         setError('Hold the mic while you speak, then let go.');
         voiceMetrics.end(metric, { outcome: 'too_short' });
+        logTurnEnd(t, 'too_short');
         return;
       }
       const names = getVoiceOptions(ctx.screen).map((o) => o.label);
@@ -631,6 +638,7 @@ export function useVoiceCommand({ readOut }: {
             t.handled = true; clearTurnTimers(t); setListening(false); setLive(null);
             setInfo('Couldn’t hear that clearly. Hold the mic and try again.');
             voiceMetrics.end(metric, { outcome: 'asr_parallel' });
+            logTurnEnd(t, 'asr_parallel');
             return;
           }
           dropParallel(t);
@@ -639,13 +647,14 @@ export function useVoiceCommand({ readOut }: {
           t.handled = true;
           clearTurnTimers(t);
           setListening(false);
-          if (kind === 'no_speech') { setLive(null); setError(voiceErrorMessage(new VoiceError('no_speech'))); voiceMetrics.end(metric, { outcome: 'no_speech' }); return; }
+          if (kind === 'no_speech') { setLive(null); setError(voiceErrorMessage(new VoiceError('no_speech'))); voiceMetrics.end(metric, { outcome: 'no_speech' }); logTurnEnd(t, 'no_speech'); return; }
           if (kind === 'retry_network' || kind === 'drop_persist') {
             // On-device model missing / audio copy refused: next turn uses the network recognizer / no copy. Not a failure.
             if (kind === 'retry_network') markOnDeviceBroken(recognizerLang(s.locale)); else markPersistBroken();
             setLive(null);
             setInfo('Couldn’t hear that clearly. Hold the mic and try again.');
             voiceMetrics.end(metric, { outcome: `asr_${kind}` });
+            logTurnEnd(t, `asr_${kind}`);
             return;
           }
           if (kind === 'permission') { deviceOff.current = true; deviceOffBy.current = 'permission'; }
@@ -653,6 +662,7 @@ export function useVoiceCommand({ readOut }: {
           setLive(null);
           setInfo(deviceOff.current ? 'Phone speech recognition isn’t available here. Using the voice server — hold the mic again.' : 'Couldn’t hear that clearly. Hold the mic and try again.');
           voiceMetrics.end(metric, { outcome: `asr_${kind}` });
+          logTurnEnd(t, `asr_${kind}`);
         },
         onEnd: () => { if (current(id) && !t.handled) setListening(false); },
       });
@@ -665,7 +675,7 @@ export function useVoiceCommand({ readOut }: {
         t.par = { startedAt: now(), released: false };
         updateAsrDiag({ parallel: parallelDiagText('on') });
         pcmRef.current.begin({
-          ctx, languageCode: s.locale === 'auto' ? undefined : lang, parallel: true, onPartial: () => {},
+          ctx, languageCode: s.locale === 'auto' ? undefined : lang, parallel: true, extras: turnExtras(t, 'device+check'), onPartial: () => {},
           // release / drop still calls pcm.stop() / cancel() (clears its pending start); stop() then yields 'fallback' → null
           onCaptureFailed: () => { markParallelBroken('capture_failed'); parallelOff('capture_failed'); },
         });
@@ -691,6 +701,7 @@ export function useVoiceCommand({ readOut }: {
       setListening(false); setLive(null);
       setError('Hold the mic while you speak, then let go.');
       voiceMetrics.end(t.metric, { outcome: 'too_short' });
+      logTurnEnd(t, 'too_short');
       return;
     }
     // Show what was heard right away; the recognizer's final result replaces it in a moment.
@@ -706,7 +717,7 @@ export function useVoiceCommand({ readOut }: {
   const abort = useCallback((outcome: string = 'cancelled') => {
     const t = turnRef.current;
     req.current += 1;
-    if (t) { clearTurnTimers(t); t.asr?.abort(); if (!t.handled || t.stage === 'nothing') voiceMetrics.end(t.metric, { outcome }); }
+    if (t) { clearTurnTimers(t); t.asr?.abort(); if (!t.handled || t.stage === 'nothing') voiceMetrics.end(t.metric, { outcome }); logTurnEnd(t, outcome); }
     void ptt.cancel();
     void pcm.cancel();
     void stopSpeaking();
@@ -766,7 +777,7 @@ export function useVoiceCommand({ readOut }: {
     if (!previewRef.current) return;
     setPreview(null);
     const t = turnRef.current;
-    if (t) t.stage = 'gone';
+    if (t) { t.stage = 'gone'; logTurnOutcome(t, 'dropped', 'dismissed'); }
     voiceRespond({ text: 'Okay, cancelled.', cue: cueKindFor({ kind: 'cancelled' }) });
   }, [setPreview]);
 

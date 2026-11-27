@@ -28,6 +28,8 @@ export type PcmPhase = 'idle' | 'starting' | 'recording';
 export type PcmBeginOptions = {
   ctx: CommandContext;
   languageCode?: string;
+  /** v1.4.3: turn metadata (turnId, path, appVersion…) for the /start body (voiceTurnLogApp.turnExtras). */
+  extras?: CommandExtras;
   onPartial: (p: StreamPartial) => void;
   /** Hands-free end of turn from the input level ('end' | 'no_speech' | 'max'). Push-to-talk passes nothing. */
   onEndpoint?: (d: Exclude<EndpointDecision, 'listen'>) => void;
@@ -59,7 +61,7 @@ export function usePcmStream() {
   const endpoint = useRef<{ ep: ReturnType<typeof createEndpointer>; fired: boolean; cb: NonNullable<PcmBeginOptions['onEndpoint']> } | null>(null);
   const t0 = useRef(0);
   /** /start waiting for the first buffer's actual rate (only when stream.sampleRate was not readable). */
-  const pendingStart = useRef<{ ctx: CommandContext; languageCode?: string } | null>(null);
+  const pendingStart = useRef<{ ctx: CommandContext; languageCode?: string; extras?: CommandExtras } | null>(null);
   const level = useRef({ peakDb: -160, buffers: 0 });
   const onBuffer = useCallback((b: AudioStreamBuffer) => {
     const s = session.current;
@@ -68,7 +70,7 @@ export function usePcmStream() {
     const ps = pendingStart.current;
     if (ps && !s.sampleRate) {
       pendingStart.current = null;
-      void s.start(ps.ctx, { sampleRate: b.sampleRate, ...(ps.languageCode ? { languageCode: ps.languageCode } : {}) });
+      void s.start(ps.ctx, { sampleRate: b.sampleRate, ...(ps.languageCode ? { languageCode: ps.languageCode } : {}) }, ps.extras);
     }
     s.push(mono, 1, b.sampleRate);
     const db = rmsDb(mono);
@@ -150,8 +152,8 @@ export function usePcmStream() {
     let rate = 0;
     try { rate = stream!.sampleRate; } catch { rate = 0; }
     const fmt = o.languageCode ? { languageCode: o.languageCode } : {};
-    if (rate > 0) void s.start(o.ctx, { sampleRate: rate, ...fmt });
-    else pendingStart.current = { ctx: o.ctx, ...fmt }; // onBuffer starts it with the first buffer's rate
+    if (rate > 0) void s.start(o.ctx, { sampleRate: rate, ...fmt }, o.extras);
+    else pendingStart.current = { ctx: o.ctx, ...fmt, ...(o.extras ? { extras: o.extras } : {}) }; // onBuffer starts it with the first buffer's rate
     startedAt.current = Date.now();
     set('recording');
     maxTimer.current = setTimeout(() => onAutoStop.current?.(), PTT_MAX_HOLD_MS);

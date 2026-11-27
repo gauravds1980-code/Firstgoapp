@@ -16,6 +16,7 @@
  * The gate then gets null (and still races the persisted-WAV check, which is unchanged). Never holds transcripts.
  */
 import { clearEarlyWhisperSource, setEarlyWhisperSource, type EarlyWhisperSource } from './earlyWhisper';
+import type { CommandExtras } from './sttClient';
 import type { CommandContext, CommandResponse } from './types';
 
 /** Peak buffer RMS (dBFS) at or below this for the whole turn = the stream got no real mic audio. Room noise is ~-55…-45. */
@@ -52,9 +53,12 @@ export function isParallelClash(code: string | undefined, msSinceCaptureStart: n
 
 export const isSilentCapture = (peakDb: number, buffers: number): boolean => buffers === 0 || peakDb <= PARALLEL_SILENT_DB;
 
+/** finish() extras: skipTts plus optional turn metadata (voiceTurnLogApp.turnExtras). */
+export type ParallelExtras = CommandExtras;
+
 /** What usePcmStream.stop() gives back (structural, so this file stays RN-free). */
 export type ParallelCapture =
-  | { kind: 'stream'; peakDb: number; buffers: number; finish: (ctx: CommandContext, extras?: { skipTts?: boolean }) => Promise<CommandResponse>; cancel: () => void }
+  | { kind: 'stream'; peakDb: number; buffers: number; finish: (ctx: CommandContext, extras?: ParallelExtras) => Promise<CommandResponse>; cancel: () => void }
   | { kind: 'too_short' | 'permission_prompted' | 'fallback' };
 
 /**
@@ -62,7 +66,7 @@ export type ParallelCapture =
  * (null when it failed or heard nothing). Never throws. `onOff` writes the debug line (no transcript).
  */
 export async function settleParallel(
-  capture: Promise<ParallelCapture | null>, ctx: CommandContext, onOff: (r: ParallelOffReason) => void,
+  capture: Promise<ParallelCapture | null>, ctx: CommandContext, onOff: (r: ParallelOffReason) => void, extras: ParallelExtras = { skipTts: true },
 ): Promise<CommandResponse | null> {
   let c: ParallelCapture | null;
   try { c = await capture; } catch { return null; }
@@ -71,7 +75,7 @@ export async function settleParallel(
   if (c.kind !== 'stream') return null;
   if (isSilentCapture(c.peakDb, c.buffers)) { c.cancel(); markParallelBroken('silent'); onOff('silent'); return null; }
   try {
-    const r = await c.finish(ctx, { skipTts: true });
+    const r = await c.finish(ctx, extras);
     return r.transcript.trim() ? r : null;
   } catch {
     return null;

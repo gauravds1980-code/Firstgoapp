@@ -1,4 +1,4 @@
-import { commandUrl, isVoiceConfigured, STT_PROVIDER, STT_TIMEOUT_MS, type SttProviderName } from './config';
+import { commandUrl, isVoiceConfigured, textUrl, STT_PROVIDER, STT_TIMEOUT_MS, type SttProviderName } from './config';
 import {
   VoiceError, type CommandContext, type CommandResponse, type CommandStatus, type ConfidenceBand, type IntentCandidate, type NormalizedField,
   type VoiceAction, type VoiceReference,
@@ -8,7 +8,19 @@ import {
  * v1.4.0 request extras: skipTts = return the action without waiting for Piper. v1.4.2: always sent, so /command never
  * inlines a Piper WAV; speech is a separate /tts only when `voice.spokenReplies` is on (default: cue sounds).
  */
-export type CommandExtras = { skipTts?: boolean; languageCode?: string };
+export type CommandExtras = {
+  skipTts?: boolean;
+  languageCode?: string;
+  // v1.4.2 backtest-log metadata (all optional; see voiceTurnLog.ts). Old servers ignore these.
+  turnId?: string;
+  appVersion?: string;
+  platform?: string;
+  path?: 'device' | 'server' | 'device+check' | 'device+text' | 'stream';
+  deviceTranscript?: string;
+  deviceConfidence?: number;
+  outcome?: string;
+  deviceIdHash?: string;
+};
 
 export interface SttProvider {
   name: SttProviderName;
@@ -179,19 +191,23 @@ export async function postToCommand(audioBase64: string, mimeType = 'audio/mp4',
   return postCommandBody({ audio: audioBase64, mimeType, ...ctx, ...extras });
 }
 
-/** v1.4.0: POST /command with `{ transcript }` (no audio): keyword-first match, slots, normalized numbers. */
+/**
+ * v1.4.0: `{ transcript }` (no audio): keyword-first match, slots, normalized numbers. v1.4.2: POST /text (same
+ * handler, logged as /text); a server without /text (404 / 405) gets the same body on /command.
+ */
 export async function postText(transcript: string, ctx?: CommandContext, extras?: CommandExtras): Promise<CommandResponse> {
-  return postCommandBody({ transcript, ...ctx, ...extras });
+  return postCommandBody({ transcript, ...ctx, ...extras }, textUrl());
 }
 
-async function postCommandBody(body: Record<string, unknown>): Promise<CommandResponse> {
+async function postCommandBody(body: Record<string, unknown>, url: string = commandUrl()): Promise<CommandResponse> {
   if (!isVoiceConfigured()) throw new VoiceError('not_configured');
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), STT_TIMEOUT_MS);
   try {
     let res: Response;
     try {
-      res = await postJson(commandUrl(), body, ctrl);
+      res = await postJson(url, body, ctrl);
+      if ((res.status === 404 || res.status === 405) && url !== commandUrl()) res = await postJson(commandUrl(), body, ctrl);
     } catch (e) {
       throw new VoiceError(ctrl.signal.aborted ? 'timeout' : 'network', e instanceof Error ? e.message : undefined);
     }
