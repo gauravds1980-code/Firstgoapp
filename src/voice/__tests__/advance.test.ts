@@ -6,6 +6,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { AutoAdvancer } from '../autoAdvance';
+import { answerPending, askVoiceConfirm } from '../voiceAsk';
 import { localCommand, matchCommand } from '../intentMatcher';
 import { parseResponse } from '../sttClient';
 import { isDestructiveCommand } from '../voiceLogic';
@@ -186,4 +187,16 @@ test('auto-advance: a tap during the countdown advances once (no double navigati
   a.reset();
   a.typed(true); clock.tick(900);
   assert.equal(n, 2);
+});
+
+test('an advance phrase answers an open spoken question as yes ("Confirm and start KYC?" → "aage chaliye")', () => {
+  let yes = 0;
+  const withdraw = askVoiceConfirm({ prompt: 'Confirm and start KYC?', onYes: () => { yes++; } });
+  assert.equal(answerPending('show payouts', undefined, isAdvancePhrase), null, 'a command is not an answer');
+  assert.equal(answerPending('aage chaliye', undefined, isAdvancePhrase), 'yes');
+  assert.equal(yes, 1);
+  withdraw();
+  askVoiceConfirm({ prompt: 'Send request?', onYes: () => { yes++; } });
+  assert.equal(answerPending("don't proceed", undefined, isAdvancePhrase), 'no');
+  assert.equal(yes, 1);
 });

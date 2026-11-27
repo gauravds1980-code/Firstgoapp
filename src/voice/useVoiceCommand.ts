@@ -496,7 +496,7 @@ export function useVoiceCommand({ readOut }: {
       const said = parseResponse({ transcript: text, confidence: 1, intent: note.endsWith('yes') ? 'VOICE_YES' : 'VOICE_NO', score: 1, status: 'ok', engine: 'device', method: 'yes_no' });
       voiceMetrics.tag(t.metric, { note }); voiceMetrics.end(t.metric, { outcome: 'answered' }); logDelivered(t, said, 'device', true);
     };
-    const a = answerPending(text);
+    const a = answerPending(text, undefined, isAdvancePhrase);
     if (a) {
       done(`voice-${a}`);
       haptic.select();

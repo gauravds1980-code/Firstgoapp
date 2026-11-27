@@ -90,11 +90,15 @@ export function parseYesNo(text: string, yesWords: readonly string[] = []): YesN
   return yes ? 'yes' : null;
 }
 
-/** Answer the open question with what the dealer said. Returns the answer when it was consumed, else null. */
-export function answerPending(text: string, at: number = now()): YesNo | null {
+/**
+ * Answer the open question with what the dealer said. Returns the answer when it was consumed, else null.
+ * `alsoYes` (v1.4.5 S2.2): the caller's own yes reading, e.g. an advance phrase ("aage chaliye") = yes to the open
+ * question, like the server's voice-confirm.
+ */
+export function answerPending(text: string, at: number = now(), alsoYes?: (text: string) => boolean): YesNo | null {
   const q = pendingQuestion(at);
   if (!q) return null;
-  const a = parseYesNo(text, q.yesWords);
+  const a = parseYesNo(text, q.yesWords) ?? (alsoYes?.(text) ? 'yes' : null);
   if (!a) return null;
   current = null;
   emit({ kind: 'clear', id: q.id });

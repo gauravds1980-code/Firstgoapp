@@ -79,6 +79,10 @@ as RcPendency: "open Rahul Sharma" opens the row like a tap (toast + Undo closes
 "Priya Kulkarni, Hero Splendor+ or Priya Kulkarni, TVS Jupiter?", unknown → "Sanjay Pawar is not on this list."
 Offline, a sure command ("open TA", "open payouts") is never turned into "… is not on this list."
 
+An advance phrase also answers an open spoken question as yes ("Confirm and start KYC?" → "aage chaliye"), like the
+server's voice-confirm; "don't proceed" answers no. Tests: `advance`, `enhance`, `rcNumber`, `handsoff` (+ the
+AutoAdvancer debounce / cancel / tap-during-countdown cases). Not tried on a device yet.
+
 ## v1.4.5 — amounts, loan amount, TA repay, hands-off e-sign OTP, RC rows by name
 
 Server contract: `/workspace/v145-notes/CONTRACT.md` (server branch v145). The phone mirrors each server rule so the
