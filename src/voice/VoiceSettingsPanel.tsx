@@ -42,7 +42,7 @@ function Segmented<T extends string>({ value, options, onChange, label }: { valu
 
 /**
  * Voice settings (v1.4.0) in Profile: talk mode (default hold-to-talk), recognizer language, the phone's own
- * speech recognizer (feature flag `voice.onDeviceAsr`), and "Voice speed stats" (p50 / p95 of the last 50 turns).
+ * speech recognizer (feature flag `voice.onDeviceAsr`), spoken replies vs cue sounds (`voice.spokenReplies`), and "Voice speed stats" (p50 / p95 of the last 50 turns).
  */
 export function VoiceSettingsPanel() {
   const s = useVoiceSettings();
@@ -82,6 +82,16 @@ export function VoiceSettingsPanel() {
         </View>
         <ZippyAvoid>
           <Switch value={s.onDeviceAsr} onValueChange={(on) => setVoiceSetting('onDeviceAsr', on)} accessibilityLabel="Use the phone’s speech recognizer"
+            trackColor={{ false: colors.borderStrong, true: colors.primary }} thumbColor={colors.surface} ios_backgroundColor={colors.borderStrong} />
+        </ZippyAvoid>
+      </View>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
+        <View style={{ flex: 1, gap: 2 }}>
+          <Text variant="bodyStrong">Zippy speaks replies</Text>
+          <Text variant="caption" color={colors.textSecondary}>When off, Zippy plays a short sound instead of spoken words: a chime when done, a low blip to say it again, a soft pulse to confirm. Turn on to hear Zippy speak.</Text>
+        </View>
+        <ZippyAvoid>
+          <Switch value={s.spokenReplies} onValueChange={(on) => setVoiceSetting('spokenReplies', on)} accessibilityLabel="Zippy speaks replies"
             trackColor={{ false: colors.borderStrong, true: colors.primary }} thumbColor={colors.surface} ios_backgroundColor={colors.borderStrong} />
         </ZippyAvoid>
       </View>

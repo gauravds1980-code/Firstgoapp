@@ -10,6 +10,7 @@ import type { AssistantActionName } from './types';
 import { asrDiagLine, getAsrDiag, subscribeAsrDiag } from './asrDiag';
 import { useVoiceCommand } from './useVoiceCommand';
 import { installVoiceDemo } from './voiceDemo';
+import { preloadCueSounds } from './playVoiceCue';
 import { VoicePreviewSheet } from './VoicePreviewSheet';
 import { useVoiceSession, voiceSession } from './voiceSession';
 import { loadVoiceSettings, useVoiceSettings } from './voiceSettings';
@@ -57,7 +58,7 @@ export function VoiceHost({ route }: { route?: string }) {
   const diag = useSyncExternalStore(subscribeAsrDiag, getAsrDiag, getAsrDiag);
   const debugLine = debugAsr ? asrDiagLine(diag) : null;
   const [bannerH, setBannerH] = useState(0);
-  useEffect(() => { void loadVoiceSettings(); }, []);
+  useEffect(() => { void loadVoiceSettings(); preloadCueSounds(); }, []);
   // The auto-act toast replaces any read-out banner (one message at a time under the header).
   useEffect(() => { if (voice.toast) setBanner(null); }, [voice.toast]);
 

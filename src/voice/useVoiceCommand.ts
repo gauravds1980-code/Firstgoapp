@@ -10,6 +10,7 @@ import { getEarlyWhisper } from './earlyWhisper';
 import { deviceAsrPermission, deviceAsrSupport, markOnDeviceBroken, markPersistBroken, startDeviceAsr, warmDeviceAsr, type DeviceAsrHandle } from './deviceAsr';
 import { chooseCandidate, localCommand, matchCommand, needsServerText } from './intentMatcher';
 import { isReadingOut, playReply } from './piper';
+import { playVoiceCue } from './playVoiceCue';
 import { getSttProvider } from './sttClient';
 import {
   VoiceError, voiceErrorMessage, type AssistantActionName, type CommandContext, type CommandResponse, type IntentCandidate, type NormalizedField,
@@ -25,6 +26,20 @@ import {
 import { getVoiceOptions } from './voiceOptions';
 import { getVoiceSettings, subscribeVoiceSettings } from './voiceSettings';
 import { captureUndo, runUndo, type UndoRecord } from './voiceUndo';
+import { cueKindFor, replyMode, type VoiceCueKind } from './voiceCues';
+
+/**
+ * End-of-turn reply (v1.4.2). `voice.spokenReplies` on → Piper (bundled clip or /tts) as before; off (default) →
+ * a short cue sound, never /tts. Either way /command was sent skipTts, so it never synthesises.
+ */
+function voiceRespond(r: { text?: string; cue: VoiceCueKind; metric?: number; haptic?: boolean }): void {
+  const onStart = () => { if (r.metric) voiceMetrics.mark(r.metric, 'audioStart'); };
+  if (replyMode(getVoiceSettings().spokenReplies) === 'speech') {
+    if (r.text?.trim()) void playReply(r.text, { onStart });
+    return;
+  }
+  playVoiceCue(r.cue, { haptic: r.haptic, onStart });
+}
 
 /** `expect` is what the screen asked for when the clip was sent (used for "Type it instead" with no row). */
 export type VoicePreview = { command: CommandResponse; plan: ApplyOutcome; expect?: VoiceExpect };
@@ -150,11 +165,19 @@ export function useVoiceCommand({ readOut }: {
   /** The turn's 'release' metric mark (same clock as now()); the gate's cap is measured from it. */
   const releaseTime = (t: Turn): number => voiceMetrics.turns().find((x) => x.id === t.metric)?.marks.release ?? now();
 
-  /** Reply AFTER the action: bundled clip or Piper /tts. Never blocks the action. OTP digits are never spoken. */
-  const speakAfter = useCallback((cmd: CommandResponse, metric?: number) => {
+  /**
+   * Reply AFTER the action: a cue (default) or, with spokenReplies on, a bundled clip / Piper /tts. Never blocks
+   * the action. OTP digits are never spoken. `acted`: this turn already ran the command (haptic.success fired).
+   */
+  const speakAfter = useCallback((cmd: CommandResponse, metric?: number, how?: { acted?: boolean; nothing?: boolean }) => {
     const text = (isOtpCommand(cmd) ? cmd.readBack ?? cmd.responseText : cmd.responseText ?? cmd.readBack) ?? '';
-    if (!text.trim()) return;
-    void playReply(text, { onStart: () => { if (metric) voiceMetrics.mark(metric, 'audioStart'); } });
+    const cue = cueKindFor({
+      didAct: how?.acted,
+      status: cmd.status,
+      hasCandidates: !!cmd.candidates?.length,
+      kind: how?.nothing ? 'nothing' : how?.acted ? 'acted' : 'preview',
+    });
+    voiceRespond({ text, cue, metric, haptic: how?.acted ? false : undefined });
   }, []);
 
   // Toast auto-dismiss: after AUTO_TOAST_MS the action stands and Undo is gone.
@@ -179,7 +202,7 @@ export function useVoiceCommand({ readOut }: {
     void stopSpeaking();
     runUndo(u.record);
     haptic.select();
-    void playReply('Undone.');
+    voiceRespond({ text: 'Undone.', cue: cueKindFor({ kind: 'undone' }), haptic: false });
   }, [setToast]);
 
   const dismissToast = useCallback(() => { undoRef.current = null; altRef.current = null; setToast(null); }, [setToast]);
@@ -189,10 +212,10 @@ export function useVoiceCommand({ readOut }: {
     const out = applyCommand(cmd, { navDelayMs });
     const t = turnRef.current;
     if (t) t.stage = 'confirmed';
-    if (isActed(out.kind)) { haptic.success(); speakAfter(cmd); return; }
+    if (isActed(out.kind)) { haptic.success(); speakAfter(cmd, undefined, { acted: true }); return; }
     if (out.kind === 'assistant') {
       const text = readOutRef.current(out.action);
-      if (text) void playReply(text);
+      if (text) voiceRespond({ text, cue: cueKindFor({ kind: 'assistant' }) });
     }
   }, [speakAfter]);
 
@@ -225,7 +248,7 @@ export function useVoiceCommand({ readOut }: {
           icon: out.kind === 'navigated' ? 'navigate' : out.kind === 'selected' ? 'select' : 'fill',
         });
         haptic.success();
-        speakAfter(command, t.metric);
+        speakAfter(command, t.metric, { acted: true });
         voiceMetrics.end(t.metric, { outcome: 'auto' });
         return;
       }
@@ -234,7 +257,7 @@ export function useVoiceCommand({ readOut }: {
     const nothing = plan.kind === 'none' && (command.status ?? 'ok') === 'retry' && !(command.candidates?.length);
     t.stage = nothing ? 'nothing' : 'preview';
     setPreview({ command, plan, ...(t.ctx.expect ? { expect: t.ctx.expect } : {}) }, id);
-    speakAfter(command, t.metric);
+    speakAfter(command, t.metric, { nothing });
     voiceMetrics.end(t.metric, { outcome: command.status === 'clarify' ? 'clarify' : command.status === 'retry' ? 'retry' : 'preview' });
   }, [setPreview, setToast, speakAfter]);
 
@@ -267,6 +290,7 @@ export function useVoiceCommand({ readOut }: {
     if (r.kind === 'did_you_mean') {
       const cmd = didYouMeanFrom(device, server);
       setPreview({ command: cmd, plan: planCommand(cmd), ...(t.ctx.expect ? { expect: t.ctx.expect } : {}) }, id);
+      voiceRespond({ cue: 'confirm' }); // re-staged "Did you mean": cue only (nothing was spoken here before)
       return;
     }
     // offer_undo: the action stands; the toast now offers Undo and "Did you mean …?".
@@ -601,7 +625,7 @@ export function useVoiceCommand({ readOut }: {
     if (isTurnLive() || ptt.phase !== 'idle') {
       abort();
       setInfo('Okay, cancelled.');
-      void playReply('Okay, cancelled.');
+      voiceRespond({ text: 'Okay, cancelled.', cue: cueKindFor({ kind: 'cancelled' }) });
       return;
     }
     beginTurn(at);
@@ -622,7 +646,7 @@ export function useVoiceCommand({ readOut }: {
     setPreview(null);
     const t = turnRef.current;
     if (t) t.stage = 'gone';
-    void playReply('Okay, cancelled.');
+    voiceRespond({ text: 'Okay, cancelled.', cue: cueKindFor({ kind: 'cancelled' }) });
   }, [setPreview]);
 
   /**
