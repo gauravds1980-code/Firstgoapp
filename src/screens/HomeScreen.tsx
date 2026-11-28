@@ -7,7 +7,7 @@ import { ADVANCE_MIN, availableOf, casesFor, invoicesFor, rcCasesFor, taInfFor }
 import { inRange, useAdvance, useDateRange, useInvoices, useRcCases, useTaInf, useWcApplication } from '../state/stores';
 import { inrShort } from '../components/business';
 import type { RootStackParamList } from '../navigation/types';
-import { Badge, ButtonLabel, Card, EmptyState, ErrorState, Icon, IconName, Pill, PressableScale, Segmented, Skeleton, Text } from '../components/ui';
+import { ButtonLabel, Card, EmptyState, ErrorState, Icon, IconName, Pill, PressableScale, Segmented, Skeleton, Text } from '../components/ui';
 import { reportFooterHeight, useSectionTracker, useZippyPending } from '../components/assistant/zippySection';
 import { scrollZippyAvoid, ZippyAvoid } from '../components/assistant/zippyAvoid';
 import { Condition, CONDITION_LABEL, PRODUCTS, ProductId } from '../config/products';
@@ -21,13 +21,14 @@ import { HeaderDockSlot } from '../components/assistant/HeaderDockSlot';
 import { alignedMicBottom } from '../voice/micDock';
 import { useVoiceMicAnchor } from '../voice/VoiceMic';
 import { ZIPPY_SAFE_GUTTER } from '../components/assistant/ZippyBubble';
-import { HeaderCircleButton } from '../components/Screen';
 import { BrandLockup } from '../components/BrandMarks';
 import { ZippyTipSlot } from '../components/assistant/ZippyTipSlot';
 import { SHOW_DEV_UI } from '../config/devFlags';
 import { copyUtr, ToastView, useToast } from '../components/Toast';
 import { IconWell, PhosphorName } from '../components/phosphor';
-import { AlertCard, HomeSummaryCard, InFlightRow, type SummaryLine } from '../components/library';
+import { AlertCard, BellBadge, HomeSummaryCard, InFlightRow, type SummaryLine } from '../components/library';
+import { readoutAllowed, unreadOf } from '../services/alerts';
+import { useAlerts } from '../state/useAlerts';
 import { isMoneyInFlightEnabled, mifAlerts, mifFilesFor, mifTotals, applyFilter, sortFiles } from '../services/moneyInFlight';
 import { useMifLocal } from '../state/stores';
 import { inFlightRowModel } from './MoneyInFlightScreen';
@@ -86,7 +87,14 @@ export default function HomeScreen() {
   const mif = React.useMemo(() => mifTotals(mifFiles), [mifFiles]);
   const mifEvents = React.useMemo(() => mifAlerts(mifFiles), [mifFiles]);
   const openMoney = (p: RootStackParamList['MoneyInFlight']) => nav.navigate('MoneyInFlight', { ...p, at: Date.now() });
-  useZippyPending(mifOn ? mifEvents.map((e) => ({ id: e.id, label: e.title, detail: e.caption, actionLabel: e.tone === 'success' ? 'Open credit' : 'Show overdue', onAction: () => openMoney(e.tone === 'success' ? { lan: e.lan } : { filter: 'overdue' }) })) : []);
+  // v1.4.7 alerts: live unread count on the bell (shared inbox per dealer id), and a Zippy nudge for unread alerts —
+  // never inside quiet hours (IST, from the clock, not the phone's timezone).
+  const alerts = useAlerts();
+  const unreadAlerts = React.useMemo(() => unreadOf(alerts.events, alerts.inbox), [alerts.events, alerts.inbox]);
+  const alertNudge = unreadAlerts.length && readoutAllowed(Date.now(), alerts.prefs.quiet)
+    ? [{ id: 'alerts-unread', label: `${unreadAlerts.length} new alert${unreadAlerts.length === 1 ? '' : 's'}`, detail: unreadAlerts[0]!.title, actionLabel: 'Open alerts', onAction: () => nav.navigate('Alerts', { at: Date.now() }) }]
+    : [];
+  useZippyPending([...alertNudge, ...(mifOn ? mifEvents.map((e) => ({ id: e.id, label: e.title, detail: e.caption, actionLabel: e.tone === 'success' ? 'Open credit' : 'Show overdue', onAction: () => openMoney(e.tone === 'success' ? { lan: e.lan } : { filter: 'overdue' }) })) : [])]);
   // Only this dealer's products (a CV-only dealer never sees two-wheeler rows).
   const recent = data ? data.recent.filter((r) => categories.includes(r.product)) : null;
   const payouts = data ? data.payouts.filter((po) => categories.includes(po.product)) : null;
@@ -176,9 +184,8 @@ export default function HomeScreen() {
       <View style={{ flexDirection: 'row', alignItems: 'center', paddingHorizontal: space.md, paddingTop: space.xs, minHeight: 64 }}>
         <BrandLockup markSize={36} style={{ flex: 1, marginRight: space.xxs }} />
         <HeaderDockSlot />
-        <HeaderCircleButton icon="bell-outline" label={`Notifications, ${data?.unread ?? 0} unread`}>
-          <Badge count={data?.unread ?? 0} style={{ position: 'absolute', top: 0, right: -2 }} />
-        </HeaderCircleButton>
+        {/* v1.4.7: live unread count from the alerts inbox (was a static 2); opens the inbox. */}
+        <BellBadge count={alerts.unread} onPress={() => nav.navigate('Alerts', { at: Date.now() })} />
         <PressableScale accessibilityRole="button" accessibilityLabel={`Profile and settings, ${session?.name ?? 'Dealer'}`} onPress={() => nav.navigate('Profile')} hitSlop={headerBtn.hitSlop} style={iconBtn}>
           <View style={{ width: headerBtn.disc, height: headerBtn.disc, borderRadius: headerBtn.disc / 2, backgroundColor: colors.primarySoft, alignItems: 'center', justifyContent: 'center', borderWidth: 1.5, borderColor: colors.primary }}>
             <Text variant="label" color={colors.primary} maxFontSizeMultiplier={fontScaleCap.control}>{initials(session?.name ?? 'Dealer')}</Text>

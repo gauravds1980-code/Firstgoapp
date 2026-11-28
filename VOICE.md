@@ -1,5 +1,22 @@
 # Zippy voice commands
 
+## v1.4.7 — Credit and payout alerts
+
+`src/voice/alertsVoice.ts` (pure, tests `alertsVoice.test.ts`) reads these on the phone at once (offline, and with an
+8793 server that still has the v1.4.6 command list); a server / Whisper answer with one of the intents lands in the same
+place (`useVoiceCommand.deliver`). Checked before the Money-in-flight parser; neither steals the other's phrases.
+- "alerts dikhao", "naya alert kya hai", "kya naya hai", "show my alerts", "notifications dikhao", "alerts kholo",
+  "any new alerts" → SHOW_ALERTS: opens the inbox, says "Teen naye alerts. <latest unread>".
+- "read my alerts", "alerts padh ke sunao", "aaj ke alerts padh ke sunao", "alerts sunao" → READ_ALERTS: opens (or stays
+  on) the inbox and reads up to the three latest unread (today's, if all are read), one Hinglish sentence each, with
+  Piper. First names, amounts and invoice tails only — never a mobile number. Like every Zippy reply this is spoken
+  only with "Spoken replies" on (otherwise the text shows on the voice pill and a cue plays).
+- "notification settings kholo", "alerts band karo", "turn off alerts", "quiet hours" → OPEN_ALERT_SETTINGS: opens
+  settings ("Notification settings.", bundled Piper clip). Nothing is switched off by voice.
+- "proceed" / "aage chaliye" on the inbox open the first unread row's destination.
+- New-two-wheeler-only dealers get the same phrases; their inbox holds commission alerts only.
+- Automatic readout of a newly arrived alert (inbox demo) never fires inside quiet hours (IST).
+
 ## v1.4.6 — Money in flight
 
 `src/voice/moneyVoice.ts` (pure, tests `moneyVoice.test.ts`) reads these on the phone at once (offline too, and with an

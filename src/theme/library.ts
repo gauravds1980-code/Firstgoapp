@@ -47,3 +47,25 @@ export const alertTone = {
   warning: { bg: colors.warningSoft, fg: colors.warning },
   danger: { bg: colors.dangerSoft, fg: colors.danger },
 } as const;
+
+/** v1.4.7 PreferenceSwitch (feature 2): track on / off / locked, from existing tokens only. */
+export const preferenceTone = {
+  on: colors.successBright,
+  off: colors.borderStrong,
+  locked: colors.disabledBg,
+  thumb: colors.surface,
+  title: colors.text,
+  titleLocked: colors.textSecondary,
+  caption: colors.textSecondary,
+} as const;
+
+/** v1.4.7 inbox: unread dot on the leading well (spec: colors.primary), row divider, white row surface. */
+export const inboxTone = {
+  unreadDot: colors.primary,
+  divider: colors.border,
+  rowBg: colors.surface,
+  overline: colors.textSecondary,
+  link: colors.primary,
+  checkboxOn: colors.primary,
+  checkboxOff: colors.primary,
+} as const;

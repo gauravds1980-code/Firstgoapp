@@ -26,6 +26,11 @@ import CasesScreen from '../screens/CasesScreen';
 import RcPendencyScreen from '../screens/RcPendencyScreen';
 import TaInfScreen from '../screens/TaInfScreen';
 import MoneyInFlightScreen from '../screens/MoneyInFlightScreen';
+import AlertsScreen from '../screens/AlertsScreen';
+import AlertSettingsScreen from '../screens/AlertSettingsScreen';
+import { inboxEvents, seedAlertsFor } from '../services/alerts';
+import { getInboxState } from '../state/stores';
+import { setAlertsVoiceSource } from '../voice/alertsVoice';
 import { mifFilesFor, isMoneyInFlightEnabled } from '../services/moneyInFlight';
 import { setMifVoiceContext } from '../voice/moneyVoice';
 import HelpScreen from '../screens/HelpScreen';
@@ -82,6 +87,8 @@ const linking: LinkingOptions<RootStackParamList> = {
       RcPendency: 'rc',
       TaInf: 'ta-inf',
       MoneyInFlight: 'money',
+      Alerts: 'alerts',
+      AlertSettings: 'alerts/settings',
       Help: 'help',
       ShortsFeed: 'shorts/:startId?',
     },
@@ -106,6 +113,15 @@ export default function RootNavigator() {
   // v1.4.6 Money in flight: voice answers read the signed-in dealer's gate + files (same mock source as the list).
   React.useEffect(() => {
     setMifVoiceContext({ enabled: isMoneyInFlightEnabled(session?.profile), files: session ? mifFilesFor(session.mobile, session.profile) : [], openLan: null });
+  }, [session]);
+  // v1.4.7 alerts: voice reads the signed-in dealer's shared inbox (seeds + read marks) at answer time.
+  React.useEffect(() => {
+    const seeds = session ? seedAlertsFor(session.mobile, session.profile) : [];
+    const dealerId = session?.dealerId;
+    setAlertsVoiceSource(() => {
+      const inbox = getInboxState(dealerId);
+      return { signedIn: !!session, events: inboxEvents(seeds, inbox), inbox };
+    });
   }, [session]);
   const sync = () => { setRoute(navRef.getCurrentRoute()?.name); onNavState(navRef.getRootState()); };
   if (!sessionRestored) {
@@ -145,6 +161,8 @@ export default function RootNavigator() {
             <Stack.Screen name="RcPendency" component={RcPendencyScreen} />
             <Stack.Screen name="TaInf" component={TaInfScreen} />
             <Stack.Screen name="MoneyInFlight" component={MoneyInFlightScreen} />
+            <Stack.Screen name="Alerts" component={AlertsScreen} />
+            <Stack.Screen name="AlertSettings" component={AlertSettingsScreen} />
             <Stack.Screen name="Help" component={HelpScreen} />
           </Stack.Group>
         )}

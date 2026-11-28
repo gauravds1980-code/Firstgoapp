@@ -34,6 +34,7 @@ import { answerPending, askVoiceConfirm, parseYesNo, subscribeVoiceAsk } from '.
 import { advanceMatcherGuard, decideAdvance, getVoiceStep, isAdvancePhrase, isAdvanceReply, resolveAdvance } from './voiceStep';
 import { decideOtpTurn, ESIGN_VERIFY_TEXT, otpMaskFor, otpOfflineCommand, planOtpTurn } from './otpParse';
 import { voiceDraft } from './voiceDraft';
+import { alertsLocalCommand, alertsQueryFor, answerAlertsQuery, getAlertsVoiceContext, parseAlertsQuery } from './alertsVoice';
 import { answerMoneyQuery, getMifVoiceContext, mifLocalCommand, moneyQueryFor, MIF_ROUTE, parseMoneyQuery, type MoneyQuery } from './moneyVoice';
 import { navRef } from '../navigation/navRef';
 import { getVoiceSettings, subscribeVoiceSettings } from './voiceSettings';
@@ -361,6 +362,47 @@ export function useVoiceCommand({ readOut }: {
       logDelivered(t, command, how.path, false);
       return;
     }
+    // v1.4.7 alerts: "alerts dikhao", "naya alert kya hai", "read my alerts", "notification settings kholo" — the phone's
+    // own reading or a server / Whisper alert intent. Opens the inbox / settings; READ_ALERTS speaks the readout (Piper).
+    if (!t.otp) {
+      const aq = alertsQueryFor(command);
+      const actx = aq ? getAlertsVoiceContext() : null;
+      if (aq && actx) {
+        t.result = command;
+        expectNextRef.current = null;
+        setThinking(false);
+        setPreview(null);
+        voiceMetrics.tag(t.metric, { path: how.path, matcher: how.matcher, note: `alerts:${aq.kind}` });
+        voiceMetrics.mark(t.metric, 'action');
+        const names = navRef.isReady() ? (navRef.getRootState()?.routeNames as string[] | undefined) : undefined;
+        if (!actx.signedIn || !navRef.isReady() || (names && !names.includes('Alerts'))) {
+          t.stage = 'nothing';
+          setInfo('Sign in first, then try that again.');
+          voiceRespond({ text: 'Sign in first, then try that again.', cue: cueKindFor({ kind: 'nothing' }), metric: t.metric });
+          voiceMetrics.end(t.metric, { outcome: 'retry' });
+          logDelivered(t, command, how.path, false);
+          return;
+        }
+        const ans = answerAlertsQuery(aq, actx);
+        const record = captureUndo([], t.ctx.screen !== ans.route);
+        if (t.ctx.screen !== ans.route) {
+          if (ans.route === 'Alerts') navRef.navigate('Alerts', { at: Date.now() });
+          else navRef.navigate('AlertSettings', { focus: 'push', at: Date.now() });
+        }
+        const tid = Date.now();
+        undoRef.current = { id: tid, record };
+        altRef.current = null;
+        t.stage = 'acted';
+        t.toastId = tid;
+        setToast({ id: tid, text: ans.toast, icon: 'navigate' });
+        setInfo(ans.say);
+        haptic.success();
+        voiceRespond({ text: ans.say, cue: cueKindFor({ didAct: true, status: 'ok', hasCandidates: false, kind: 'acted' }), metric: t.metric, haptic: false });
+        voiceMetrics.end(t.metric, { outcome: 'auto' });
+        logDelivered(t, command, how.path, true);
+        return;
+      }
+    }
     // v1.4.6 Money in flight: "mera paisa kahan hai", "Ramesh ka paisa aaya?", "kaunsi file atki hai" — the phone's own
     // reading or a server / Whisper MIF intent. Gated dealers (new TW only) get the polite not-available line, nothing opens.
     if (!t.otp) {
@@ -488,6 +530,8 @@ export function useVoiceCommand({ readOut }: {
     if (!device) return;
     // v1.4.6: the phone answered a Money-in-flight question and Whisper heard one too (an older server may name another intent).
     if (moneyQueryFor(device) && moneyQueryFor(server)) return;
+    // v1.4.7: same for an alerts request (an older server names another intent for "alerts dikhao").
+    if (alertsQueryFor(device) && alertsQueryFor(server)) return;
     const r = reconcile(device, server, stage);
     if (r.kind === 'keep') return;
     voiceMetrics.tag(t.metric, { note: `whisper:${r.kind}` });
@@ -596,6 +640,11 @@ export function useVoiceCommand({ readOut }: {
       const adv = resolveAdvance(text, getVoiceStep(ctx.screen));
       if (adv) { voiceMetrics.tag(t.metric, { note: 'advance:local' }); deliver(id, adv, { path: via === 'typed' ? 'device+text' : 'device', matcher: 'keyword' }); return; }
     }
+    // v1.4.7 alerts: decided on the phone at once (offline too, and with an older server command list).
+    if (!t.otp) {
+      const aq = parseAlertsQuery(text);
+      if (aq) { voiceMetrics.tag(t.metric, { note: 'alerts:local' }); deliver(id, alertsLocalCommand(text, aq), { path: via === 'typed' ? 'device+text' : 'device', matcher: 'keyword' }); return; }
+    }
     // v1.4.6 Money in flight: decided on the phone at once (offline too, and with an older server command list).
     if (!t.otp) {
       const mq = parseMoneyQuery(text);
@@ -693,6 +742,7 @@ export function useVoiceCommand({ readOut }: {
     // The matcher saw 0.8 for "unknown" before v1.4.2; keep that so its behaviour is unchanged.
     const matcherConf = conf ?? 0.8;
     // v1.4.6: a Money-in-flight question is read on the phone (handleText) — never held by the gate or lost offline.
+    if (!t.otp && parseAlertsQuery(text)) { t.gate = 'done'; void handleText(id, text, matcherConf, 'device'); startCheck(id); return; }
     if (!t.otp && parseMoneyQuery(text)) { t.gate = 'done'; void handleText(id, text, matcherConf, 'device'); startCheck(id); return; }
     if (needsServerText(text, t.ctx)) {
       // Slots / numbers / OTP / options: the server's text path decides (OTP never auto-verifies anyway). Not gated.

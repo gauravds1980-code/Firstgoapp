@@ -8,3 +8,6 @@ export { HomeSummaryCard, type SummaryLine } from './HomeSummaryCard';
 export { InFlightRow, type InFlightRowModel } from './InFlightRow';
 export { AlertCard } from './AlertCard';
 export { QuerySheet, QUERY_NOTE_MAX, type QueryReason } from './QuerySheet';
+export { PreferenceSwitch } from './PreferenceSwitch';
+export { ConsentCheckbox } from './ConsentCheckbox';
+export { BellBadge } from './BellBadge';

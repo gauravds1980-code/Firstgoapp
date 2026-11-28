@@ -3,6 +3,7 @@ import { fmtDayMonth } from '../services/business';
 import { useCallback, useEffect, useMemo, useSyncExternalStore } from 'react';
 import { advancePosition, Invoice, InvoiceStatus, Limit, RcCase, TODAY, Tranche, trancheStatus, WcApplication } from '../services/business';
 import { secureStorage } from '../utils/secureStorage';
+import { EMPTY_INBOX, reviveInbox, revivePrefs, type AlertPrefs, type InboxState } from '../services/alerts';
 
 function createStore<T>(initial: T) {
   let value = initial; const subs = new Set<() => void>();
@@ -73,8 +74,8 @@ export function hydrateDealerStores(dealerId: string): Promise<void> {
     const raw = (key: string) => secureStorage.get(key).catch(() => null);
     p = Promise.all([
       load<InvoiceClaim>(keyFor(CLAIMS_KEY, dealerId)), load<RcSubmission>(keyFor(RC_KEY, dealerId)), load<AdvanceRecord>(keyFor(ADVANCE_KEY, dealerId)),
-      raw(TAINF_KEY(dealerId)), raw(WC_KEY(dealerId)),
-    ]).then(([claims, rcs, adv, tainf, wc]) => {
+      raw(TAINF_KEY(dealerId)), raw(WC_KEY(dealerId)), raw(ALERTS_KEY(dealerId)), raw(ALERT_PREFS_KEY(dealerId)),
+    ]).then(([claims, rcs, adv, tainf, wc, inbox, prefs]) => {
       // Anything changed in memory meanwhile wins over the saved copy.
       invoiceStore.set((o) => ({ ...o, [dealerId]: { ...claims, ...o[dealerId] } }));
       rcStore.set((o) => ({ ...o, [dealerId]: { ...rcs, ...o[dealerId] } }));
@@ -83,6 +84,9 @@ export function hydrateDealerStores(dealerId: string): Promise<void> {
       if (limit) taInfStore.set((o) => (o[dealerId] ? o : { ...o, [dealerId]: limit }));
       const app = parseApplication(wc);
       wcApplyStore.set((o) => (o[dealerId] ? o : { ...o, [dealerId]: app }));
+      // v1.4.7 alerts: the dealer's shared inbox read state + arrived rows, and notification settings.
+      if (inbox) alertsStore.set((o) => (o[dealerId] ? o : { ...o, [dealerId]: reviveInbox(inbox) }));
+      if (prefs) alertPrefsStore.set((o) => (o[dealerId] ? o : { ...o, [dealerId]: revivePrefs(prefs) }));
     });
     hydrated.set(dealerId, p);
   }
@@ -246,4 +250,49 @@ export function recordMifQuery(dealerId: string, lan: string, q: MifQuery) {
 }
 export function recordMifRcUpload(dealerId: string, lan: string) {
   mifStore.set((o) => { const cur = o[dealerId] ?? MIF_EMPTY; return { ...o, [dealerId]: { ...cur, rcUploaded: { ...cur.rcUploaded, [lan]: new Date().toISOString() } } }; });
+}
+
+/*
+ * v1.4.7 Credit and payout alerts. ONE shared inbox per dealer id (approved): every login / device of the dealer reads
+ * the same read marks and arrived rows. Seeds come from services/alerts (mock feed); this holds only what changed.
+ * Notification settings (push, quiet hours, per-type switches, promotional consent + timestamp) are per dealer id too.
+ * Both are persisted (secureStorage) and hydrated in hydrateDealerStores.
+ */
+export const alertsStore = createStore<Record<string, InboxState>>({});
+export const alertPrefsStore = createStore<Record<string, AlertPrefs>>({});
+const ALERTS_KEY = (dealerId: string) => `firstgo.alerts.${safeKey(dealerId)}`;
+const ALERT_PREFS_KEY = (dealerId: string) => `firstgo.alertprefs.${safeKey(dealerId)}`;
+let defaultPrefsCache: AlertPrefs | null = null;
+const fallbackPrefs = () => (defaultPrefsCache ??= revivePrefs(null));
+
+export function useInboxState(dealerId: string | undefined): InboxState {
+  const all = useSyncExternalStore(alertsStore.subscribe, alertsStore.get, alertsStore.get);
+  return all[dealerId ?? 'anon'] ?? EMPTY_INBOX;
+}
+export const getInboxState = (dealerId: string | undefined): InboxState => alertsStore.get()[dealerId ?? 'anon'] ?? EMPTY_INBOX;
+export function updateInbox(dealerId: string | undefined, fn: (s: InboxState) => InboxState) {
+  const id = dealerId ?? 'anon';
+  const cur = alertsStore.get()[id] ?? EMPTY_INBOX;
+  const next = fn(cur);
+  if (next === cur) return;
+  alertsStore.set((p) => ({ ...p, [id]: next }));
+  if (persistable(id)) secureStorage.set(ALERTS_KEY(id), JSON.stringify(next)).catch(() => {});
+}
+export function useAlertPrefs(dealerId: string | undefined): AlertPrefs {
+  const all = useSyncExternalStore(alertPrefsStore.subscribe, alertPrefsStore.get, alertPrefsStore.get);
+  return all[dealerId ?? 'anon'] ?? fallbackPrefs();
+}
+export const getAlertPrefs = (dealerId: string | undefined): AlertPrefs => alertPrefsStore.get()[dealerId ?? 'anon'] ?? fallbackPrefs();
+export function updateAlertPrefs(dealerId: string | undefined, fn: (p: AlertPrefs) => AlertPrefs) {
+  const id = dealerId ?? 'anon';
+  const cur = getAlertPrefs(id);
+  const next = fn(cur);
+  if (next === cur) return;
+  alertPrefsStore.set((p) => ({ ...p, [id]: next }));
+  if (persistable(id)) secureStorage.set(ALERT_PREFS_KEY(id), JSON.stringify(next)).catch(() => {});
+}
+/** Demo: a commission payout "arrives" as Paid, so Payouts agrees with the new alert. */
+export function markInvoicePaid(dealerId: string, id: string) {
+  invoiceStore.set((o) => ({ ...o, [dealerId]: { ...o[dealerId], [id]: { status: 'Paid', claimedOn: new Date().toISOString() } } }));
+  if (persistable(dealerId)) save(keyFor(CLAIMS_KEY, dealerId), invoiceStore.get()[dealerId] ?? {});
 }

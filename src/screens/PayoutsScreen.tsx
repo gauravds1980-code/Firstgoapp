@@ -1,18 +1,21 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { View } from 'react-native';
 import Animated, { FadeInDown, LinearTransition } from 'react-native-reanimated';
 import { JourneyScreen } from '../components/Screen';
 import { copyUtr, useToast } from '../components/Toast';
 import { Chip, DateFilterBar, ExampleTag, inrShort, StatCard } from '../components/business';
-import { Card, EmptyState, Icon, Pill, PressableScale, Text } from '../components/ui';
+import { Banner, Card, EmptyState, Icon, Pill, PressableScale, Text } from '../components/ui';
 import { useSectionTracker, useZippyPending } from '../components/assistant/zippySection';
 import { ZippyAvoid } from '../components/assistant/zippyAvoid';
 import { casesFor, claimInvoice, fmtDate, invoicesFor, InvoiceStatus, payoutMonths } from '../services/business';
 import { useApp } from '../state/AppState';
-import { inRange, markInvoiceClaimed, presetRange, useAdvance, useDateRange, useInvoices } from '../state/stores';
+import { inRange, markInvoiceClaimed, presetRange, useAdvance, useDateRange, useInvoices, type DateRange } from '../state/stores';
+import { TODAY } from '../services/business';
 import { AdvancePayoutCard } from '../components/AdvancePayout';
 import { IconWell } from '../components/phosphor';
-import { useNavigation } from '@react-navigation/native';
+import { RouteProp, useNavigation, useRoute } from '@react-navigation/native';
+import type { RootStackParamList } from '../navigation/types';
+import { shortPaysFor } from '../services/alerts';
 import { colors, radius, space, touch } from '../theme/tokens';
 import { inr } from '../utils/finance';
 import { haptic } from '../utils/haptics';
@@ -33,6 +36,22 @@ export default function PayoutsScreen() {
   const [open, setOpen] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const utrToast = useToast();
+  // v1.4.7 alerts: a commission / short-pay alert opens this screen on its invoice (expanded, in range, filter All).
+  const { params } = useRoute<RouteProp<RootStackParamList, 'Payouts'>>();
+  const shorts = useMemo(() => shortPaysFor(session?.mobile, profile, seed), [session?.mobile, profile, seed]);
+  const shortFor = (inv: string, lan: string) => shorts.find((x) => x.invoice === inv && x.lan === lan);
+  const focusShort = params?.invoice && params.lan ? shortFor(params.invoice, params.lan) : undefined;
+  useEffect(() => {
+    const inv = params?.invoice ? base.find((i) => i.id === params.invoice) : undefined;
+    if (!inv) return;
+    setFilter('All');
+    setOpen(inv.id);
+    if (!inRange(inv.date, range)) {
+      const pick = (['thisMonth', 'lastMonth'] as const).map(presetRange).find((r) => inRange(inv.date, r));
+      const custom: DateRange = { preset: 'custom', from: new Date(inv.date.getFullYear(), inv.date.getMonth(), 1), to: new Date(TODAY) };
+      setRange(pick ?? custom);
+    }
+  }, [params?.at, params?.invoice]); // eslint-disable-line react-hooks/exhaustive-deps
   const all = base.filter((i) => inRange(i.date, range));
   const totals = STATUS.map((s) => ({ s, n: all.filter((i) => i.status === s).length, amt: all.filter((i) => i.status === s).reduce((t, i) => t + i.amount, 0) }));
   const shown = filter === 'All' ? all : all.filter((i) => i.status === filter);
@@ -70,6 +89,10 @@ export default function PayoutsScreen() {
         <ZippyAvoid style={{ alignSelf: 'flex-start' }}><Text variant="display" style={{ fontVariant: ['tabular-nums'] }}>{inr(toClaim.amt)}</Text></ZippyAvoid>
         <Text variant="caption" color={colors.textSecondary}>{toClaim.n ? `${toClaim.n} invoice${toClaim.n === 1 ? '' : 's'} in this range · scroll to claim each invoice` : 'Nothing to claim in this range'}</Text>
       </Card>
+      {focusShort ? (
+        <Banner tone="danger" icon="alert-circle-outline" title={`${inr(focusShort.difference)} difference found on ${focusShort.invoice}`}
+          body={`${focusShort.customer} · ${focusShort.lan}: expected ${inr(focusShort.expected)}, paid ${inr(focusShort.paid)}. Your RM can check the difference.`} />
+      ) : null}
       <DateFilterBar />
 
       {/* The whole chart (bars + their values) is an avoid-rect: Zippy never sits on the Nov bar or its amount. */}
@@ -142,15 +165,24 @@ export default function PayoutsScreen() {
                     <Icon name={expanded ? 'chevron-up' : 'chevron-down'} size={22} color={colors.textSecondary} />
                   </ZippyAvoid>
                 </PressableScale>
-                {expanded && inv.lines.map((l) => (
-                  <View key={l.lan} style={{ flexDirection: 'row', borderTopWidth: 1, borderTopColor: colors.border, paddingTop: space.xs, gap: space.sm }}>
-                    <View style={{ flex: 1, minWidth: 0 }}>
-                      <Text variant="label">{l.lan} · {l.customer}</Text>
-                      <Text variant="caption" color={colors.textSecondary}>Loan {inr(l.loan)} × {l.ratePct}%</Text>
+                {expanded && inv.lines.map((l) => {
+                  // v1.4.7: a short-paid line (same figures as the short-pay alert): expected vs paid + the difference.
+                  const sp = shortFor(inv.id, l.lan);
+                  return (
+                    <View key={l.lan} style={{ flexDirection: 'row', borderTopWidth: 1, borderTopColor: colors.border, paddingTop: space.xs, gap: space.sm }}>
+                      <View style={{ flex: 1, minWidth: 0 }}>
+                        <Text variant="label">{l.lan} · {l.customer}</Text>
+                        <Text variant="caption" color={colors.textSecondary}>Loan {inr(l.loan)} × {l.ratePct}%</Text>
+                        {sp ? <Text variant="caption" color={colors.textSecondary}>Expected {inr(sp.expected)} · Paid {inr(sp.paid)}</Text> : null}
+                        {sp ? <Text variant="caption" color={colors.danger}>{inr(sp.difference)} difference found</Text> : null}
+                      </View>
+                      <View style={{ alignItems: 'flex-end', gap: 4 }}>
+                        <Text variant="bodyStrong" style={{ fontVariant: ['tabular-nums'] }}>{inr(sp ? sp.paid : l.payout)}</Text>
+                        {sp ? <Pill label="Short paid" tone="danger" /> : null}
+                      </View>
                     </View>
-                    <Text variant="bodyStrong" style={{ fontVariant: ['tabular-nums'] }}>{inr(l.payout)}</Text>
-                  </View>
-                ))}
+                  );
+                })}
                 {inv.status === 'Not claimed' && (
                   <ZippyAvoid>
                   {/* Busy = disabled: cool grey fill + dark-grey label (≥ 4.5:1), not a 50%-faded gold pill. */}
