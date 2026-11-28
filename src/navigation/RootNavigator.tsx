@@ -35,6 +35,8 @@ import { setPayoutVoiceSource } from '../voice/payoutVoice';
 import { statementInvoicesFor } from '../services/payoutStatement';
 import { mifFilesFor, isMoneyInFlightEnabled } from '../services/moneyInFlight';
 import { setMifVoiceContext } from '../voice/moneyVoice';
+import { setStatusVoiceSource } from '../voice/statusVoice';
+import { statusFilesFor } from '../services/loanStatus';
 import HelpScreen from '../screens/HelpScreen';
 import HelpSupportScreen from '../screens/HelpSupportScreen';
 import PrivacyTermsScreen from '../screens/PrivacyTermsScreen';
@@ -130,6 +132,14 @@ export default function RootNavigator() {
     const seed = session ? statementInvoicesFor(session.mobile, session.profile) : [];
     const dealerId = session?.dealerId;
     setPayoutVoiceSource(() => ({ signedIn: !!session, invoices: invoicesNow(dealerId, seed) }));
+  }, [session]);
+  // v1.4.9 status checks: voice answers read the signed-in dealer's files (Money in flight + applications) and statement.
+  React.useEffect(() => {
+    const files = session ? statusFilesFor(session.mobile, session.profile) : [];
+    const seed = session ? statementInvoicesFor(session.mobile, session.profile) : [];
+    const dealerId = session?.dealerId;
+    const mifEnabled = isMoneyInFlightEnabled(session?.profile);
+    setStatusVoiceSource(() => ({ signedIn: !!session, mifEnabled, files, invoices: invoicesNow(dealerId, seed) }));
   }, [session]);
   const sync = () => { setRoute(navRef.getCurrentRoute()?.name); onNavState(navRef.getRootState()); };
   if (!sessionRestored) {

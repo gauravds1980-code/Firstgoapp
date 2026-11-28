@@ -30,7 +30,8 @@ import { IconWell, PhosphorName } from '../components/phosphor';
 import { AlertCard, BellBadge, HomeSummaryCard, InFlightRow, type SummaryLine } from '../components/library';
 import { readoutAllowed, unreadOf } from '../services/alerts';
 import { useAlerts } from '../state/useAlerts';
-import { isMoneyInFlightEnabled, mifAlerts, mifFilesFor, mifTotals, applyFilter, sortFiles } from '../services/moneyInFlight';
+import { isMoneyInFlightEnabled, mifAlerts, mifFilesFor, mifTotals, applyFilter, sortFiles, fmtTime } from '../services/moneyInFlight';
+import { statusFilesFor, todayActivity, todayCounts } from '../services/loanStatus';
 import { useMifLocal } from '../state/stores';
 import { inFlightRowModel } from './MoneyInFlightScreen';
 
@@ -98,7 +99,14 @@ export default function HomeScreen() {
     : [];
   useZippyPending([...alertNudge, ...(mifOn ? mifEvents.map((e) => ({ id: e.id, label: e.title, detail: e.caption, actionLabel: e.tone === 'success' ? 'Open credit' : 'Show overdue', onAction: () => openMoney(e.tone === 'success' ? { lan: e.lan } : { filter: 'overdue' }) })) : [])]);
   // Only this dealer's products (a CV-only dealer never sees two-wheeler rows).
-  const recent = data ? data.recent.filter((r) => categories.includes(r.product)) : null;
+  // v1.4.9: today's applications / approvals / disbursals come from the SAME per-dealer list the voice status answers
+  // use (services/loanStatus.ts), so "aaj kitne approve hue" always says what the Today tiles show.
+  const statusFiles = React.useMemo(() => statusFilesFor(session?.mobile, profile), [session?.mobile, profile]);
+  const statusToday = React.useMemo(() => (statusFiles.length ? todayCounts(statusFiles) : null), [statusFiles]);
+  const statusRows = React.useMemo<RecentApp[]>(() => todayActivity(statusFiles).map((r) => ({
+    id: r.id, when: `Today, ${fmtTime(r.at).replace(' ', '\u00A0')}`, status: r.status, amount: r.amount, product: r.product,
+  })), [statusFiles]);
+  const recent = data ? (statusToday ? statusRows : data.recent).filter((r) => categories.includes(r.product)) : null;
   const payouts = data ? data.payouts.filter((po) => categories.includes(po.product)) : null;
   const payoutsToday = payouts ? payouts.reduce((t, po) => t + po.amount, 0) : 0;
   // design-a (Proposal B): each tile leads with ONE live figure from the same source as the screen behind it.
@@ -145,7 +153,7 @@ export default function HomeScreen() {
 
   // Today's three figures come from ONE list (today's applications), so "Approved" can never be 0 next
   // to a non-zero "Disbursed": a disbursed loan was approved first.
-  const today = recent ? {
+  const today = recent && statusToday ? { apps: statusToday.apps, approved: statusToday.approved, disbursed: statusToday.disbursed } : recent ? {
     apps: recent.length,
     approved: recent.filter((r) => r.status !== 'PENDING').length,
     disbursed: recent.filter((r) => r.status === 'DISBURSED').reduce((t, r) => t + r.amount, 0),

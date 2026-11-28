@@ -83,3 +83,14 @@ export const statementTone = {
   rowWell: colors.tileNavy,
 } as const;
 export type StatementToneName = keyof typeof statementTone;
+
+/** v1.4.9 VoiceAnswerCard (feature 5): Banner-tone washes for a spoken status answer, from existing tokens only. */
+export const answerTone = {
+  info: { bg: colors.infoSoft, fg: colors.info },
+  warning: { bg: colors.warningSoft, fg: colors.warning },
+  success: { bg: colors.successSoft, fg: colors.success },
+  question: colors.textSecondary,
+  answer: colors.text,
+  well: colors.surface,
+} as const;
+export type AnswerToneName = 'info' | 'warning' | 'success';

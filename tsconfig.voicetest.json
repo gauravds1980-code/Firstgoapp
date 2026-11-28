@@ -44,6 +44,7 @@
     "src/voice/__tests__/moneyVoice.test.ts",
     "src/voice/__tests__/alertsVoice.test.ts",
     "src/voice/__tests__/payoutVoice.test.ts",
+    "src/voice/__tests__/statusVoice.test.ts",
     "src/tutorial/__tests__/stuckDetector.test.ts",
     "src/tutorial/__tests__/catalog.test.ts",
     "src/tutorial/__tests__/feed.test.ts",
