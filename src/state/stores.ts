@@ -228,3 +228,22 @@ export function saveWcApplication(dealerId: string | undefined, a: WcApplication
   wcApplyStore.set((p) => ({ ...p, [id]: a }));
   if (persistable(id)) secureStorage.set(WC_KEY(id), JSON.stringify(a)).catch(() => {});
 }
+
+/*
+ * v1.4.6 Money in flight: what the dealer did on a file this session (raised a query, uploaded an RC copy), keyed by
+ * dealer id then LAN. Memory only (demo): the mock feed is the seed, this is the overlay. One open query per file.
+ */
+export interface MifQuery { ticketId: string; reasonId: string; reasonLabel: string; note?: string; raisedAt: string }
+export interface MifLocal { queries: Record<string, MifQuery>; rcUploaded: Record<string, string> }
+const MIF_EMPTY: MifLocal = { queries: {}, rcUploaded: {} };
+export const mifStore = createStore<Record<string, MifLocal>>({});
+export function useMifLocal(dealerId: string): MifLocal {
+  const all = useSyncExternalStore(mifStore.subscribe, mifStore.get, mifStore.get);
+  return all[dealerId] ?? MIF_EMPTY;
+}
+export function recordMifQuery(dealerId: string, lan: string, q: MifQuery) {
+  mifStore.set((o) => { const cur = o[dealerId] ?? MIF_EMPTY; return { ...o, [dealerId]: { ...cur, queries: { ...cur.queries, [lan]: q } } }; });
+}
+export function recordMifRcUpload(dealerId: string, lan: string) {
+  mifStore.set((o) => { const cur = o[dealerId] ?? MIF_EMPTY; return { ...o, [dealerId]: { ...cur, rcUploaded: { ...cur.rcUploaded, [lan]: new Date().toISOString() } } }; });
+}

@@ -64,6 +64,8 @@ export const SCREEN_SHORT = {
   Cases: 'portfolio-cases-rc',
   RcPendency: 'portfolio-cases-rc',
   TaInf: 'tainf',
+  // v1.4.6 Money in flight: no how-to short yet.
+  MoneyInFlight: null,
   // The tutorials screen and the shorts feed themselves have nothing to offer.
   Help: null,
   ShortsFeed: null,

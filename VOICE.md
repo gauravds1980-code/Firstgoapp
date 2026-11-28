@@ -1,5 +1,25 @@
 # Zippy voice commands
 
+## v1.4.6 — Money in flight
+
+`src/voice/moneyVoice.ts` (pure, tests `moneyVoice.test.ts`) reads these on the phone at once (offline too, and with an
+8793 server that still has the v1.4.5 command list); a server / Whisper answer with one of the intents lands in the
+same place (`useVoiceCommand.deliver`) and the name comes from the transcript by the same parser:
+- "mera paisa kahan hai", "where is my money", "money in flight", "pending credits dikhao" → SHOW_MONEY_IN_FLIGHT:
+  opens the list (All in flight), says "5 files in flight, 22.9 lakh. 2 overdue."
+- "kaunsi file atki hai", "which file is stuck", "stuck files", "overdue files dikhao" → SHOW_STUCK_FILES: Stuck filter,
+  "3 files stuck, 2 overdue. Oldest is Pooja Iyer, RC copy pending, 6 days."
+- "Ramesh ka paisa aaya?", "has Ramesh's money come", "Pooja ki file kahan hai" → SHOW_FILE_MONEY_STATUS: opens that
+  file's sheet and speaks its status; two matches → "A, vehicle or B, vehicle?"; unknown → "X is not on this list.";
+  "is loan ka paisa aaya" = the open sheet.
+- "aaj kitna credit hua", "today's credits" → SHOW_TODAYS_CREDITS; "raise a query" → RAISE_QUERY (QuerySheet for the open
+  / oldest overdue file; "proceed" there asks "Send this query to your RM?", a spoken yes sends).
+- SHOW_PENDING_DISBURSALS lands on Money in flight for dealers who have it. Undo goes back.
+- Gated dealer (new two-wheeler only): "Money in flight is not available for new two-wheeler dealers yet." (bundled
+  Piper clip); the app also sends `context.mifEnabled` so the server says the same. Dynamic lines go through Piper /tts.
+- "proceed" / "aage chaliye" are decided before this (ADVANCE): on the list = open the most urgent row; on the case sheet =
+  its primary CTA; never read as a Money-in-flight question. Replies are English; Hinglish only in the triggers.
+
 ## v1.4.5 S2 — hands-off: ADVANCE, enhance limit, RC number, auto-advance, voice-confirm
 
 Source: `/workspace/handsoff-sweep/FINDINGS.md`, contract `/workspace/v145-notes/CONTRACT.md` "S2 changes".

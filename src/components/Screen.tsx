@@ -86,9 +86,11 @@ export function HeaderCircleButton({ icon, label, onPress, children }: { icon?: 
  * v1.3.1: the body + sticky footer lift above the keyboard (padding by its height, every platform), and a
  * focused Field / OtpInput scrolls into view above the footer.
  */
-export function JourneyScreen({ step, title, titleInBody = false, interstitial, back, assistant, children, footer, showTerms = true, onScroll, toast, toastTone }: {
+export function JourneyScreen({ step, title, titleInBody = false, interstitial, back, assistant, children, footer, showTerms = true, onScroll, toast, toastTone, refreshControl }: {
   step?: JourneyStep; title?: string; titleInBody?: boolean; interstitial?: string; back?: boolean; assistant: AssistantContext; children: React.ReactNode; footer?: React.ReactNode; showTerms?: boolean;
   onScroll?: (e: NativeSyntheticEvent<NativeScrollEvent>) => void; toast?: string | null; toastTone?: ToastTone;
+  /** v1.4.6: pull to refresh (Money in flight). */
+  refreshControl?: React.ComponentProps<typeof ScrollView>['refreshControl'];
 }) {
   const insets = useSafeAreaInsets();
   const route = useRoute().name;
@@ -108,7 +110,7 @@ export function JourneyScreen({ step, title, titleInBody = false, interstitial, 
       </View>
       <View style={{ flex: 1, paddingBottom: kb.lift }}>
         <View style={{ flex: 1 }}>
-        <ScrollView ref={kb.scrollRef} style={{ flex: 1, width: '100%' }} contentContainerStyle={{ padding: gutter.screen, gap: space.lg, paddingBottom: ZIPPY_SAFE_GUTTER }} keyboardShouldPersistTaps="handled"
+        <ScrollView ref={kb.scrollRef} refreshControl={refreshControl} style={{ flex: 1, width: '100%' }} contentContainerStyle={{ padding: gutter.screen, gap: space.lg, paddingBottom: ZIPPY_SAFE_GUTTER }} keyboardShouldPersistTaps="handled"
           onScroll={(e) => { kb.onScroll(e); onScroll?.(e); scrollZippyAvoid(); }} scrollEventThrottle={64}>
           <KeyboardRevealProvider value={kb.api}>{children}</KeyboardRevealProvider>
         </ScrollView>

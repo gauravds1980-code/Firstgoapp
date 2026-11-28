@@ -25,6 +25,9 @@ import PortfolioScreen from '../screens/PortfolioScreen';
 import CasesScreen from '../screens/CasesScreen';
 import RcPendencyScreen from '../screens/RcPendencyScreen';
 import TaInfScreen from '../screens/TaInfScreen';
+import MoneyInFlightScreen from '../screens/MoneyInFlightScreen';
+import { mifFilesFor, isMoneyInFlightEnabled } from '../services/moneyInFlight';
+import { setMifVoiceContext } from '../voice/moneyVoice';
 import HelpScreen from '../screens/HelpScreen';
 import HelpSupportScreen from '../screens/HelpSupportScreen';
 import PrivacyTermsScreen from '../screens/PrivacyTermsScreen';
@@ -78,6 +81,7 @@ const linking: LinkingOptions<RootStackParamList> = {
       Cases: 'cases',
       RcPendency: 'rc',
       TaInf: 'ta-inf',
+      MoneyInFlight: 'money',
       Help: 'help',
       ShortsFeed: 'shorts/:startId?',
     },
@@ -99,6 +103,10 @@ export default function RootNavigator() {
   const onNavState = useTutorialNudges();
   // Streaming tutorials: video disk cache (before any player exists) and the remote manifest.
   React.useEffect(() => { configureVideoCache(); void loadTutorialManifest(); }, []);
+  // v1.4.6 Money in flight: voice answers read the signed-in dealer's gate + files (same mock source as the list).
+  React.useEffect(() => {
+    setMifVoiceContext({ enabled: isMoneyInFlightEnabled(session?.profile), files: session ? mifFilesFor(session.mobile, session.profile) : [], openLan: null });
+  }, [session]);
   const sync = () => { setRoute(navRef.getCurrentRoute()?.name); onNavState(navRef.getRootState()); };
   if (!sessionRestored) {
     return <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.bg }}><ActivityIndicator color={colors.primary} /></View>;
@@ -136,6 +144,7 @@ export default function RootNavigator() {
             <Stack.Screen name="Cases" component={CasesScreen} />
             <Stack.Screen name="RcPendency" component={RcPendencyScreen} />
             <Stack.Screen name="TaInf" component={TaInfScreen} />
+            <Stack.Screen name="MoneyInFlight" component={MoneyInFlightScreen} />
             <Stack.Screen name="Help" component={HelpScreen} />
           </Stack.Group>
         )}
