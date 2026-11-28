@@ -35,6 +35,7 @@ import { advanceMatcherGuard, decideAdvance, getVoiceStep, isAdvancePhrase, isAd
 import { decideOtpTurn, ESIGN_VERIFY_TEXT, otpMaskFor, otpOfflineCommand, planOtpTurn } from './otpParse';
 import { voiceDraft } from './voiceDraft';
 import { alertsLocalCommand, alertsQueryFor, answerAlertsQuery, getAlertsVoiceContext, parseAlertsQuery } from './alertsVoice';
+import { answerPayoutQuery, getPayoutVoiceContext, parsePayoutQuery, payoutLocalCommand, payoutQueryFor, PAYOUTS_ROUTE } from './payoutVoice';
 import { answerMoneyQuery, getMifVoiceContext, mifLocalCommand, moneyQueryFor, MIF_ROUTE, parseMoneyQuery, type MoneyQuery } from './moneyVoice';
 import { navRef } from '../navigation/navRef';
 import { getVoiceSettings, subscribeVoiceSettings } from './voiceSettings';
@@ -362,6 +363,45 @@ export function useVoiceCommand({ readOut }: {
       logDelivered(t, command, how.path, false);
       return;
     }
+    // v1.4.8 payout statement: "payout statement dikhao", "is mahine ka payout", "short payment kahan hai", "CR-20320 ka
+    // payout", "short pay pe query" — the phone's own reading or a server / Whisper payout intent. Commission is for every
+    // dealer (new-TW-only included). Opens Payouts on the period / filter / line and speaks statement fields only.
+    if (!t.otp) {
+      const pq = payoutQueryFor(command, t.ctx.screen === PAYOUTS_ROUTE);
+      if (pq) {
+        t.result = command;
+        expectNextRef.current = null;
+        setThinking(false);
+        setPreview(null);
+        voiceMetrics.tag(t.metric, { path: how.path, matcher: how.matcher, note: `payout:${pq.kind}` });
+        voiceMetrics.mark(t.metric, 'action');
+        const pctx = getPayoutVoiceContext();
+        const names = navRef.isReady() ? (navRef.getRootState()?.routeNames as string[] | undefined) : undefined;
+        if (!pctx.signedIn || !navRef.isReady() || (names && !names.includes(PAYOUTS_ROUTE))) {
+          t.stage = 'nothing';
+          setInfo('Sign in first, then try that again.');
+          voiceRespond({ text: 'Sign in first, then try that again.', cue: cueKindFor({ kind: 'nothing' }), metric: t.metric });
+          voiceMetrics.end(t.metric, { outcome: 'retry' });
+          logDelivered(t, command, how.path, false);
+          return;
+        }
+        const ans = answerPayoutQuery(pq, pctx);
+        const record = captureUndo([], t.ctx.screen !== PAYOUTS_ROUTE);
+        navRef.navigate('Payouts', { ...ans.params, at: Date.now() });
+        const tid = Date.now();
+        undoRef.current = { id: tid, record };
+        altRef.current = null;
+        t.stage = 'acted';
+        t.toastId = tid;
+        setToast({ id: tid, text: ans.toast, icon: 'navigate' });
+        setInfo(ans.say);
+        haptic.success();
+        voiceRespond({ text: ans.say, cue: cueKindFor({ didAct: true, status: 'ok', hasCandidates: false, kind: 'acted' }), metric: t.metric, haptic: false });
+        voiceMetrics.end(t.metric, { outcome: 'auto' });
+        logDelivered(t, command, how.path, true);
+        return;
+      }
+    }
     // v1.4.7 alerts: "alerts dikhao", "naya alert kya hai", "read my alerts", "notification settings kholo" — the phone's
     // own reading or a server / Whisper alert intent. Opens the inbox / settings; READ_ALERTS speaks the readout (Piper).
     if (!t.otp) {
@@ -532,6 +572,8 @@ export function useVoiceCommand({ readOut }: {
     if (moneyQueryFor(device) && moneyQueryFor(server)) return;
     // v1.4.7: same for an alerts request (an older server names another intent for "alerts dikhao").
     if (alertsQueryFor(device) && alertsQueryFor(server)) return;
+    // v1.4.8: same for a payout-statement request (an older server names OPEN_PAYOUTS / MIF for "short payment kahan hai").
+    if (payoutQueryFor(device, t.ctx.screen === PAYOUTS_ROUTE) && payoutQueryFor(server, t.ctx.screen === PAYOUTS_ROUTE)) return;
     const r = reconcile(device, server, stage);
     if (r.kind === 'keep') return;
     voiceMetrics.tag(t.metric, { note: `whisper:${r.kind}` });
@@ -640,6 +682,11 @@ export function useVoiceCommand({ readOut }: {
       const adv = resolveAdvance(text, getVoiceStep(ctx.screen));
       if (adv) { voiceMetrics.tag(t.metric, { note: 'advance:local' }); deliver(id, adv, { path: via === 'typed' ? 'device+text' : 'device', matcher: 'keyword' }); return; }
     }
+    // v1.4.8 payout statement: decided on the phone at once (before Money in flight: "short payment kahan hai").
+    if (!t.otp) {
+      const pq = parsePayoutQuery(text, ctx.screen === PAYOUTS_ROUTE);
+      if (pq) { voiceMetrics.tag(t.metric, { note: 'payout:local' }); deliver(id, payoutLocalCommand(text, pq), { path: via === 'typed' ? 'device+text' : 'device', matcher: 'keyword' }); return; }
+    }
     // v1.4.7 alerts: decided on the phone at once (offline too, and with an older server command list).
     if (!t.otp) {
       const aq = parseAlertsQuery(text);
@@ -742,6 +789,7 @@ export function useVoiceCommand({ readOut }: {
     // The matcher saw 0.8 for "unknown" before v1.4.2; keep that so its behaviour is unchanged.
     const matcherConf = conf ?? 0.8;
     // v1.4.6: a Money-in-flight question is read on the phone (handleText) — never held by the gate or lost offline.
+    if (!t.otp && parsePayoutQuery(text, t.ctx.screen === PAYOUTS_ROUTE)) { t.gate = 'done'; void handleText(id, text, matcherConf, 'device'); startCheck(id); return; }
     if (!t.otp && parseAlertsQuery(text)) { t.gate = 'done'; void handleText(id, text, matcherConf, 'device'); startCheck(id); return; }
     if (!t.otp && parseMoneyQuery(text)) { t.gate = 'done'; void handleText(id, text, matcherConf, 'device'); startCheck(id); return; }
     if (needsServerText(text, t.ctx)) {

@@ -6,20 +6,24 @@ import { Banner, Button, Field, Text } from '../ui';
 import { useVoiceStep } from '../../voice/useAutoAdvance';
 import { colors, space } from '../../theme/tokens';
 import { haptic } from '../../utils/haptics';
+import { QUERY_QUEUES, type QueryQueueId } from '../../services/queries';
 
 export interface QueryReason { id: string; label: string }
 export const QUERY_NOTE_MAX = 200;
 
 /**
- * Design library: raise a query to the RM (feature 1; payout statement later). Reason chips (one required), optional
+ * Design library: raise a query (feature 1 Money in flight → RM desk, QRY-…; v1.4.8 payout statement → payout-ops
+ * queue, PAY-…). `queue` sets who receives it in the copy; `reasons` are the caller's. Reason chips (one required), optional
  * note (200 characters), then an explicit Confirm step before anything is sent (v1.4.6 rule: the query submit needs
  * Confirm). Voice: "proceed" / "aage chaliye" asks "Send this query to your RM?" and a spoken yes sends it (the
  * buttons stay). `openTicket` = a query is already open for this subject: it is shown and a second one is refused.
  */
-export function QuerySheet({ visible, onClose, subject, reasons, preselect, onSubmit, openTicket, voiceRoute }: {
+export function QuerySheet({ visible, onClose, subject, reasons, preselect, onSubmit, openTicket, voiceRoute, queue = 'rm' }: {
   visible: boolean; onClose: () => void; subject: string; reasons: readonly QueryReason[]; preselect?: string;
-  onSubmit: (reason: QueryReason, note: string) => Promise<{ ticketId: string }>; openTicket?: string; voiceRoute?: string;
+  onSubmit: (reason: QueryReason, note: string) => Promise<{ ticketId: string }>; openTicket?: string; voiceRoute?: string; queue?: QueryQueueId;
 }) {
+  const q = QUERY_QUEUES[queue];
+  const voiceKey = queue === 'rm' ? 'mif-query' : 'payout-query';
   const [reason, setReason] = useState<string | undefined>(preselect);
   const [note, setNote] = useState('');
   const [step, setStep] = useState<'form' | 'confirm'>('form');
@@ -34,8 +38,8 @@ export function QuerySheet({ visible, onClose, subject, reasons, preselect, onSu
   const sendRef = React.useRef(send);
   sendRef.current = send;
   useVoiceStep(visible && voiceRoute ? {
-    route: voiceRoute, sheet: 'mif-query', step: step,
-    cta: { id: 'mif-query-send', label: 'Send query', destructive: true, enabled: !!picked && !openTicket, hint: openTicket ? `Query ${openTicket} is already open.` : 'Choose a reason first.', confirmPrompt: 'Send this query to your RM?', press: () => { void sendRef.current(); } },
+    route: voiceRoute, sheet: voiceKey, step: step,
+    cta: { id: `${voiceKey}-send`, label: 'Send query', destructive: true, enabled: !!picked && !openTicket, hint: openTicket ? `Query ${openTicket} is already open.` : 'Choose a reason first.', confirmPrompt: `Send this query to ${q.to}?`, press: () => { void sendRef.current(); } },
   } : null);
   const footer = openTicket ? <Button label="Close" variant="secondary" onPress={onClose} />
     : step === 'form'
@@ -49,20 +53,20 @@ export function QuerySheet({ visible, onClose, subject, reasons, preselect, onSu
   return (
     <Sheet visible={visible} onClose={onClose} title="Raise a query" subtitle={subject} footer={footer}>
       {openTicket ? (
-        <Banner tone="info" title={`Query ${openTicket} is already open.`} body="Your RM will reply in the app. You can raise another one after this is closed." />
+        <Banner tone="info" title={`Query ${openTicket} is already open.`} body={`${queue === 'rm' ? 'Your RM' : 'Payout operations'} will reply in the app. You can raise another one after this is closed.`} />
       ) : step === 'form' ? (
         <>
           <Text variant="label">What's this about?</Text>
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.xs }}>
             {reasons.map((r) => <Chip key={r.id} label={r.label} on={reason === r.id} onPress={() => { haptic.select(); setReason(r.id); }} />)}
           </View>
-          <Field label="Note (optional)" value={note} onChangeText={(t) => setNote(t.slice(0, QUERY_NOTE_MAX))} placeholder="Anything the RM should know" multiline maxLength={QUERY_NOTE_MAX}
+          <Field label="Note (optional)" value={note} onChangeText={(t) => setNote(t.slice(0, QUERY_NOTE_MAX))} placeholder={queue === 'rm' ? 'Anything the RM should know' : 'Anything payout operations should know'} multiline maxLength={QUERY_NOTE_MAX}
             hint={`${note.length}/${QUERY_NOTE_MAX}`} />
-          <Text variant="caption" color={colors.textSecondary}>We'll send this to your relationship manager. You'll get a ticket number here.</Text>
+          <Text variant="caption" color={colors.textSecondary}>{q.promise}</Text>
         </>
       ) : (
         <>
-          <Banner tone="warning" icon="send-check-outline" title="Send this query to your RM?" body={`${picked?.label ?? ''}${note.trim() ? ` · “${note.trim()}”` : ''}`} />
+          <Banner tone="warning" icon="send-check-outline" title={`Send this query to ${q.to}?`} body={`${picked?.label ?? ''}${note.trim() ? ` · “${note.trim()}”` : ''}`} />
           <Text variant="caption" color={colors.textSecondary}>Check the reason, then confirm. You'll get a ticket number once it is sent.</Text>
         </>
       )}

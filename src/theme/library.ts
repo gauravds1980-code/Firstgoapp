@@ -69,3 +69,17 @@ export const inboxTone = {
   checkboxOn: colors.primary,
   checkboxOff: colors.primary,
 } as const;
+
+/** v1.4.8 payout statement (StatementSummaryCard / PayoutLineRow): hero + figure tones, from existing tokens only. */
+export const statementTone = {
+  warning: colors.warning,
+  danger: colors.danger,
+  success: colors.success,
+  info: colors.info,
+  neutral: colors.text,
+  caption: colors.textSecondary,
+  label: colors.textSecondary,
+  divider: colors.border,
+  rowWell: colors.tileNavy,
+} as const;
+export type StatementToneName = keyof typeof statementTone;

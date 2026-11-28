@@ -1,5 +1,27 @@
 # Zippy voice commands
 
+## v1.4.8 — Payout statement
+
+`src/voice/payoutVoice.ts` (pure, tests `payoutVoice.test.ts`) reads these on the phone at once (offline, and with an
+8793 server that still has the v1.4.7 command list); a server / Whisper answer with one of the intents lands in the same
+place (`useVoiceCommand.deliver`). Checked BEFORE the alerts and Money-in-flight parsers ("short payment kahan hai" is a
+payout question, not "paisa kahan hai"). Commission is for every dealer: new-two-wheeler-only dealers get these too.
+Replies are English, spoken with Piper (same "Spoken replies" rule as every Zippy reply), and use only statement fields.
+- "payout statement dikhao", "mera payout statement dikhao", "show my payout statement", "commission statement",
+  "is mahine ka payout / statement", "pichhle mahine ka payout", "last 3 months ka payout", "October ka statement"
+  → SHOW_PAYOUT_STATEMENT: Payouts on that period (default This month), says "November statement: expected …, paid …,
+  … ready to claim. No short payments."
+- "short payment kahan hai", "short pay kahan hai", "any short pay", "kam payout kahan hai", "difference dikhao"
+  → SHOW_SHORT_PAYS: opens the period of the latest short-pay (last 3 months) on the Short paid chip, says
+  "1 short payment. Arjun Mehta, Maruti Swift, expected …, paid …, reason scheme cap."
+- "CR-20320 ka payout", "Kavya Nair ka commission", "show Kavya's payout", "is file ka payout kitna aaya"
+  → SHOW_PAYOUT_LINE: opens that line sheet, says expected / deductions / paid / difference / reason.
+- "short pay pe query", "payout pe query daalo"; on Payouts also "raise a query" / "is pe query daalo"
+  → RAISE_PAYOUT_QUERY: QuerySheet for the open line (else the latest short-pay) on the payout-ops queue (PAY-xxxx).
+  Send still needs Confirm ("proceed" asks "Send this query to Payout operations?").
+- "open payouts" / "payouts kholo" / "show my commission" stay OPEN_PAYOUTS (same screen). "proceed" / "aage chaliye"
+  unchanged; on a short-paid / 30+ days line sheet they press Raise a query.
+
 ## v1.4.7 — Credit and payout alerts
 
 `src/voice/alertsVoice.ts` (pure, tests `alertsVoice.test.ts`) reads these on the phone at once (offline, and with an

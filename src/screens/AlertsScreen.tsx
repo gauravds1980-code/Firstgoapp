@@ -35,7 +35,7 @@ const EMPTY_FILTER: Record<AlertFilter, string> = { all: 'alerts', loan: 'loan m
 export default function AlertsScreen() {
   const nav = useNavigation();
   const { params } = useRoute<RouteProp<RootStackParamList, 'Alerts'>>();
-  const { dealerId, profile, seeds, inbox, prefs, events } = useAlerts();
+  const { dealerId, mobile, profile, seeds, inbox, prefs, events } = useAlerts();
   const loanOn = isMoneyInFlightEnabled(profile);
   const [filter, setFilter] = useState<AlertFilter>('all');
   const toast = useToast(4500);
@@ -66,7 +66,7 @@ export default function AlertsScreen() {
 
   /** Demo: a commission credit arrives now, or at 11:30 PM tonight (quiet hours: row now, push held, no readout). */
   const simulate = (night: boolean) => {
-    const ev = demoArrival(profile, night);
+    const ev = demoArrival(mobile, profile, night);
     if (!ev) return;
     const r = addEvent(getInboxState(dealerId), seeds, ev, prefs, profile);
     if (!r.added) {

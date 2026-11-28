@@ -15,6 +15,7 @@ import { ageingBand, AgeingBand, MifStage, MIF_STAGES, STAGE_LABEL, type Blocker
 import { TODAY } from './business';
 import type { DealerProfile } from './dealer';
 import { inr } from '../utils/finance';
+import { queryTicketId } from './queries';
 
 /* ---------------- Dealer segments + the one gate ---------------- */
 
@@ -333,7 +334,7 @@ export function preselectReason(f: MifFile): QueryReasonId {
   return 'stuck';
 }
 /** Mock ticket id: QRY-<LAN digits>-<n>. */
-export const ticketIdFor = (lan: string, n = 1): string => `QRY-${lan.replace(/\D/g, '')}-${n}`;
+export const ticketIdFor = (lan: string, n = 1): string => queryTicketId('rm', lan, n);
 
 /* ---------------- Copy (English UI; spoken via Piper) ---------------- */
 

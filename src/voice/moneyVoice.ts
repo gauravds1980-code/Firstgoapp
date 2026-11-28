@@ -126,8 +126,8 @@ const isFileQuestion = (n: string): boolean =>
 export function parseMoneyQuery(text: string): MoneyQuery | null {
   const n = mifNorm(text);
   if (!n || n.split(' ').length > 14) return null;
-  // Commission is Payouts, not Money in flight.
-  if (/\b(?:commission|payouts?|incentive|invoice)\b/.test(n)) return null;
+  // Commission is Payouts, not Money in flight (v1.4.8: also short-pay / statement questions — "short payment kahan hai").
+  if (/\b(?:commission|payouts?|incentive|invoice|statement|short ?(?:pay|pays|paid|payment|payments))\b/.test(n)) return null;
   if (QUERY_RES.some((re) => re.test(n))) return { kind: 'query', intent: 'RAISE_QUERY' };
   if (isFileQuestion(n)) {
     const name = nameFromQuestion(n);

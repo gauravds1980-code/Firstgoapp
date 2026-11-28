@@ -1,6 +1,7 @@
 import type { ListKind } from '../services/dealer';
 import type { MifRouteParams } from '../voice/moneyVoice';
 import type { AlertFilter } from '../services/alerts';
+import type { StatementFilter } from '../services/payoutStatement';
 
 export type RootStackParamList = {
   // Auth stack (no session)
@@ -27,7 +28,11 @@ export type RootStackParamList = {
   Disbursal: undefined;
   // Home actions (example data)
   /** v1.4.7: `invoice` expands that invoice (alert / push tap); `lan` highlights a short-paid line; `at` = a fresh request. */
-  Payouts: { invoice?: string; lan?: string; at?: number } | undefined;
+  /**
+   * v1.4.7 alert deep links (`invoice`, `lan`); v1.4.8 statement: `invoice` + `lan` opens that line sheet on the period
+   * holding it; `period` (preset, or `month` 0-11 for "October ka statement"), `filter` chip, `query` = open QuerySheet.
+   */
+  Payouts: { invoice?: string; lan?: string; period?: 'thisMonth' | 'lastMonth' | 'last3Months'; month?: number; filter?: StatementFilter; query?: boolean; at?: number } | undefined;
   Portfolio: undefined;
   Cases: undefined;
   RcPendency: undefined;

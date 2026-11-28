@@ -6,7 +6,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { mockDealerProfile } from '../dealer';
-import { casesFor, invoicesFor } from '../business';
+import { statementInvoicesFor } from '../payoutStatement';
 import { mifFilesFor, MIF_NOW } from '../moneyInFlight';
 import {
   addEvent, alertId, alertTypeAllowed, allowedTypes, batchPushes, buildEvent, canSendPromotional, dedupe, defaultPrefs, demoArrival, EMPTY_INBOX,
@@ -116,7 +116,7 @@ test('dedupe: one event id per (type, subject, IST day); a refresh never adds a 
 
 test('arrival: added once, unread; a second try is a duplicate; a switched-off type adds no row', () => {
   const u = login(L1);
-  const ev = demoArrival(u.profile, false)!;
+  const ev = demoArrival(L1, u.profile, false)!;
   assert.equal(ev.type, 'payout.paid');
   const r1 = addEvent(EMPTY_INBOX, u.seeds, ev, defaultPrefs(), u.profile);
   assert.equal(r1.added, true);
@@ -125,7 +125,7 @@ test('arrival: added once, unread; a second try is a duplicate; a switched-off t
   const off = defaultPrefs(); off.types['payout.paid'] = false;
   assert.equal(addEvent(EMPTY_INBOX, u.seeds, ev, off, u.profile).reason, 'typeOff');
   // Night arrival (11:30 PM): a different invoice, its push held until 8:00 AM.
-  const night = demoArrival(u.profile, true)!;
+  const night = demoArrival(L1, u.profile, true)!;
   assert.notEqual(night.id, ev.id);
   assert.equal(night.at.getHours(), 23);
 });
@@ -173,25 +173,25 @@ test('loan rows match the Money-in-flight files (LAN, first name, amount, credit
   assert.deepEqual(amit.target, { screen: 'MoneyInFlight', lan: 'CR-20417', filter: 'overdue' });
 });
 
-test('commission rows match the Payouts invoice mock; short-pay = expected − paid on that line', () => {
+test('commission rows match the payout statement; short-pay = the statement line (v1.4.8: genuine, >= ₹100)', () => {
   const u = login(L1);
-  const invoices = invoicesFor(casesFor(u.profile));
+  const invoices = statementInvoicesFor(L1, u.profile);
   const ready = u.seeds.find((e) => e.type === 'payout.readyToClaim')!;
   const inv = invoices.find((i) => i.id === ready.subject)!;
   assert.equal(inv.status, 'Not claimed');
   assert.equal(ready.amount, inv.amount);
+  assert.equal(ready.subject, 'INV/26-27/1196');
+  assert.equal(ready.amount, 21750);
   const sp = u.seeds.find((e) => e.type === 'payout.shortPaid')!;
-  assert.deepEqual(sp.short, { invoice: 'INV/26-27/1192', lan: 'CR-184133', customer: 'Priya Kulkarni', expected: 8325, paid: 6175, difference: 2150 });
-  const line = invoices.find((i) => i.id === 'INV/26-27/1192')!.lines.find((l) => l.lan === 'CR-184133')!;
-  assert.equal(sp.short!.expected, line.payout);
-  assert.equal(sp.short!.expected - sp.short!.paid, 2150);
-  assert.equal(sp.title, '₹2,150 difference found on commission');
-  assert.equal(sp.push, '₹2,150 difference found on INV/26-27/1192 commission');
-  assert.deepEqual(sp.target, { screen: 'Payouts', invoice: 'INV/26-27/1192', lan: 'CR-184133' });
+  assert.deepEqual(sp.short, { invoice: 'INV/26-27/1176', lan: 'CR-20320', customer: 'Arjun Mehta', expected: 5100, paid: 3950, difference: 1150, reason: 'Scheme cap' });
+  assert.equal(sp.title, '₹1,150 difference found on commission');
+  assert.equal(sp.push, '₹1,150 difference found on INV/26-27/1176 commission');
+  assert.deepEqual(sp.target, { screen: 'Payouts', invoice: 'INV/26-27/1176', lan: 'CR-20320' });
   assert.deepEqual(shortPaysFor(L1, u.profile), [sp.short]);
-  // Hero has its own (read) short-pay on its TW line; 2222 / 3333 have none.
+  // Hero has its own (read) ₹600 short-pay on its TW line; 2222 / 3333 have none.
   assert.equal(shortPaysFor(HERO, login(HERO).profile)[0]!.difference, 600);
   assert.deepEqual(shortPaysFor(L2, login(L2).profile), []);
+  assert.deepEqual(shortPaysFor(L3, login(L3).profile), []);
 });
 
 /* ---------------- Unread counts per login, shared inbox ---------------- */
@@ -223,7 +223,7 @@ test('mark read / mark all read; one shared inbox per dealer id (every login of 
   const d2 = login(L2);
   assert.equal(unreadCount(d2.seeds, byDealer[d2.dealerId] ?? EMPTY_INBOX), 1);
   // Persisted shape survives a reload.
-  const ev = demoArrival(u.profile, true)!;
+  const ev = demoArrival(L1, u.profile, true)!;
   const withNew = addEvent(s, u.seeds, ev, defaultPrefs(), u.profile).state;
   const back = reviveInbox(JSON.stringify(withNew));
   assert.equal(back.added[0]!.at.getTime(), ev.at.getTime());

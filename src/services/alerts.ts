@@ -25,7 +25,8 @@
  * commission rows from the Payouts invoice mock (same invoice id, amount, line).
  */
 import type { DealerProfile } from './dealer';
-import { casesFor, invoicesFor, type Invoice } from './business';
+import type { Invoice } from './business';
+import { findLine, lineFigures, statementInvoicesFor } from './payoutStatement';
 import {
   BLOCKERS, calendarDays, fmtWhen, isMoneyInFlightEnabled, mifFilesFor, mifKeyFor, MIF_NOW, spokenAmount, stageEnteredAt, type MifFile, type MifFilter,
 } from './moneyInFlight';
@@ -64,7 +65,8 @@ export type AlertTarget =
   | { screen: 'MoneyInFlight'; lan: string; filter?: MifFilter }
   | { screen: 'Payouts'; invoice: string; lan?: string };
 
-export interface ShortPay { invoice: string; lan: string; customer: string; expected: number; paid: number; difference: number }
+/** v1.4.8: always a line of the payout statement that is genuinely short-paid (expected − paid >= ₹100). */
+export interface ShortPay { invoice: string; lan: string; customer: string; expected: number; paid: number; difference: number; reason?: string }
 
 export interface AlertEvent {
   /** Dedupe key: one event per (type, subject, IST day). */
@@ -295,7 +297,7 @@ type Seed =
   /** Fires on the day the file crosses 4 calendar days in its stage, at hh:mm. */
   | { type: 'loan.overdue'; lan: string; time: [number, number]; read?: boolean }
   | { type: 'payout.readyToClaim' | 'payout.paid'; invoice: string; when: [number, number, number]; read?: boolean }
-  | { type: 'payout.shortPaid'; invoice: string; lan: string; short: number; when: [number, number, number]; read?: boolean };
+  | { type: 'payout.shortPaid'; invoice: string; lan: string; when: [number, number, number]; read?: boolean };
 
 /**
  * Per login (spec §g, re-based on the v1.4.6 files): 1111 unread 3, 2222 unread 1, 3333 unread 2, default Hero unread 1.
@@ -306,8 +308,9 @@ const SEEDS: Record<AlertsKey, Seed[]> = {
     { type: 'loan.credited', lan: 'TW-184392', read: true },            // Rahul, 9:43 AM (also the Home card's latest credit)
     { type: 'loan.credited', lan: 'TW-184388', read: true },            // Vikram, 8:52 AM
     { type: 'loan.credited', lan: 'CR-20409' },                         // Neha, 8:40 AM — unread
-    { type: 'payout.readyToClaim', invoice: 'INV/26-27/1199', when: [0, 8, 15] },  // unread
-    { type: 'payout.shortPaid', invoice: 'INV/26-27/1192', lan: 'CR-184133', short: 2150, when: [0, 8, 5] }, // unread
+    { type: 'payout.readyToClaim', invoice: 'INV/26-27/1196', when: [0, 8, 15] },  // unread — ₹21,750 (statement, This month)
+    // v1.4.8: the one genuine short-pay — October, CR-20320 Arjun Mehta, ₹1,150 scheme cap (payment posted this morning).
+    { type: 'payout.shortPaid', invoice: 'INV/26-27/1176', lan: 'CR-20320', when: [0, 8, 5] }, // unread
     { type: 'loan.overdue', lan: 'CR-20417', time: [6, 30], read: true }, // Amit, crossed 4 days today (push held till 8:00)
     { type: 'loan.blocker', lan: 'CR-20422', when: [1, 18, 2], read: true },     // Rohan, bank a/c mismatch
     { type: 'loan.overdue', lan: 'TW-184408', time: [6, 30], read: true }, // Pooja, 22 Nov
@@ -325,25 +328,29 @@ const SEEDS: Record<AlertsKey, Seed[]> = {
   ],
   default: [
     { type: 'payout.readyToClaim', invoice: 'INV/26-27/1199', when: [0, 8, 15] }, // unread
-    { type: 'payout.shortPaid', invoice: 'INV/26-27/1192', lan: 'TW-184133', short: 600, when: [1, 11, 20], read: true },
+    { type: 'payout.shortPaid', invoice: 'INV/26-27/1192', lan: 'TW-184133', when: [1, 11, 20], read: true }, // ₹600 rate difference
     { type: 'payout.paid', invoice: 'INV/26-27/1194', when: [2, 16, 10], read: true },
   ],
 };
 
-/** Expected vs paid for one invoice line (expected = the Payouts mock line, paid = expected − short). Null if no such line. */
-export function shortPayOn(invoices: readonly Invoice[], invoice: string, lan: string, short: number): ShortPay | null {
-  const inv = invoices.find((i) => i.id === invoice);
-  const line = inv?.lines.find((l) => l.lan === lan);
-  if (!inv || !line || short <= 0 || short >= line.payout) return null;
-  return { invoice, lan, customer: line.customer, expected: line.payout, paid: line.payout - short, difference: short };
+/**
+ * Expected vs paid for one statement line, only when the payout statement flags it short-paid (posted, gap >= ₹100).
+ * Null otherwise: a deduction or a sub-₹100 rounding never raises a short-pay alert.
+ */
+export function shortPayOn(invoices: readonly Invoice[], invoice: string, lan: string): ShortPay | null {
+  const hit = findLine(invoices, invoice, lan);
+  if (!hit) return null;
+  const f = lineFigures(hit.line, hit.inv.status);
+  if (!f.shortPaid) return null;
+  return { invoice, lan, customer: hit.line.customer, expected: f.expected, paid: f.paid, difference: f.difference, ...(f.reason ? { reason: f.reason } : {}) };
 }
 
-/** The dealer's short-paid commission lines (Payouts shows the same figures). */
+/** The dealer's short-pay alert lines (the statement shows the same figures). */
 export function shortPaysFor(mobile: string | null | undefined, profile: DealerProfile | null | undefined, invoices?: readonly Invoice[]): ShortPay[] {
   const key = alertsKeyFor(mobile, profile);
   if (!key) return [];
-  const inv = invoices ?? invoicesFor(casesFor(profile ?? null));
-  return SEEDS[key].flatMap((s) => (s.type === 'payout.shortPaid' ? [shortPayOn(inv, s.invoice, s.lan, s.short)].filter((x): x is ShortPay => !!x) : []));
+  const inv = invoices ?? statementInvoicesFor(mobile, profile);
+  return SEEDS[key].flatMap((s) => (s.type === 'payout.shortPaid' ? [shortPayOn(inv, s.invoice, s.lan)].filter((x): x is ShortPay => !!x) : []));
 }
 
 function seedEvent(s: Seed, files: readonly MifFile[], invoices: readonly Invoice[]): AlertEvent | null {
@@ -374,7 +381,7 @@ function seedEvent(s: Seed, files: readonly MifFile[], invoices: readonly Invoic
   const inv = invoices.find((i) => i.id === ps.invoice);
   if (!inv) return null;
   if (ps.type === 'payout.shortPaid') {
-    const sp = shortPayOn(invoices, ps.invoice, ps.lan, ps.short);
+    const sp = shortPayOn(invoices, ps.invoice, ps.lan);
     return sp ? buildEvent({ type: ps.type, at: at(...ps.when), short: sp }, ps.read) : null;
   }
   return buildEvent({ type: ps.type, at: at(...ps.when), invoice: inv.id, amount: inv.amount }, ps.read);
@@ -396,7 +403,7 @@ export function seedAlertsFor(mobile: string | null | undefined, profile: Dealer
   const key = alertsKeyFor(mobile, profile);
   if (!key) return [];
   const files = mifFilesFor(mobile, profile);
-  const invoices = invoicesFor(casesFor(profile ?? null));
+  const invoices = statementInvoicesFor(mobile, profile);
   const evs = SEEDS[key].map((s) => seedEvent(s, files, invoices)).filter((e): e is AlertEvent => !!e && alertTypeAllowed(e.type, profile));
   return sortAlerts(dedupe(evs));
 }
@@ -507,8 +514,8 @@ export const newAlertLine = (e: AlertEvent): string => `Naya alert. ${e.spoken}`
  * `night` = the same kind of event at 11:30 PM tonight (inside quiet hours: inbox row now, push held, no readout).
  * Uses a different invoice for each, so both can be tried; a second try is a duplicate (dedupe).
  */
-export function demoArrival(profile: DealerProfile | null | undefined, night: boolean, now: Date = MIF_NOW): AlertEvent | null {
-  const claimed = invoicesFor(casesFor(profile ?? null)).filter((i) => i.status === 'Claimed');
+export function demoArrival(mobile: string | null | undefined, profile: DealerProfile | null | undefined, night: boolean, now: Date = MIF_NOW): AlertEvent | null {
+  const claimed = statementInvoicesFor(mobile, profile).filter((i) => i.status === 'Claimed');
   const inv = claimed[night ? 1 : 0];
   if (!inv) return null;
   const when = night ? new Date(now.getFullYear(), now.getMonth(), now.getDate(), 23, 30) : now;

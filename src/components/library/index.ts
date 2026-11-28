@@ -11,3 +11,5 @@ export { QuerySheet, QUERY_NOTE_MAX, type QueryReason } from './QuerySheet';
 export { PreferenceSwitch } from './PreferenceSwitch';
 export { ConsentCheckbox } from './ConsentCheckbox';
 export { BellBadge } from './BellBadge';
+export { StatementSummaryCard, type StatementFigure } from './StatementSummaryCard';
+export { PayoutLineRow, type PayoutLineRowModel, type PayoutLineStatus } from './PayoutLineRow';

@@ -15,5 +15,5 @@ export function useAlerts() {
   const prefs = useAlertPrefs(dealerId);
   const events = useMemo(() => inboxEvents(seeds, inbox), [seeds, inbox]);
   const unread = useMemo(() => unreadCount(events, inbox), [events, inbox]);
-  return { dealerId, profile, seeds, inbox, prefs, events, unread };
+  return { dealerId, mobile: session?.mobile, profile, seeds, inbox, prefs, events, unread };
 }

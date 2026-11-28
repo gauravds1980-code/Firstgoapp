@@ -1,8 +1,8 @@
-import { fmtDayMonth } from '../services/business';
 /** Tiny shared stores (no extra deps): date filter shared by Payouts / Portfolio / Cases, and RC pendency state for the Home badge. */
 import { useCallback, useEffect, useMemo, useSyncExternalStore } from 'react';
 import { advancePosition, Invoice, InvoiceStatus, Limit, RcCase, TODAY, Tranche, trancheStatus, WcApplication } from '../services/business';
 import { secureStorage } from '../utils/secureStorage';
+import { defaultRange, type DateRange } from '../services/period';
 import { EMPTY_INBOX, reviveInbox, revivePrefs, type AlertPrefs, type InboxState } from '../services/alerts';
 
 function createStore<T>(initial: T) {
@@ -14,23 +14,13 @@ function createStore<T>(initial: T) {
   };
 }
 
-/* Date range */
-export type Preset = 'thisMonth' | 'lastMonth' | 'custom';
-export interface DateRange { preset: Preset; from: Date; to: Date }
-export function presetRange(p: Exclude<Preset, 'custom'>): DateRange {
-  const y = TODAY.getFullYear(); const m = TODAY.getMonth();
-  return p === 'thisMonth' ? { preset: p, from: new Date(y, m, 1), to: new Date(TODAY) } : { preset: p, from: new Date(y, m - 1, 1), to: new Date(y, m, 0) };
-}
-export const dateRangeStore = createStore<DateRange>(presetRange('thisMonth'));
+/* Date range — pure helpers live in services/period.ts (v1.4.8: Last 3 months; default period = This month). */
+export { inRange, presetRange, rangeLabel, type DateRange, type Preset } from '../services/period';
+export const dateRangeStore = createStore<DateRange>(defaultRange());
 export function useDateRange(): [DateRange, (r: DateRange) => void] {
   const v = useSyncExternalStore(dateRangeStore.subscribe, dateRangeStore.get, dateRangeStore.get);
   return [v, dateRangeStore.set];
 }
-export const inRange = (d: Date, r: DateRange) => d >= new Date(r.from.getFullYear(), r.from.getMonth(), r.from.getDate()) && d <= new Date(r.to.getFullYear(), r.to.getMonth(), r.to.getDate(), 23, 59, 59);
-export const rangeLabel = (r: DateRange) => {
-  const f = fmtDayMonth;
-  return r.preset === 'thisMonth' ? `This month · ${f(r.from)} – ${f(r.to)}` : r.preset === 'lastMonth' ? `Last month · ${f(r.from)} – ${f(r.to)}` : `${f(r.from)} – ${f(r.to)} ${r.to.getFullYear()}`;
-};
 
 /* ---------------- Per-dealer payout claims + RC submissions ----------------
  * The mock generators (invoicesFor / rcCasesFor) stay the seed; the stores hold only what the dealer
@@ -96,14 +86,18 @@ export function hydrateDealerStores(dealerId: string): Promise<void> {
 const STATUS_RANK: Record<InvoiceStatus, number> = { 'Not claimed': 0, Claimed: 1, Paid: 2 };
 const EMPTY: Record<string, never> = {};
 
+/** Seed with claims applied (pure). A seed that has since moved to Paid stays Paid. */
+export const withClaims = (seed: readonly Invoice[], claims: Record<string, InvoiceClaim>): Invoice[] => seed.map((i) => {
+  const c = claims[i.id];
+  return c && STATUS_RANK[c.status] > STATUS_RANK[i.status] ? { ...i, status: c.status } : i;
+});
+/** The dealer's invoices right now (seed + saved claims), outside React (voice answers). */
+export const invoicesNow = (dealerId: string | undefined, seed: readonly Invoice[]): Invoice[] => withClaims(seed, invoiceStore.get()[dealerId ?? 'anon'] ?? EMPTY);
 /** Seeded invoices with this dealer's claims applied (a seed that has since moved to Paid stays Paid). */
 export function useInvoices(dealerId: string, seed: Invoice[]): Invoice[] {
   const all = useSyncExternalStore(invoiceStore.subscribe, invoiceStore.get, invoiceStore.get);
   const claims = all[dealerId] ?? EMPTY;
-  return useMemo(() => seed.map((i) => {
-    const c = claims[i.id];
-    return c && STATUS_RANK[c.status] > STATUS_RANK[i.status] ? { ...i, status: c.status } : i;
-  }), [seed, claims]);
+  return useMemo(() => withClaims(seed, claims), [seed, claims]);
 }
 export function markInvoiceClaimed(dealerId: string, id: string, ref?: string) {
   invoiceStore.set((o) => ({ ...o, [dealerId]: { ...o[dealerId], [id]: { status: 'Claimed', ref, claimedOn: new Date().toISOString() } } }));
@@ -250,6 +244,22 @@ export function recordMifQuery(dealerId: string, lan: string, q: MifQuery) {
 }
 export function recordMifRcUpload(dealerId: string, lan: string) {
   mifStore.set((o) => { const cur = o[dealerId] ?? MIF_EMPTY; return { ...o, [dealerId]: { ...cur, rcUploaded: { ...cur.rcUploaded, [lan]: new Date().toISOString() } } }; });
+}
+
+/*
+ * v1.4.8 payout statement: queries raised on a statement line (payout-ops queue, PAY-…), keyed by dealer id then
+ * `invoice#LAN`. Memory only (demo), like the Money-in-flight overlay. One open query per line.
+ */
+export type PayoutQuery = MifQuery;
+const PAYQ_EMPTY: Record<string, PayoutQuery> = {};
+export const payoutQueryStore = createStore<Record<string, Record<string, PayoutQuery>>>({});
+export function usePayoutQueries(dealerId: string): Record<string, PayoutQuery> {
+  const all = useSyncExternalStore(payoutQueryStore.subscribe, payoutQueryStore.get, payoutQueryStore.get);
+  return all[dealerId] ?? PAYQ_EMPTY;
+}
+export const getPayoutQueries = (dealerId: string | undefined): Record<string, PayoutQuery> => payoutQueryStore.get()[dealerId ?? 'anon'] ?? PAYQ_EMPTY;
+export function recordPayoutQuery(dealerId: string, key: string, q: PayoutQuery) {
+  payoutQueryStore.set((o) => ({ ...o, [dealerId]: { ...(o[dealerId] ?? PAYQ_EMPTY), [key]: q } }));
 }
 
 /*

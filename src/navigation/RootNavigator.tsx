@@ -29,8 +29,10 @@ import MoneyInFlightScreen from '../screens/MoneyInFlightScreen';
 import AlertsScreen from '../screens/AlertsScreen';
 import AlertSettingsScreen from '../screens/AlertSettingsScreen';
 import { inboxEvents, seedAlertsFor } from '../services/alerts';
-import { getInboxState } from '../state/stores';
+import { getInboxState, invoicesNow } from '../state/stores';
 import { setAlertsVoiceSource } from '../voice/alertsVoice';
+import { setPayoutVoiceSource } from '../voice/payoutVoice';
+import { statementInvoicesFor } from '../services/payoutStatement';
 import { mifFilesFor, isMoneyInFlightEnabled } from '../services/moneyInFlight';
 import { setMifVoiceContext } from '../voice/moneyVoice';
 import HelpScreen from '../screens/HelpScreen';
@@ -122,6 +124,12 @@ export default function RootNavigator() {
       const inbox = getInboxState(dealerId);
       return { signedIn: !!session, events: inboxEvents(seeds, inbox), inbox };
     });
+  }, [session]);
+  // v1.4.8 payout statement: voice reads the signed-in dealer's statement (seed + their claims) at answer time.
+  React.useEffect(() => {
+    const seed = session ? statementInvoicesFor(session.mobile, session.profile) : [];
+    const dealerId = session?.dealerId;
+    setPayoutVoiceSource(() => ({ signedIn: !!session, invoices: invoicesNow(dealerId, seed) }));
   }, [session]);
   const sync = () => { setRoute(navRef.getCurrentRoute()?.name); onNavState(navRef.getRootState()); };
   if (!sessionRestored) {

@@ -23,7 +23,7 @@ export const TIPS: Record<AssistantContext, string> = {
   esign: 'The KFS is on their phone with the agreement. Once they consent, six digits and it signs itself.',
   docs: 'Three uploads stand between you and disbursal. Invoice first?',
   disbursal: "Money's on its way. Share the RC once registration's done — I'll remind you.",
-  payouts: "Tap an invoice to see each case. Unclaimed? One tap and it's in the queue.",
+  payouts: "Your commission statement: expected vs paid for every file. Tap a line for details, or say \"short payment kahan hai\".",
   portfolio: 'Green is good. Tap a DPD bucket to see who needs a friendly nudge.',
   cases: 'Flip the date range up top to compare months side by side.',
   rc: "Snap the RC and I'll read the number. Tick a few to share them in one go.",

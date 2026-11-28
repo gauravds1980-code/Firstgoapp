@@ -3,7 +3,8 @@ import { Platform, RefreshControl, ScrollView, View } from 'react-native';
 import { useNavigation, useRoute } from '@react-navigation/native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { ADVANCE_MIN, availableOf, casesFor, invoicesFor, rcCasesFor, taInfFor } from '../services/business';
+import { ADVANCE_MIN, availableOf, casesFor, rcCasesFor, taInfFor } from '../services/business';
+import { homePayoutCard, statementInvoicesFor } from '../services/payoutStatement';
 import { inRange, useAdvance, useDateRange, useInvoices, useRcCases, useTaInf, useWcApplication } from '../state/stores';
 import { inrShort } from '../components/business';
 import type { RootStackParamList } from '../navigation/types';
@@ -65,7 +66,8 @@ export default function HomeScreen() {
   // Same stores as the Payouts / RC screens, so a claim or RC submit updates these tiles immediately.
   const cases = React.useMemo(() => casesFor(profile), [profile]);
   const rcSeed = React.useMemo(() => rcCasesFor(cases), [cases]);
-  const invSeed = React.useMemo(() => invoicesFor(cases), [cases]);
+  // v1.4.8: the commission statement is the payout seed (same as the Payouts screen, the advance limit and the alerts).
+  const invSeed = React.useMemo(() => statementInvoicesFor(session?.mobile, profile), [session?.mobile, profile]);
   const [rc] = useRcCases(dealerId, rcSeed);
   const invoices = useInvoices(dealerId, invSeed);
   // Live TA / INF balances from the shared store (same source as the TA / INF screen).
@@ -105,7 +107,7 @@ export default function HomeScreen() {
     const cs = cases.filter((c) => inRange(c.disbursedOn, range));
     const inv = invoices.filter((i) => inRange(i.date, range));
     const unclaimed = inv.filter((i) => i.status === 'Not claimed');
-    const when = range.preset === 'thisMonth' ? 'this month' : range.preset === 'lastMonth' ? 'last month' : 'in range';
+    const when = range.preset === 'thisMonth' ? 'this month' : range.preset === 'lastMonth' ? 'last month' : range.preset === 'last3Months' ? 'last 3 months' : 'in range';
     const toClaim = unclaimed.reduce((a, i) => a + i.amount, 0);
     const t: Tile[] = [
       // v1.4.6: with Money in flight the Payouts tile is dealer commission only (loan credits moved to the MIF card).
@@ -137,6 +139,8 @@ export default function HomeScreen() {
     return t;
   }, [profile, cases, invoices, rc, range, advanceLine, facility, wcApp, payouts, payoutsToday, mifOn]);
   // Commission still to claim in the shared date range (the Payouts block when Money in flight is on).
+  // v1.4.8 statement: the latest short-pay (danger caption on the Payouts card; opens that line).
+  const payCard = React.useMemo(() => homePayoutCard(invoices), [invoices]);
   const commissionToClaim = React.useMemo(() => invoices.filter((i) => inRange(i.date, range) && i.status === 'Not claimed').reduce((a, i) => a + i.amount, 0), [invoices, range]);
 
   // Today's three figures come from ONE list (today's applications), so "Approved" can never be 0 next
@@ -329,6 +333,12 @@ export default function HomeScreen() {
               </View>
               <ZippyAvoid><Icon name="chevron-right" size={22} color={colors.textSecondary} /></ZippyAvoid>
             </PressableScale>
+            {payCard.caption && payCard.short ? (
+              <PressableScale onPress={() => nav.navigate('Payouts', { invoice: payCard.short!.invoice, lan: payCard.short!.lan, at: Date.now() })} accessibilityRole="button"
+                accessibilityLabel={`${payCard.caption}. ${payCard.short.customer}. Open the statement line`} style={{ minHeight: touch.min, justifyContent: 'center' }}>
+                <Text variant="label" color={colors.danger}>{payCard.caption}</Text>
+              </PressableScale>
+            ) : null}
             {mifOn && (
               <Text variant="caption" color={colors.textSecondary}>Commission only. Loan amounts credited today are under Money in flight.</Text>
             )}
