@@ -66,9 +66,22 @@ export const SCREEN_SHORT = {
   TaInf: 'tainf',
   // v1.4.6 Money in flight: no how-to short yet.
   MoneyInFlight: null,
+  UpgradeLeads: null,
   // v1.4.7 Alerts inbox and Notification settings: no how-to short yet.
   Alerts: null,
   AlertSettings: null,
+  // v1.5.0 Offer creatives (feature 4): no how-to short yet.
+  OfferVideo: null,
+  MyCreatives: null,
+  VideoPlayer: null,
+  DealerBranding: null,
+  // v1.5.0 Feature 12: the delivery photo sits under the Documents short; the review step has none yet.
+  DeliveryPhoto: 'docs-disbursal',
+  DeliveryCreative: null,
+  // v1.5.0 Festive videos (calendar, customise, player): no how-to short yet.
+  FestiveVideos: null,
+  FestiveCustomise: null,
+  FestivePlayer: null,
   // The tutorials screen and the shorts feed themselves have nothing to offer.
   Help: null,
   ShortsFeed: null,

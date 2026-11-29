@@ -37,3 +37,39 @@ export type BlockerOwner = 'dealer' | 'customer' | 'bank';
 
 /** Banner tone for the case sheet's stage banner, from ageing (credited → success). */
 export const ageingBannerTone = { onTime: 'info', ageing: 'warning', overdue: 'danger' } as const satisfies Record<AgeingBand, string>;
+
+/* ---------------- v1.5.0 video suite (design library §7): creative status + blocked reasons ---------------- */
+export type VideoStatus = 'rendering' | 'ready' | 'posted' | 'blocked' | 'failed';
+/** CreativeCard / VideoPlayer status pill (a `Pill` tone). Blocked is never danger: it is not the dealer's fault. */
+export const videoStatusTone = {
+  rendering: 'neutral',
+  ready: 'success',
+  posted: 'info',
+  blocked: 'warning',
+  failed: 'danger',
+} as const satisfies Record<VideoStatus, string>;
+export const VIDEO_STATUS_LABEL: Record<VideoStatus, string> = {
+  rendering: 'Making video', ready: 'Ready', posted: 'Posted', blocked: 'Blocked', failed: 'Could not make video',
+};
+/** Closed list of Blocked reasons (shown as words, never a free-text note). */
+export const videoBlockedReason = {
+  NO_CONSENT: 'No customer consent',
+  CONSENT_WITHDRAWN: 'Customer withdrew consent',
+  OFFER_ENDED: 'Offer ended',
+  TEMPLATE_WITHDRAWN: 'Template withdrawn',
+  ASSET_WITHDRAWN: 'Brand asset withdrawn',
+  BRAND_NOT_AUTHORISED: 'Brand no longer authorised',
+  // v1.5.0 Feature 12 (delivery creatives): used-vehicle brand outside stock, dealer name missing from the profile.
+  BRAND_NOT_IN_STOCK: 'Brand not in your stock',
+  DEALER_NAME_MISSING: 'Dealer name missing',
+} as const;
+export type VideoBlockedReason = keyof typeof videoBlockedReason;
+/** v1.5.0 Feature 8 ConsentPill tone (a `Pill` tone) per lead consent state (00-design-library.md §9). */
+export const consentTone = {
+  ready: 'success',
+  awaiting: 'warning',
+  contacted: 'info',
+  converted: 'brand',
+  expired: 'neutral',
+  blocked: 'danger',
+} as const satisfies Record<'ready' | 'awaiting' | 'contacted' | 'converted' | 'expired' | 'blocked', string>;

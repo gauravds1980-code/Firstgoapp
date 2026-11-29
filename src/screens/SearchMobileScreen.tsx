@@ -18,6 +18,10 @@ import { otpFromDraft } from '../voice/otpParse';
 import { useVoiceDraft, voiceDraft } from '../voice/voiceDraft';
 import { useUndoSource } from '../voice/voiceUndo';
 import { useAutoAdvance, useVoiceStep } from '../voice/useAutoAdvance';
+import { ConsentAtOtp } from '../components/library';
+import { recordDeliveryConsent } from '../state/deliveryStore';
+import { CONSENT_SAVE_NOTE, CONSENT_TEXT_VERSION, consentText, consentTextHinglish, DELIVERY_CONSENT_ID, FULL_NAME_EXTRA } from '../services/deliveryCreatives';
+import { speak } from '../voice/piper';
 
 type Stage = 'enter' | 'otp' | 'none';
 
@@ -34,6 +38,16 @@ export default function SearchMobileScreen() {
   const [err, setErr] = useState<string | null>(null);
   const [netErr, setNetErr] = useState<string | null>(null);
   const [resendIn, setResendIn] = useState(30);
+  // v1.5.0 Feature 12: delivery photo / video consent (ConsentAtOtp). Unticked by default, touch only, never a condition.
+  const [dvAgree, setDvAgree] = useState(false);
+  const [dvFull, setDvFull] = useState(false);
+  const [listening, setListening] = useState(false);
+  const otpTxn = React.useRef<string | null>(null);
+  const dealerName = session?.name ?? '';
+  const listen = () => {
+    if (listening) return;
+    void speak(consentTextHinglish(dealerName), { onStart: () => setListening(true), onDone: () => setListening(false) });
+  };
 
   useEffect(() => {
     if (stage !== 'otp' || resendIn <= 0) return;
@@ -64,6 +78,9 @@ export default function SearchMobileScreen() {
       voiceDraft.take('sendOtp');
       // v1.4.5 S2.6: a valid spoken number sends the consent OTP after the same debounce as typing (Undo cancels it).
       if (m) { setMobile(m); setTouched(true); autoSend.typed(validMobile(m)); }
+    } else if (stage === 'otp' && draft.filter === 'dv_listen') {
+      voiceDraft.consume(); // "consent sunao": read the text aloud. Voice never ticks the box.
+      listen();
     } else if (stage === 'otp' && draft.slots.otp) {
       voiceDraft.take('otpSubmit'); // never auto-verified here: the dealer taps Verify
       const code = otpFromDraft(voiceDraft.take('otp'), false); // exactly 6 digits (v1.4.5), else dropped
@@ -90,6 +107,7 @@ export default function SearchMobileScreen() {
     if (!r.ok) { haptic.error(); setNetErr(r.message); autoSend.reset(); return; }
     hapticMoment.offerSent(); // consent OTP is on its way to the customer
     voiceDraft.take('otp'); // a spoken code from before this OTP was sent is stale
+    otpTxn.current = r.data.txnId;
     setOtp(''); setTouched(false); setResendIn(30); setStage('otp');
   };
 
@@ -104,12 +122,18 @@ export default function SearchMobileScreen() {
   useVoiceStep(focused && stage === 'enter' ? { route: 'SearchMobile',
     cta: { id: 'send-otp', label: 'Send consent OTP', destructive: false, enabled: valid && !loading, hint: mobileErr ?? "Say the customer's 10-digit mobile number first.", press: sendTap } } : null);
 
+  useVoiceStep(focused && stage === 'otp' ? { route: 'SearchMobile',
+    cta: { id: 'verify-otp', label: 'Verify OTP & check offer', destructive: false, enabled: otp.length === 6 && !loading, hint: 'The customer reads the 6-digit OTP out first.', press: () => { void verify(); } } } : null);
+
   const verify = async (code = otp) => {
     setLoading(true); setErr(null);
     const r = await offers.verifyConsentAndFetchOffer(mobile, code, product, condition);
     setLoading(false);
     if (!r.ok) { haptic.error(); reportValidationError('SearchMobile'); setErr(r.message); return; }
     if (!r.data) { setStage('none'); return; }
+    // Verifying the OTP records the delivery-media choice (agreed or declined) against the loan. Never the OTP itself:
+    // only a keyed hash of the OTP transaction id.
+    recordDeliveryConsent(session, { loanId: r.data.loanApplicationNumber, otpTxnId: otpTxn.current ?? `CNS-${mobile.slice(-4)}`, agreed: dvAgree, fullName: dvAgree && dvFull });
     startJourney(r.data);
     // Same path as a QR scan: ~1.6 s offer celebration (owns the haptics), then Vehicle & EMI. Replace so
     // back from Asset doesn't return to the OTP step or replay the celebration.
@@ -155,9 +179,10 @@ export default function SearchMobileScreen() {
             We've sent a 6-digit OTP to <Text variant="bodyStrong">{maskMobile(mobile)}</Text>. Ask the customer to read it out to confirm they consent to checking their offer.
           </Text>
         </View>
-        <OtpInput value={otp} onChange={(v) => { setOtp(v); setErr(null); if (v.length === 6 && !loading) verify(v); /* auto-submit */ }} error={!!otpErr} />
+        {/* v1.5.0: no auto-submit at the 6th digit any more: the customer makes the photo and video choice below first. */}
+        <OtpInput value={otp} onChange={(v) => { setOtp(v); setErr(null); }} error={!!otpErr} />
         {otpErr ? <Text variant="caption" color={colors.danger} accessibilityLiveRegion="polite">{otpErr}</Text>
-          : <Text variant="caption" color={colors.textSecondary}>{otp.length ? `${otp.length}/6 digits` : 'Checks the offer automatically at the 6th digit.'}</Text>}
+          : <Text variant="caption" color={colors.textSecondary}>{otp.length ? `${otp.length}/6 digits, hidden` : 'The customer reads the OTP out. Tap Verify when they have chosen below.'}</Text>}
         <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
           <PressableScale onPress={() => setStage('enter')} accessibilityRole="button" style={{ minHeight: touch.min, justifyContent: 'center' }}>
             <Text variant="label" color={colors.primary}>Change number</Text>
@@ -167,6 +192,10 @@ export default function SearchMobileScreen() {
           </PressableScale>
         </View>
         <Banner tone="info" icon="lock-outline" title="Privacy safeguard" body="Offers are only shown after the customer confirms with an OTP, so a mobile number alone never reveals their offer." />
+        <ConsentAtOtp consentId={DELIVERY_CONSENT_ID} textVersion={CONSENT_TEXT_VERSION} title="Photo and video" text={consentText(dealerName)} required={false}
+          checked={dvAgree} onChange={(v) => { setDvAgree(v); if (!v) setDvFull(false); }}
+          extra={FULL_NAME_EXTRA} extraChecked={dvFull} onExtraChange={setDvFull} onListen={listen} listening={listening} />
+        <Text variant="caption" color={colors.textSecondary}>{CONSENT_SAVE_NOTE}</Text>
       </JourneyScreen>
     );
   }

@@ -114,6 +114,28 @@ export const colors = {
   skeleton: '#EFE6E0',
 };
 
+/**
+ * v1.5.0 creative palette (design library §1 "Creative palette and type (revision 6)"): the colours drawn INSIDE offer /
+ * festive / delivery creatives (templates), never the app chrome. Two new hex values are the library's approved
+ * exception (bright OEM scarlet + its deep variant: no existing token is a non-error red); everything else maps onto
+ * the existing palette. `dusk` uses the library's token-only stand-in (colors.info).
+ */
+export const creative = {
+  scarlet: '#E31C23', // white on it 4.71:1 (AA): footer, badges, dealer chip
+  scarletDeep: '#C4141C', // white 6.06:1, darker footer under small type
+  cream: palette.canvas,
+  yellow: palette.yellow,
+  gold: palette.gold,
+  navy: palette.tileNavy,
+  ink: palette.ink,
+  dusk: palette.infoText,
+  white: palette.white,
+  // ST-POLISHED (optional style): the earlier maroon card.
+  maroon: palette.maroon,
+  maroonDeep: palette.maroonDeep,
+  goldTint: palette.goldTint,
+} as const;
+
 export const space = {
   xxs: 4, // half-step, for icon/label gaps only
   xs: 8,
@@ -199,5 +221,5 @@ export const button = {
 
 export const motion = { pressScale: 0.97, fast: 120, normal: 220 } as const;
 
-export const tokens = { gutter, colors, space, radius, touch, headerBtn, type, textFix, fontScaleCap, fontFamily, elevation, button, motion, brandSource };
+export const tokens = { gutter, colors, creative, space, radius, touch, headerBtn, type, textFix, fontScaleCap, fontFamily, elevation, button, motion, brandSource };
 export default tokens;

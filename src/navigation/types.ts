@@ -2,6 +2,8 @@ import type { ListKind } from '../services/dealer';
 import type { MifRouteParams } from '../voice/moneyVoice';
 import type { AlertFilter } from '../services/alerts';
 import type { StatementFilter } from '../services/payoutStatement';
+import type { CreativeFilter, OemId } from '../services/creatives';
+import type { LeadsRouteParams } from '../voice/leadsVoice';
 
 export type RootStackParamList = {
   // Auth stack (no session)
@@ -43,14 +45,34 @@ export type RootStackParamList = {
   Alerts: { filter?: AlertFilter; at?: number } | undefined;
   /** v1.4.7 Notification settings (boom://alerts/settings). `focus` = scroll hint from "alerts band karo". */
   AlertSettings: { focus?: 'push'; at?: number } | undefined;
+  /** v1.5.0 Feature 8 Upgrade leads (boom://leads). `filter` chip, `id` opens that lead's sheet, `request` opens ConsentRequestSheet; `at` = fresh request. */
+  UpgradeLeads: LeadsRouteParams | undefined;
+  /** v1.5.0 Feature 7 Festive videos calendar (boom://videos/festive). */
+  FestiveVideos: undefined;
+  /** v1.5.0 Customise one festival (boom://videos/festive/:festivalId). `offer` = start with Add a festive offer on. */
+  FestiveCustomise: { festivalId: string; offer?: boolean; format?: 'video' | 'banner' };
+  /** v1.5.0 Making → player for one festive creative (boom://videos/festive/play/:creativeId). */
+  FestivePlayer: { creativeId: string };
   /** v1.3.0: Help & tutorials. `focus` = a short id to open straight away (e.g. /help?focus=mandate). */
   Help: { focus?: string } | undefined;
   /** v1.3.0: Reels-style vertical shorts feed (full-screen), opened at `startId` (deep link /shorts/:startId). */
   ShortsFeed: { startId?: string } | undefined;
+  /** v1.5.0 Feature 4: offer creative, three steps (boom://videos/offer). `brand` / `model` preselect; `at` = fresh request. */
+  OfferVideo: { brand?: OemId; model?: string; at?: number } | undefined;
+  /** v1.5.0 My creatives (boom://creatives): status filter. */
+  MyCreatives: { filter?: CreativeFilter; at?: number } | undefined;
+  /** v1.5.0 Player for one creative (boom://videos/:id): offer / festive (feature 4 store) or delivery (feature 12 store). No id = the newest ready delivery creative. */
+  VideoPlayer: { id?: string; at?: number } | undefined;
+  /** v1.5.0 Profile → Dealership branding (boom://profile/branding). */
+  DealerBranding: undefined;
+  /** v1.5.0 Feature 12: live delivery photo (Docs row / "take delivery photo"; no deep link). `loanId` defaults to the journey. */
+  DeliveryPhoto: { loanId?: string } | undefined;
+  /** v1.5.0 Feature 12: Check delivery creative (review step after Use photo). */
+  DeliveryCreative: { loanId?: string; format?: 'video' | 'banner' } | undefined;
 };
 
 export type JourneyStep = 'offer' | 'asset' | 'kyc' | 'mandate' | 'esign' | 'docs' | 'disbursal';
-export type AssistantContext = JourneyStep | 'search' | 'scan' | 'home' | 'login' | 'payouts' | 'portfolio' | 'cases' | 'rc' | 'tainf' | 'profile' | 'help' | 'money' | 'alerts';
+export type AssistantContext = JourneyStep | 'search' | 'scan' | 'home' | 'login' | 'payouts' | 'portfolio' | 'cases' | 'rc' | 'tainf' | 'profile' | 'help' | 'money' | 'alerts' | 'creatives' | 'leads';
 
 /** Non-breaking hyphen (U+2011): "e‑sign" never splits across lines. */
 export const NB_HYPHEN = '\u2011';

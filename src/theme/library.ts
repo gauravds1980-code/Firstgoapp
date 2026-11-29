@@ -3,7 +3,7 @@
  * (no new hex). Shared components in `src/components/library/` read these; feature screens never declare colours.
  * Spec: /workspace/dealer-research/designs/00-design-library.md.
  */
-import { colors } from './tokens';
+import { colors, creative } from './tokens';
 import type { AgeingBand } from './libraryTones';
 
 export * from './libraryTones';
@@ -94,3 +94,138 @@ export const answerTone = {
   well: colors.surface,
 } as const;
 export type AnswerToneName = 'info' | 'warning' | 'success';
+
+/**
+ * v1.5.0 video suite (feature 4): in-app tones for the creative components, from existing tokens only. The template
+ * drawing itself (CreativeFrame) reads `creative` from tokens.ts (the library's creative palette, templates only).
+ */
+export const creativeTone = {
+  lock: colors.textSecondary,
+  disclosureBorder: colors.borderStrong,
+  disclosureText: colors.textStrong,
+  pass: colors.successBright,
+  fail: colors.danger,
+  counter: colors.textSecondary,
+  monogramBg: colors.primarySoft,
+  monogramFg: colors.primary,
+  plate: colors.primaryTint,
+  selectedBorder: colors.primary,
+  selectedFill: colors.primaryTint,
+  tileBorder: colors.border,
+  link: colors.primary,
+  igWell: colors.tileNavy,
+  // VideoPlayer: dark full-screen surface (ink) with inverse labels; seek fill gold, track secondary.
+  playerBg: colors.text,
+  playerFg: colors.textInverse,
+  seekFill: colors.cta,
+  seekTrack: colors.textSecondary,
+  micDisc: colors.primary,
+  micGlyph: colors.onPrimary,
+} as const;
+
+/**
+ * v1.5.0 CreativeFrame (the template drawing, ST-RAW / LZ-DEALER-POST): ground + ink per background, the mood accent
+ * (Brand red = scarlet, Warm gold = gold, Fresh green = tileTeal), the footer and the black T&C strip. Template-only:
+ * never used for app chrome.
+ */
+export const creativeFrameTone = {
+  ground: { 'BG-CREAM': creative.cream, 'BG-YELLOW': creative.yellow },
+  ink: creative.ink,
+  inkOnAccent: creative.white,
+  accent: { brandRed: creative.scarlet, warmGold: creative.gold, freshGreen: colors.tileTeal },
+  inkOnMood: { brandRed: creative.white, warmGold: creative.ink, freshGreen: creative.white },
+  footer: creative.scarlet,
+  footerDeep: creative.scarletDeep,
+  footerInk: creative.white,
+  tcBar: creative.ink,
+  tcInk: creative.white,
+  plate: creative.white,
+  plateInk: creative.ink,
+  badgeBg: creative.white,
+  badgeInk: creative.ink,
+  badgeLabel: creative.navy,
+  burst: creative.yellow,
+  coin: creative.gold,
+  safeZone: colors.info,
+  monogramBg: colors.primarySoft,
+  monogramFg: colors.primary,
+} as const;
+/** v1.5.0 Feature 8: icon well for a LeadRow and the `leads` glyph (teal, distinct from Money-in-flight navy). */
+export const leadWell = colors.tileTeal;
+/* ---------------- v1.5.0 Feature 12: delivery creatives (00-design-library.md §7). Existing tokens only. ---------------- */
+
+/* CreativeCard / player status pill tones: videoStatusTone (libraryTones.ts, feature 4), re-exported above. */
+
+/** Dark full-screen surfaces (LivePhotoCapture, VideoPlayer): ink ground, inverse labels, scrim panels. */
+export const darkSurface = {
+  bg: colors.text,
+  fg: colors.textInverse,
+  fgMuted: colors.border,
+  panel: colors.scrim,
+  guide: colors.textInverse,
+  guideInner: colors.cta,
+  shutter: colors.cta,
+  shutterRing: colors.textInverse,
+  seekFill: colors.cta,
+  seekTrack: colors.textSecondary,
+} as const;
+
+/** Delivery template slots (BG-*, footer, T&C bar). Each background ships its own ink (contrast rule C4). */
+export const creativeBackground = {
+  'BG-CREAM': { bg: colors.bg, ink: colors.text, accent: colors.primary },
+  'BG-YELLOW': { bg: colors.accent, ink: colors.text, accent: colors.primaryDark },
+  'BG-MAROON': { bg: colors.primary, ink: colors.onPrimary, accent: colors.accent },
+} as const;
+export const creativeChrome = {
+  footer: colors.tileNavy,
+  onFooter: colors.textInverse,
+  tcBar: colors.text,
+  onTcBar: colors.textInverse,
+  plate: colors.surface,
+  onPlate: colors.text,
+  monogramBg: colors.primarySoft,
+  monogramFg: colors.primary,
+  frame: colors.surface,
+  frameGold: colors.cta,
+  kicker: colors.ctaDark,
+  sparkle: colors.accent,
+  photoBg: colors.surfaceMuted,
+  photoGlyph: colors.borderStrong,
+  photoTag: colors.scrim,
+} as const;
+
+/** DisclosureStrip: locked bank text block. */
+export const disclosureTone = { bg: colors.surface, border: colors.borderStrong, text: colors.textStrong, lock: colors.textSecondary } as const;
+
+/** CustomerNameControl / slot option cards: selected = maroon border on maroon wash; locked = disabled grey. */
+export const choiceTone = {
+  on: { border: colors.primary, bg: colors.primaryTint },
+  off: { border: colors.border, bg: colors.surface },
+  locked: { border: colors.disabledBorder, bg: colors.disabledBg, fg: colors.onDisabled },
+} as const;
+
+/* ---------------- v1.5.0 Feature 7 festive videos (library §7). Status tones and blocked reasons: libraryTones.ts. ---------------- */
+
+/** In-app chrome of the festive screens (calendar wells, CreativePreview, FestiveReadyCard, player). Existing tokens. */
+export const festiveChrome = {
+  vehiclePlate: colors.primaryTint,
+  monogramBg: colors.primarySoft,
+  monogramFg: colors.primaryDark,
+  oemPlate: colors.surface,
+  oemBorder: colors.border,
+  disclosureBg: colors.surface,
+  disclosureBorder: colors.borderStrong,
+  disclosureText: colors.textStrong,
+  lock: colors.textSecondary,
+  caption: colors.textSecondary,
+  selectedBorder: colors.primary,
+  selectedBg: colors.primaryTint,
+  border: colors.border,
+  thumbBg: colors.surfaceMuted,
+  tick: colors.successBright,
+  reject: colors.danger,
+  link: colors.primary,
+  festWell: colors.primary,
+  playerBg: colors.text,
+  playerFg: colors.textInverse,
+} as const;

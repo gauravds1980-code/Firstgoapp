@@ -2,15 +2,24 @@
 
 Dealer first go app.
 
-**Current version: v1.4.9** (versionCode 26, ios.buildNumber 26). No new Android APK has been built for v1.4.9 yet; the latest signed APK is [v1.4.5](https://github.com/gauravds1980-code/Firstgoapp/releases/tag/v1.4.5). To try v1.4.9 on a phone, open the running Metro URL and reload.
+**Current version: v1.5.1** (versionCode 28, ios.buildNumber 28). [Release](https://github.com/gauravds1980-code/Firstgoapp/releases/tag/v1.5.1). No new Android APK has been built for v1.5.1; the latest signed APK is [v1.4.5](https://github.com/gauravds1980-code/Firstgoapp/releases/tag/v1.4.5).
 
 FIRSTgo is the IDFC FIRST Bank dealer-side vehicle loan origination prototype for the bank's wheels business (two-wheeler, car and commercial vehicle). Dealers log in, pull a pre-qualified offer (scan the customer’s QR or search by mobile), and walk a new-vehicle journey through KYC, mandate, agreement, and disbursal. All data is mock. There are no real bank APIs — the integrations in `src/services/` are typed stubs.
 
 ## Download the Android APK
 
-Latest signed APK: [FIRSTgo v1.4.5 release](https://github.com/gauravds1980-code/Firstgoapp/releases/tag/v1.4.5) · [FIRSTgo-v1.4.5.apk](https://github.com/gauravds1980-code/Firstgoapp/releases/download/v1.4.5/FIRSTgo-v1.4.5.apk) (arm64, v1.4.5, versionCode 22). v1.4.9 is source + Metro only for now.
+Latest signed APK: [FIRSTgo v1.4.5 release](https://github.com/gauravds1980-code/Firstgoapp/releases/tag/v1.4.5) · [FIRSTgo-v1.4.5.apk](https://github.com/gauravds1980-code/Firstgoapp/releases/download/v1.4.5/FIRSTgo-v1.4.5.apk) (arm64, v1.4.5, versionCode 22). v1.5.1 ([release](https://github.com/gauravds1980-code/Firstgoapp/releases/tag/v1.5.1)) is source + Metro only; no new APK.
 
 Direct link: https://github.com/gauravds1980-code/Firstgoapp/raw/main/releases/FIRSTgo-v1.4.5.apk
+
+What's new in v1.5.1:
+
+- **Offer creatives:** three-step flow (brand scope, top-two hero models, live scheme and per-model EMI), starter templates or a prompt, screened text, and locked dealer name / OEM mark / bank text. Player with Post / Share / Download / Print, My creatives, Dealership branding, a Home Creatives card, and an Instagram connect row. Render, downloads and Instagram publishing are simulated. The on-phone video is the template drawn live, five scenes over 20 seconds, with no audio.
+- **Festive videos:** festival calendar (pan-India 2027 plus a 2026 tail, state filter, T-21 / T-14 unlock), customise (Video | Banner, style, background, language and voice, locked lockup), and a player. The Home Creatives card shows Ready for {festival} / next-festival rows.
+- **Pre-approved upgrade leads:** per-dealer lead feed with consent states and masking, unlocked-only search, chip counts, a Home summary card, share captions, and on-device Hinglish voice. Locked leads are never name-addressable.
+- **Delivery celebration videos:** consent at the customer OTP step (unticked by default, touch only), a live delivery photo with no gallery picker, and a check-delivery-creative flow. Creatives can be posted, shared, downloaded or printed, with a consent gate and a demo withdrawal.
+
+versionCode 28. ios.buildNumber is "28". No new native iOS plugins. No new APK.
 
 What's new in v1.4.9 (v1.4.6–v1.4.9):
 

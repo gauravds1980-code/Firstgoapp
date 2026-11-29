@@ -6,9 +6,9 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ADVANCE_MIN, availableOf, casesFor, rcCasesFor, taInfFor } from '../services/business';
 import { homePayoutCard, statementInvoicesFor } from '../services/payoutStatement';
 import { inRange, useAdvance, useDateRange, useInvoices, useRcCases, useTaInf, useWcApplication } from '../state/stores';
-import { inrShort } from '../components/business';
+import { ExampleTag, inrShort } from '../components/business';
 import type { RootStackParamList } from '../navigation/types';
-import { ButtonLabel, Card, EmptyState, ErrorState, Icon, IconName, Pill, PressableScale, Segmented, Skeleton, Text } from '../components/ui';
+import { Button, ButtonLabel, Card, EmptyState, ErrorState, Icon, IconName, Pill, PressableScale, Segmented, Skeleton, Text } from '../components/ui';
 import { reportFooterHeight, useSectionTracker, useZippyPending } from '../components/assistant/zippySection';
 import { scrollZippyAvoid, ZippyAvoid } from '../components/assistant/zippyAvoid';
 import { Condition, CONDITION_LABEL, PRODUCTS, ProductId } from '../config/products';
@@ -27,13 +27,23 @@ import { ZippyTipSlot } from '../components/assistant/ZippyTipSlot';
 import { SHOW_DEV_UI } from '../config/devFlags';
 import { copyUtr, ToastView, useToast } from '../components/Toast';
 import { IconWell, PhosphorName } from '../components/phosphor';
-import { AlertCard, BellBadge, HomeSummaryCard, InFlightRow, type SummaryLine } from '../components/library';
+import { AlertCard, BellBadge, CreativeCard, HomeSummaryCard, InFlightRow, type SummaryLine } from '../components/library';
+import { creativesSummary, effectiveStatus, endsInLabel } from '../services/creatives';
+import { todayIso, useCreativeDealer, useCreatives } from '../state/creativesStore';
 import { readoutAllowed, unreadOf } from '../services/alerts';
 import { useAlerts } from '../state/useAlerts';
 import { isMoneyInFlightEnabled, mifAlerts, mifFilesFor, mifTotals, applyFilter, sortFiles, fmtTime } from '../services/moneyInFlight';
 import { statusFilesFor, todayActivity, todayCounts } from '../services/loanStatus';
 import { useMifLocal } from '../state/stores';
 import { inFlightRowModel } from './MoneyInFlightScreen';
+import { LeadRow } from '../components/library';
+import { applyLeadFilter, homeHero, leadsFor, leadTotals, sortLeads, viewOf } from '../services/upgradeLeads';
+import { useLeadsLocal } from '../state/stores';
+import { useDelivery } from '../state/deliveryStore';
+import { readyAlertTitle } from '../services/deliveryCreatives';
+import { mergedCreatives } from '../services/deliveryLibrary';
+import { homeNudge, readyFestivals, nudgeCopy } from '../services/festive';
+import { useFestiveContext } from '../state/useFestive';
 
 type HomeData = Awaited<ReturnType<typeof fetchDealerHome>>;
 
@@ -81,7 +91,20 @@ export default function HomeScreen() {
   // so a tile never says 72 when the screen behind it says 21.
   const [range] = useDateRange();
   // Section-aware Zippy help: which Home block is in view.
-  const sec = useSectionTracker<'start' | 'today' | 'money' | 'loans' | 'actions' | 'payouts'>('start');
+  const sec = useSectionTracker<'start' | 'today' | 'money' | 'creatives' | 'leads' | 'loans' | 'actions' | 'payouts'>('start');
+  // v1.5.0 Creatives (feature 4): ready-to-post count, newest ready alert, two preview rows. Shown to every dealer.
+  const crDealer = useCreativeDealer(session?.mobile, dealerId);
+  // v1.5.0 Feature 12: delivery videos, banners and posters join the same card (one list, newest first).
+  const libraryCreatives = useCreatives(session?.mobile, dealerId);
+  const delivery = useDelivery(session);
+  // v1.5.0 Feature 7: festive creatives join the list too; the card adds Ready for {festival} rows at lead time, else
+  // the next festival nudge (in-app, always).
+  const festive = useFestiveContext();
+  const creatives = React.useMemo(() => mergedCreatives(libraryCreatives, delivery, { creatives: festive.local.creatives, dealer: festive.dealer }),
+    [libraryCreatives, delivery, festive.local.creatives, festive.dealer]);
+  const openCreative = (id: string) => (festive.local.creatives.some((x) => x.id === id) ? nav.navigate('FestivePlayer', { creativeId: id }) : nav.navigate('VideoPlayer', { id, at: Date.now() }));
+  const crToday = React.useMemo(todayIso, []);
+  const crSum = React.useMemo(() => creativesSummary(creatives, crToday, crDealer), [creatives, crToday, crDealer]);
   // v1.4.6 Money in flight (gated: never for new-two-wheeler-only dealers). Where it is on, today's LOAN credits live on
   // its card and the Payouts tile / block show dealer COMMISSION only; where it is off, Home keeps the old Payouts block.
   const mifOn = isMoneyInFlightEnabled(profile);
@@ -90,6 +113,29 @@ export default function HomeScreen() {
   const mif = React.useMemo(() => mifTotals(mifFiles), [mifFiles]);
   const mifEvents = React.useMemo(() => mifAlerts(mifFiles), [mifFiles]);
   const openMoney = (p: RootStackParamList['MoneyInFlight']) => nav.navigate('MoneyInFlight', { ...p, at: Date.now() });
+  // v1.5.0 Feature 8 upgrade leads: every product dealer (top-ups exist for TW, car and CV).
+  const leads = React.useMemo(() => leadsFor(session?.mobile, profile), [session?.mobile, profile]);
+  const leadsLocal = useLeadsLocal(dealerId);
+  const leadCount = React.useMemo(() => leadTotals(leads, leadsLocal), [leads, leadsLocal]);
+  const openLeads = (p: RootStackParamList['UpgradeLeads']) => nav.navigate('UpgradeLeads', { ...p, at: Date.now() });
+  const festMade = React.useMemo(() => new Set(festive.local.creatives.map((c) => c.festivalId)), [festive.local.creatives]);
+  const festReady = React.useMemo(() => readyFestivals(festive.dealer.stateCode, festive.now, festive.local.suggestions, festive.dealer.trades),
+    [festive.dealer.stateCode, festive.dealer.trades, festive.now, festive.local.suggestions]);
+  const festNudge = React.useMemo(() => homeNudge(festive.dealer.stateCode, festive.now, festMade, festive.dealer.trades),
+    [festive.dealer.stateCode, festive.dealer.trades, festive.now, festMade]);
+  // Feature 7 (spec 07 (b)): Ready for {festival} at lead time, else the next festival — inside the one Creatives card.
+  const festRows = (festReady.length || festNudge) ? (
+    <>
+      {festReady.slice(0, 2).map((f) => (
+        <AlertCard key={f.id} tone="success" icon="party-popper" title={nudgeCopy(f, 'first').push} caption="Pre-filled with your name and models. Review and finalise."
+          onPress={() => nav.navigate('FestiveCustomise', { festivalId: f.id })} />
+      ))}
+      {!festReady.length && festNudge ? (
+        <AlertCard tone="info" icon="party-popper" title={festNudge.text} caption="A greeting with your dealership name and models."
+          onPress={() => nav.navigate('FestiveCustomise', { festivalId: festNudge.fest.id })} />
+      ) : null}
+    </>
+  ) : null;
   // v1.4.7 alerts: live unread count on the bell (shared inbox per dealer id), and a Zippy nudge for unread alerts —
   // never inside quiet hours (IST, from the clock, not the phone's timezone).
   const alerts = useAlerts();
@@ -292,6 +338,44 @@ export default function HomeScreen() {
           </View>
         )}
 
+        {/* v1.5.0 Creatives — after Today and Money in flight (spec 04 (b)). */}
+        <View onLayout={sec.at('creatives')}>
+          <HomeSummaryCard overline="Creatives" onPress={() => nav.navigate('MyCreatives', { filter: crSum.readyJobs ? 'ready' : 'all', at: Date.now() })} onViewAll={() => nav.navigate('MyCreatives', { filter: 'all', at: Date.now() })}
+            empty={creatives.length ? undefined : 'Make your first offer video'}
+            hero={`${crSum.readyJobs} ready to post`}
+            lines={crSum.blocked ? [{ text: `${crSum.blocked} blocked`, tone: 'calm' }] : [{ text: 'Offer videos, banners and print', tone: 'calm' }]}
+            alert={crSum.newestReady ? <AlertCard tone="success" icon="movie-check-outline" title={(() => { const dv = delivery.creatives.find((x) => x.id === crSum.newestReady!.id); return dv ? readyAlertTitle(delivery, dv) : `Your ${crSum.newestReady.title} ${crSum.newestReady.format === 'banner' ? 'banner' : 'video'} is ready`; })()} onPress={() => openCreative(crSum.newestReady!.id)} /> : undefined}
+            rows={<>
+              {creatives.filter((c) => c.format !== 'print').slice(0, 2).map((c, i, arr) => {
+                const st = effectiveStatus(c, crToday, crDealer); const ends = st.status === 'ready' ? endsInLabel(c, crToday) : null;
+                return <CreativeCard key={c.id} c={c} status={st.status} reason={st.reason} extraPill={ends ? { label: ends, tone: 'warning' } : null} onPress={() => openCreative(c.id)} last={i === arr.length - 1} />;
+              })}
+              {festRows}
+              <Button label="Make offer video" variant="secondary" icon="plus" onPress={() => nav.navigate('OfferVideo', { at: Date.now() })} />
+              <Button label="Festive videos" variant="secondary" icon="party-popper" onPress={() => nav.navigate('FestiveVideos')} />
+            </>} />
+          {!creatives.length ? (
+            <View style={{ gap: space.xs, marginTop: space.xs }}>
+              {festRows}
+              <Button label="Make offer video" variant="secondary" icon="plus" onPress={() => nav.navigate('OfferVideo', { at: Date.now() })} />
+              <Button label="Festive videos" variant="secondary" icon="party-popper" onPress={() => nav.navigate('FestiveVideos')} />
+            </View>
+          ) : null}
+        </View>
+        {/* v1.5.0 Feature 8 Upgrade leads — after Money in flight when shown, else after Today (spec 08 §b). */}
+        {session && (
+          <View onLayout={sec.at('leads')}>
+            <HomeSummaryCard overline="Upgrade leads" loading={!data}
+              onPress={() => openLeads({ filter: 'all' })} onViewAll={() => openLeads({ filter: 'all' })}
+              empty={!leadCount.total ? 'No upgrade leads right now.' : undefined}
+              hero={homeHero(leadCount)}
+              lines={leadCount.awaiting ? [{ text: `${leadCount.awaiting} awaiting consent`, tone: 'calm' }] : undefined}
+              alert={<ExampleTag />}
+              rows={sortLeads(applyLeadFilter(leads, 'all', leadsLocal), leadsLocal).slice(0, 2).map((l, i, arr) => (
+                <LeadRow key={l.id} compact row={viewOf(l, leadsLocal)} last={i === arr.length - 1} onPress={() => openLeads({ id: l.id })} />
+              ))} />
+          </View>
+        )}
         {/* Loans */}
         <Section title="Loans" link="View all" onLink={() => nav.navigate('QuickList', { kind: 'loans' })}
           onLayout={(e) => { sec.at('loans')(e); const y = e.nativeEvent.layout.y; setLoansAt((a) => (a.section === y ? a : { ...a, section: y })); }}>

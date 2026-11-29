@@ -26,8 +26,22 @@ import CasesScreen from '../screens/CasesScreen';
 import RcPendencyScreen from '../screens/RcPendencyScreen';
 import TaInfScreen from '../screens/TaInfScreen';
 import MoneyInFlightScreen from '../screens/MoneyInFlightScreen';
+import UpgradeLeadsScreen from '../screens/UpgradeLeadsScreen';
+import { leadsFor } from '../services/upgradeLeads';
+import { getLeadsLocal } from '../state/stores';
+import { setLeadsVoiceSource } from '../voice/leadsVoice';
 import AlertsScreen from '../screens/AlertsScreen';
+import FestiveVideosScreen from '../screens/FestiveVideosScreen';
+import FestiveCustomiseScreen from '../screens/FestiveCustomiseScreen';
+import FestivePlayerScreen from '../screens/FestivePlayerScreen';
 import AlertSettingsScreen from '../screens/AlertSettingsScreen';
+import OfferVideoScreen from '../screens/OfferVideoScreen';
+import MyCreativesScreen from '../screens/MyCreativesScreen';
+import VideoPlayerScreen from '../screens/VideoPlayerScreen';
+import DealerBrandingScreen from '../screens/DealerBrandingScreen';
+import DeliveryPhotoScreen from '../screens/DeliveryPhotoScreen';
+import DeliveryCreativeScreen from '../screens/DeliveryCreativeScreen';
+import { setDeliveryVoiceSource } from '../voice/deliveryVoice';
 import { inboxEvents, seedAlertsFor } from '../services/alerts';
 import { getInboxState, invoicesNow } from '../state/stores';
 import { setAlertsVoiceSource } from '../voice/alertsVoice';
@@ -91,8 +105,17 @@ const linking: LinkingOptions<RootStackParamList> = {
       RcPendency: 'rc',
       TaInf: 'ta-inf',
       MoneyInFlight: 'money',
+      UpgradeLeads: 'leads',
       Alerts: 'alerts',
       AlertSettings: 'alerts/settings',
+      OfferVideo: 'videos/offer',
+      VideoPlayer: 'videos/:id?',
+      MyCreatives: 'creatives',
+      DealerBranding: 'profile/branding',
+      // v1.5.0 Feature 12: the camera and the review step have no links (My creatives and the player are above).
+      FestiveVideos: 'videos/festive',
+      FestivePlayer: 'videos/festive/play/:creativeId',
+      FestiveCustomise: 'videos/festive/:festivalId',
       Help: 'help',
       ShortsFeed: 'shorts/:startId?',
     },
@@ -141,6 +164,14 @@ export default function RootNavigator() {
     const mifEnabled = isMoneyInFlightEnabled(session?.profile);
     setStatusVoiceSource(() => ({ signedIn: !!session, mifEnabled, files, invoices: invoicesNow(dealerId, seed) }));
   }, [session]);
+  // v1.5.0 upgrade leads: voice reads the signed-in dealer's lead feed + this session's consent overlay at answer time.
+  React.useEffect(() => {
+    const leads = session ? leadsFor(session.mobile, session.profile) : [];
+    const dealerId = session?.dealerId;
+    setLeadsVoiceSource(() => ({ signedIn: !!session, leads, local: getLeadsLocal(dealerId) }));
+  }, [session]);
+  // v1.5.0 Feature 12: delivery-creative phrases act only when signed in.
+  React.useEffect(() => { setDeliveryVoiceSource(() => !!session); }, [session]);
   const sync = () => { setRoute(navRef.getCurrentRoute()?.name); onNavState(navRef.getRootState()); };
   if (!sessionRestored) {
     return <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.bg }}><ActivityIndicator color={colors.primary} /></View>;
@@ -179,8 +210,18 @@ export default function RootNavigator() {
             <Stack.Screen name="RcPendency" component={RcPendencyScreen} />
             <Stack.Screen name="TaInf" component={TaInfScreen} />
             <Stack.Screen name="MoneyInFlight" component={MoneyInFlightScreen} />
+            <Stack.Screen name="UpgradeLeads" component={UpgradeLeadsScreen} />
             <Stack.Screen name="Alerts" component={AlertsScreen} />
             <Stack.Screen name="AlertSettings" component={AlertSettingsScreen} />
+            <Stack.Screen name="OfferVideo" component={OfferVideoScreen} />
+            <Stack.Screen name="MyCreatives" component={MyCreativesScreen} />
+            <Stack.Screen name="VideoPlayer" component={VideoPlayerScreen} options={{ animation: 'fade', contentStyle: { backgroundColor: colors.text } }} />
+            <Stack.Screen name="DealerBranding" component={DealerBrandingScreen} />
+            <Stack.Screen name="DeliveryPhoto" component={DeliveryPhotoScreen} options={{ animation: 'slide_from_bottom', gestureEnabled: false, contentStyle: { backgroundColor: colors.text } }} />
+            <Stack.Screen name="DeliveryCreative" component={DeliveryCreativeScreen} />
+            <Stack.Screen name="FestiveVideos" component={FestiveVideosScreen} />
+            <Stack.Screen name="FestiveCustomise" component={FestiveCustomiseScreen} />
+            <Stack.Screen name="FestivePlayer" component={FestivePlayerScreen} options={{ gestureEnabled: false }} />
             <Stack.Screen name="Help" component={HelpScreen} />
           </Stack.Group>
         )}
