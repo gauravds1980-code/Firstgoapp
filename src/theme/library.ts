@@ -94,3 +94,47 @@ export const answerTone = {
   well: colors.surface,
 } as const;
 export type AnswerToneName = 'info' | 'warning' | 'success';
+
+/* ---------------- v1.5.0 video suite (library §7; features 4, 7 and 12) ---------------- */
+
+/** Creative status → Pill tone. Blocked is never danger: it is not the dealer's fault. */
+export const videoStatusTone = {
+  rendering: 'neutral',
+  ready: 'success',
+  posted: 'info',
+  blocked: 'warning',
+  failed: 'danger',
+} as const;
+
+export const videoBlockedReason = {
+  NO_CONSENT: 'No customer consent',
+  CONSENT_WITHDRAWN: 'Customer withdrew consent',
+  OFFER_ENDED: 'Offer ended',
+  TEMPLATE_WITHDRAWN: 'Template withdrawn',
+  ASSET_WITHDRAWN: 'Brand asset withdrawn',
+  BRAND_NOT_AUTHORISED: 'Brand no longer authorised',
+} as const;
+
+/** In-app chrome of the video suite (BrandLockup row, HeroVehiclePair, DisclosureStrip, CreativeCard). Existing tokens. */
+export const creativeChrome = {
+  vehiclePlate: colors.primaryTint,
+  monogramBg: colors.primarySoft,
+  monogramFg: colors.primaryDark,
+  oemPlate: colors.surface,
+  oemBorder: colors.border,
+  disclosureBg: colors.surface,
+  disclosureBorder: colors.borderStrong,
+  disclosureText: colors.textStrong,
+  lock: colors.textSecondary,
+  caption: colors.textSecondary,
+  selectedBorder: colors.primary,
+  selectedBg: colors.primaryTint,
+  border: colors.border,
+  thumbBg: colors.surfaceMuted,
+  tick: colors.successBright,
+  reject: colors.danger,
+  link: colors.primary,
+  festWell: colors.primary,
+  playerBg: colors.text,
+  playerFg: colors.textInverse,
+} as const;

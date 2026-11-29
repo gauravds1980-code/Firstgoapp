@@ -9,7 +9,7 @@ const NAVIGABLE = new Set<keyof RootStackParamList>([
   'Home', 'Profile', 'ScanQr', 'SearchMobile', 'Offer', 'Asset', 'FaceKyc', 'Mandate', 'Esign', 'Docs',
   'Payouts', 'Portfolio', 'Cases', 'RcPendency', 'TaInf', 'Help',
 ]);
-type NavigableRoute = Exclude<keyof RootStackParamList, 'DealerLogin' | 'DealerOtp' | 'QuickList' | 'Disbursal' | 'ComingSoon'>;
+type NavigableRoute = Exclude<keyof RootStackParamList, 'DealerLogin' | 'DealerOtp' | 'QuickList' | 'Disbursal' | 'ComingSoon' | 'FestiveCustomise' | 'FestivePlayer'>;
 
 const isNavigable = (r: string): r is NavigableRoute => NAVIGABLE.has(r as keyof RootStackParamList);
 

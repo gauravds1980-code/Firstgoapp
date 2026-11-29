@@ -21,6 +21,15 @@ import { MotorcycleIcon } from 'phosphor-react-native/src/icons/Motorcycle';
 import { CarProfileIcon } from 'phosphor-react-native/src/icons/CarProfile';
 import { TruckIcon } from 'phosphor-react-native/src/icons/Truck';
 import { CurrencyInrIcon } from 'phosphor-react-native/src/icons/CurrencyInr';
+import { StarIcon } from 'phosphor-react-native/src/icons/Star';
+import { SparkleIcon } from 'phosphor-react-native/src/icons/Sparkle';
+import { SunIcon } from 'phosphor-react-native/src/icons/Sun';
+import { FlagIcon } from 'phosphor-react-native/src/icons/Flag';
+import { FlowerLotusIcon } from 'phosphor-react-native/src/icons/FlowerLotus';
+import { MoonStarsIcon } from 'phosphor-react-native/src/icons/MoonStars';
+import { FireIcon } from 'phosphor-react-native/src/icons/Fire';
+import { FlowerIcon } from 'phosphor-react-native/src/icons/Flower';
+import { ConfettiIcon } from 'phosphor-react-native/src/icons/Confetti';
 import { radius } from '../theme/tokens';
 import { wellGlyph } from '../theme/contrast';
 
@@ -38,6 +47,16 @@ const GLYPHS = {
   cv: TruckIcon,
   // v1.4.6 design library: Money in flight (well colors.tileNavy).
   moneyInFlight: CurrencyInrIcon,
+  // v1.5.0 feature 7: festival glyphs for the festive calendar rows (well colors.primary, white glyph).
+  festStar: StarIcon,
+  festSparkle: SparkleIcon,
+  festSun: SunIcon,
+  festFlag: FlagIcon,
+  festLotus: FlowerLotusIcon,
+  festMoon: MoonStarsIcon,
+  festDiya: FireIcon,
+  festFlower: FlowerIcon,
+  festConfetti: ConfettiIcon,
 } as const satisfies Record<string, React.FC<IconProps>>;
 
 export type PhosphorName = keyof typeof GLYPHS;

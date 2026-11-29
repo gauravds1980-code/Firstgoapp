@@ -27,6 +27,9 @@ import RcPendencyScreen from '../screens/RcPendencyScreen';
 import TaInfScreen from '../screens/TaInfScreen';
 import MoneyInFlightScreen from '../screens/MoneyInFlightScreen';
 import AlertsScreen from '../screens/AlertsScreen';
+import FestiveVideosScreen from '../screens/FestiveVideosScreen';
+import FestiveCustomiseScreen from '../screens/FestiveCustomiseScreen';
+import FestivePlayerScreen from '../screens/FestivePlayerScreen';
 import AlertSettingsScreen from '../screens/AlertSettingsScreen';
 import { inboxEvents, seedAlertsFor } from '../services/alerts';
 import { getInboxState, invoicesNow } from '../state/stores';
@@ -93,6 +96,9 @@ const linking: LinkingOptions<RootStackParamList> = {
       MoneyInFlight: 'money',
       Alerts: 'alerts',
       AlertSettings: 'alerts/settings',
+      FestiveVideos: 'videos/festive',
+      FestivePlayer: 'videos/festive/play/:creativeId',
+      FestiveCustomise: 'videos/festive/:festivalId',
       Help: 'help',
       ShortsFeed: 'shorts/:startId?',
     },
@@ -181,6 +187,9 @@ export default function RootNavigator() {
             <Stack.Screen name="MoneyInFlight" component={MoneyInFlightScreen} />
             <Stack.Screen name="Alerts" component={AlertsScreen} />
             <Stack.Screen name="AlertSettings" component={AlertSettingsScreen} />
+            <Stack.Screen name="FestiveVideos" component={FestiveVideosScreen} />
+            <Stack.Screen name="FestiveCustomise" component={FestiveCustomiseScreen} />
+            <Stack.Screen name="FestivePlayer" component={FestivePlayerScreen} options={{ gestureEnabled: false }} />
             <Stack.Screen name="Help" component={HelpScreen} />
           </Stack.Group>
         )}

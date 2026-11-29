@@ -7,6 +7,7 @@ export const ROUTE_CONTEXT: Record<string, AssistantContext> = {
   DealerLogin: 'login', DealerOtp: 'login', Home: 'home', Profile: 'profile', HelpSupport: 'profile', PrivacyTerms: 'profile', ComingSoon: 'profile', QuickList: 'home', ScanQr: 'scan', SearchMobile: 'search',
   Offer: 'offer', OfferReveal: 'offer', Asset: 'asset', FaceKyc: 'kyc', Mandate: 'mandate', Esign: 'esign', Docs: 'docs', Disbursal: 'disbursal',
   Payouts: 'payouts', Portfolio: 'portfolio', Cases: 'cases', RcPendency: 'rc', TaInf: 'tainf', Help: 'help', MoneyInFlight: 'money', Alerts: 'alerts', AlertSettings: 'alerts',
+  FestiveVideos: 'home', FestiveCustomise: 'home', FestivePlayer: 'home',
 };
 
 /** One short tip per screen — upbeat and confident, still dealer-floor professional. */

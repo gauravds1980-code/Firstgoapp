@@ -197,6 +197,22 @@ export const button = {
   lineHeight: 21,
 };
 
+/**
+ * Creative palette (design library §1 "Creative palette and type", revision 6): offer, festive and delivery TEMPLATES
+ * only, never the app chrome. Cream, yellow, gold, navy and ink are existing tokens; scarlet, scarletDeep and dusk are
+ * the three values the library adds (white on scarlet 4.71:1, on scarletDeep 6.06:1).
+ */
+export const creative = {
+  scarlet: '#E31C23',
+  scarletDeep: '#C4141C',
+  cream: colors.bg,
+  yellow: colors.accent,
+  gold: colors.cta,
+  navy: colors.tileNavy,
+  ink: colors.text,
+  dusk: '#3D6BA8',
+} as const;
+
 export const motion = { pressScale: 0.97, fast: 120, normal: 220 } as const;
 
 export const tokens = { gutter, colors, space, radius, touch, headerBtn, type, textFix, fontScaleCap, fontFamily, elevation, button, motion, brandSource };

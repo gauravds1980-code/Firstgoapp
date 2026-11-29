@@ -69,6 +69,10 @@ export const SCREEN_SHORT = {
   // v1.4.7 Alerts inbox and Notification settings: no how-to short yet.
   Alerts: null,
   AlertSettings: null,
+  // v1.5.0 Festive videos (calendar, customise, player): no how-to short yet.
+  FestiveVideos: null,
+  FestiveCustomise: null,
+  FestivePlayer: null,
   // The tutorials screen and the shorts feed themselves have nothing to offer.
   Help: null,
   ShortsFeed: null,

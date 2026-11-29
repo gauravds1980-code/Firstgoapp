@@ -55,6 +55,7 @@
     "src/services/__tests__/moneyInFlight.test.ts",
     "src/services/__tests__/alerts.test.ts",
     "src/services/__tests__/payoutStatement.test.ts",
+    "src/services/__tests__/festive.test.ts",
     "src/components/assistant/__tests__/zippyRest.test.ts",
     "src/components/__tests__/keyboardMath.test.ts",
     "src/components/__tests__/designA.test.ts"

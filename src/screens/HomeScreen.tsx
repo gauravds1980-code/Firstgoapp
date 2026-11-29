@@ -34,6 +34,8 @@ import { isMoneyInFlightEnabled, mifAlerts, mifFilesFor, mifTotals, applyFilter,
 import { statusFilesFor, todayActivity, todayCounts } from '../services/loanStatus';
 import { useMifLocal } from '../state/stores';
 import { inFlightRowModel } from './MoneyInFlightScreen';
+import { homeNudge, readyFestivals, nudgeCopy } from '../services/festive';
+import { useFestiveContext } from '../state/useFestive';
 
 type HomeData = Awaited<ReturnType<typeof fetchDealerHome>>;
 
@@ -90,6 +92,13 @@ export default function HomeScreen() {
   const mif = React.useMemo(() => mifTotals(mifFiles), [mifFiles]);
   const mifEvents = React.useMemo(() => mifAlerts(mifFiles), [mifFiles]);
   const openMoney = (p: RootStackParamList['MoneyInFlight']) => nav.navigate('MoneyInFlight', { ...p, at: Date.now() });
+  // v1.5.0 Feature 7: the Creatives card — Ready for {festival} rows at lead time, else the next festival nudge (in-app, always).
+  const festive = useFestiveContext();
+  const festMade = React.useMemo(() => new Set(festive.local.creatives.map((c) => c.festivalId)), [festive.local.creatives]);
+  const festReady = React.useMemo(() => readyFestivals(festive.dealer.stateCode, festive.now, festive.local.suggestions, festive.dealer.trades),
+    [festive.dealer.stateCode, festive.dealer.trades, festive.now, festive.local.suggestions]);
+  const festNudge = React.useMemo(() => homeNudge(festive.dealer.stateCode, festive.now, festMade, festive.dealer.trades),
+    [festive.dealer.stateCode, festive.dealer.trades, festive.now, festMade]);
   // v1.4.7 alerts: live unread count on the bell (shared inbox per dealer id), and a Zippy nudge for unread alerts —
   // never inside quiet hours (IST, from the clock, not the phone's timezone).
   const alerts = useAlerts();
@@ -291,6 +300,22 @@ export default function HomeScreen() {
               ))} />
           </View>
         )}
+
+        {/* v1.5.0 Feature 7 — Creatives card: Ready for {festival}, else the next festival (spec 07 (b)). */}
+        {(festReady.length || festNudge) ? (
+          <Section title="Creatives" link="Festive videos" onLink={() => nav.navigate('FestiveVideos')}>
+            <Card style={{ gap: space.xs }}>
+              {festReady.slice(0, 2).map((f) => (
+                <AlertCard key={f.id} tone="success" icon="party-popper" title={nudgeCopy(f, 'first').push} caption="Pre-filled with your name and models. Review and finalise."
+                  onPress={() => nav.navigate('FestiveCustomise', { festivalId: f.id })} />
+              ))}
+              {!festReady.length && festNudge ? (
+                <AlertCard tone="info" icon="party-popper" title={festNudge.text} caption="A greeting with your dealership name and models."
+                  onPress={() => nav.navigate('FestiveCustomise', { festivalId: festNudge.fest.id })} />
+              ) : null}
+            </Card>
+          </Section>
+        ) : null}
 
         {/* Loans */}
         <Section title="Loans" link="View all" onLink={() => nav.navigate('QuickList', { kind: 'loans' })}

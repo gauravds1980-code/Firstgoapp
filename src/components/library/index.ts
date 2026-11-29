@@ -16,3 +16,14 @@ export { PayoutLineRow, type PayoutLineRowModel, type PayoutLineStatus } from '.
 export { VoiceAnswerCard } from './VoiceAnswerCard';
 export { ClarifySheet } from './ClarifySheet';
 export { FileStatusSheet } from './FileStatusSheet';
+/** v1.5.0 video suite (library §7) — the pieces feature 7 (Festive videos) uses. */
+export { BrandLockup } from './BrandLockup';
+export { DisclosureStrip } from './DisclosureStrip';
+export { MarketingTextField } from './MarketingTextField';
+export { HeroVehiclePair, type HeroVehicle } from './HeroVehiclePair';
+export { VehiclePicker } from './VehiclePicker';
+export { FestiveReadyCard } from './FestiveReadyCard';
+export { CreativeCard } from './CreativeCard';
+export { PrintExportSheet, type PaperOption, type PrintFile } from './PrintExportSheet';
+export { CreativePreview, BG_COLOR } from './CreativePreview';
+export { vehicleImage } from './brandAssets';
