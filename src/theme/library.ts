@@ -150,3 +150,5 @@ export const creativeFrameTone = {
   monogramBg: colors.primarySoft,
   monogramFg: colors.primary,
 } as const;
+/** v1.5.0 Feature 8: icon well for a LeadRow and the `leads` glyph (teal, distinct from Money-in-flight navy). */
+export const leadWell = colors.tileTeal;

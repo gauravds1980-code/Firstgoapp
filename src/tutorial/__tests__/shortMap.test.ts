@@ -31,6 +31,7 @@ const ROUTES: Record<keyof RootStackParamList, true> = {
   Esign: true, Docs: true, Disbursal: true, Payouts: true, Portfolio: true, Cases: true, RcPendency: true, TaInf: true,
   Help: true, ShortsFeed: true, MoneyInFlight: true, Alerts: true, AlertSettings: true,
   OfferVideo: true, MyCreatives: true, VideoPlayer: true, DealerBranding: true,
+  UpgradeLeads: true,
 };
 
 test('SCREEN_SHORT lists every route, including the logo-fix ones', () => {

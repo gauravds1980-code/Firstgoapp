@@ -23,6 +23,7 @@ import { TruckIcon } from 'phosphor-react-native/src/icons/Truck';
 import { CurrencyInrIcon } from 'phosphor-react-native/src/icons/CurrencyInr';
 import { InstagramLogoIcon } from 'phosphor-react-native/src/icons/InstagramLogo';
 import { FilmStripIcon } from 'phosphor-react-native/src/icons/FilmStrip';
+import { UserPlusIcon } from 'phosphor-react-native/src/icons/UserPlus';
 import { radius } from '../theme/tokens';
 import { wellGlyph } from '../theme/contrast';
 
@@ -43,6 +44,8 @@ const GLYPHS = {
   // v1.5.0 video suite: Instagram connect row (well colors.tileNavy) and the creatives glyph.
   instagram: InstagramLogoIcon,
   videos: FilmStripIcon,
+  // v1.5.0 Feature 8: upgrade leads (well colors.tileTeal).
+  leads: UserPlusIcon,
 } as const satisfies Record<string, React.FC<IconProps>>;
 
 export type PhosphorName = keyof typeof GLYPHS;

@@ -61,3 +61,12 @@ export const videoBlockedReason = {
   BRAND_NOT_AUTHORISED: 'Brand no longer authorised',
 } as const;
 export type VideoBlockedReason = keyof typeof videoBlockedReason;
+/** v1.5.0 Feature 8 ConsentPill tone (a `Pill` tone) per lead consent state (00-design-library.md §9). */
+export const consentTone = {
+  ready: 'success',
+  awaiting: 'warning',
+  contacted: 'info',
+  converted: 'brand',
+  expired: 'neutral',
+  blocked: 'danger',
+} as const satisfies Record<'ready' | 'awaiting' | 'contacted' | 'converted' | 'expired' | 'blocked', string>;

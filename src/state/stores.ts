@@ -4,6 +4,7 @@ import { advancePosition, Invoice, InvoiceStatus, Limit, RcCase, TODAY, Tranche,
 import { secureStorage } from '../utils/secureStorage';
 import { defaultRange, type DateRange } from '../services/period';
 import { EMPTY_INBOX, reviveInbox, revivePrefs, type AlertPrefs, type InboxState } from '../services/alerts';
+import { EMPTY_LEADS_LOCAL, type LeadsLocal } from '../services/upgradeLeads';
 
 function createStore<T>(initial: T) {
   let value = initial; const subs = new Set<() => void>();
@@ -305,4 +306,22 @@ export function updateAlertPrefs(dealerId: string | undefined, fn: (p: AlertPref
 export function markInvoicePaid(dealerId: string, id: string) {
   invoiceStore.set((o) => ({ ...o, [dealerId]: { ...o[dealerId], [id]: { status: 'Paid', claimedOn: new Date().toISOString() } } }));
   if (persistable(dealerId)) save(keyFor(CLAIMS_KEY, dealerId), invoiceStore.get()[dealerId] ?? {});
+}
+
+/*
+ * v1.5.0 Feature 8 upgrade leads: what happened on a lead this session (consent request sent, tester "customer
+ * approved" / "withdrew", contacted), keyed by dealer id then lead id. Memory only (demo): the mock feed is the seed.
+ */
+const LEADS_EMPTY: LeadsLocal = EMPTY_LEADS_LOCAL;
+export const leadsStore = createStore<Record<string, LeadsLocal>>({});
+export function useLeadsLocal(dealerId: string): LeadsLocal {
+  const all = useSyncExternalStore(leadsStore.subscribe, leadsStore.get, leadsStore.get);
+  return all[dealerId] ?? LEADS_EMPTY;
+}
+export const getLeadsLocal = (dealerId: string | undefined): LeadsLocal => leadsStore.get()[dealerId ?? 'anon'] ?? LEADS_EMPTY;
+export function recordLeadEvent(dealerId: string, kind: keyof LeadsLocal, leadId: string) {
+  leadsStore.set((o) => {
+    const cur = o[dealerId] ?? LEADS_EMPTY;
+    return { ...o, [dealerId]: { ...cur, [kind]: { ...cur[kind], [leadId]: new Date().toISOString() } } };
+  });
 }
