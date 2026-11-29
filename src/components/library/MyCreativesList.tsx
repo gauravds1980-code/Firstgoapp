@@ -16,7 +16,7 @@ const FILTERS: { id: CreativeFilter; label: string }[] = [{ id: 'all', label: 'A
  */
 export function MyCreativesList({ list, dealer, today, filter, onFilter, format, onFormat, onOpen, onMake }: {
   list: Creative[]; dealer: CreativeDealer; today: string; filter: CreativeFilter; onFilter: (f: CreativeFilter) => void;
-  format: 'all' | CreativeFormat; onFormat: (f: 'all' | CreativeFormat) => void; onOpen: (c: Creative) => void; onMake: () => void;
+  format: 'all' | CreativeFormat; onFormat: (f: 'all' | CreativeFormat) => void; onOpen: (c: Creative) => void; onMake?: () => void;
 }) {
   const counts = creativeCounts(list, format, today, dealer);
   const rows = filterCreatives(list, filter, format, today, dealer);
@@ -28,7 +28,9 @@ export function MyCreativesList({ list, dealer, today, filter, onFilter, format,
       <Segmented<'all' | CreativeFormat> value={format} onChange={onFormat}
         options={[{ value: 'all', label: 'All' }, { value: 'video', label: 'Video' }, { value: 'banner', label: 'Banner' }, { value: 'print', label: 'Print' }]} />
       {!list.length ? (
-        <Card><EmptyState icon="movie-open-plus-outline" title="No creatives yet" body="Make your first offer video." action={{ label: 'Make offer video', icon: 'plus', onPress: onMake }} /></Card>
+        <Card>{onMake
+          ? <EmptyState icon="movie-open-plus-outline" title="No creatives yet" body="Make your first offer video." action={{ label: 'Make offer video', icon: 'plus', onPress: onMake }} />
+          : <EmptyState icon="movie-open-outline" title="No delivery videos yet" body="Take the delivery photo on the Docs step. With the customer's consent, a video is made for you." />}</Card>
       ) : !rows.length ? (
         <Card><EmptyState icon="filter-off-outline" title={`No ${filter === 'all' ? '' : filter + ' '}creatives here`} body="Try another filter." action={{ label: 'Show all', onPress: () => { onFilter('all'); onFormat('all'); } }} /></Card>
       ) : (

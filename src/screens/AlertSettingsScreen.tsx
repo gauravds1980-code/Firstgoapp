@@ -1,3 +1,4 @@
+import { FEATURES } from '../config/phases';
 import React, { useState } from 'react';
 import { View } from 'react-native';
 import { JourneyScreen } from '../components/Screen';
@@ -103,7 +104,8 @@ export default function AlertSettingsScreen() {
             haptic.select();
             toast.show(v ? 'Consent recorded. Promotional alerts stay off until you turn them on.' : 'Consent withdrawn. Promotional alerts are off.');
           }} />
-        {PROMO_TYPES.map((t) => (
+        {/* 29 Nov 2026 FEATURES: no switch for a feature that is switched off (offer videos, festive campaigns). */}
+        {PROMO_TYPES.filter((t) => (t.id === 'videos' ? FEATURES.creatives : t.id === 'festive' ? FEATURES.festive : true)).map((t) => (
           <PreferenceSwitch key={t.id} divider title={t.label} value={prefs.promo.switches[t.id]} locked={locked} lockedReason="Tick the box above first."
             onChange={(on) => set((p) => setPromoSwitch(p, t.id, on))} />
         ))}

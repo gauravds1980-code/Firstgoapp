@@ -70,3 +70,31 @@ export const PHASE_LABELS: Record<Phase, string> = {
   4: 'MVP 4 · (reserved)',
   5: 'MVP 5 · cross-sell shelf (placeholder only)',
 };
+
+/**
+ * Product feature switches (29 Nov 2026, Gaurav: "Remove festive and creatives feature, we are not ready").
+ * `creatives` = Offer creatives (feature 4: OfferVideo, offer rows in My creatives, offer player).
+ * `festive`   = Festive videos (feature 7: FestiveVideos, FestiveCustomise, FestivePlayer, festive rows).
+ * OFF hides every entry point (Home card / buttons, Profile + Branding links, deep links, voice → "coming soon").
+ * The code, screens, stores and assets are kept; flip to `true` to bring a feature back.
+ * Delivery videos (feature 12) are not behind these flags and stay on.
+ */
+export const FEATURES: { creatives: boolean; festive: boolean } = { creatives: false, festive: false };
+
+export type HiddenFeature = 'creatives' | 'festive';
+/** Routes that belong to a switchable feature. My creatives stays reachable (it lists delivery videos too). */
+export const FEATURE_ROUTES: Readonly<Record<string, HiddenFeature>> = {
+  OfferVideo: 'creatives',
+  FestiveVideos: 'festive', FestiveCustomise: 'festive', FestivePlayer: 'festive',
+};
+/** The switched-off feature a route belongs to, or null when the route is available. */
+export function hiddenFeatureOf(route: string | undefined, flags: { creatives: boolean; festive: boolean } = FEATURES): HiddenFeature | null {
+  const f = route ? FEATURE_ROUTES[route] : undefined;
+  return f && !flags[f] ? f : null;
+}
+/** Creative kinds the dealer can see: delivery always; offer / festive only when their flag is on. */
+export function creativeKindVisible(kind: string, flags: { creatives: boolean; festive: boolean } = FEATURES): boolean {
+  if (kind === 'offer') return flags.creatives;
+  if (kind === 'festive') return flags.festive;
+  return true;
+}

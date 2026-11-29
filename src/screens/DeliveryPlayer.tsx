@@ -1,3 +1,4 @@
+import { FEATURES } from '../config/phases';
 import React, { useEffect, useMemo, useState } from 'react';
 import { View } from 'react-native';
 import { RouteProp, useIsFocused, useNavigation, useRoute } from '@react-navigation/native';
@@ -122,7 +123,7 @@ export function DeliveryPlayer() {
 
   if (!c) {
     return (
-      <JourneyScreen title="Player" assistant="creatives" footer={<Button label="Back to My creatives" variant="secondary" onPress={() => nav.navigate('MyCreatives')} />}>
+      <JourneyScreen title="Player" assistant="creatives" footer={<Button label={FEATURES.creatives ? 'Back to My creatives' : 'Back to Delivery videos'} variant="secondary" onPress={() => nav.navigate('MyCreatives')} />}>
         <Banner tone="info" title="Nothing ready to play yet" body="A delivery video appears here once it is made from a delivery photo." />
       </JourneyScreen>
     );
@@ -133,7 +134,7 @@ export function DeliveryPlayer() {
       : reason === 'CONSENT_WITHDRAWN' ? 'The customer withdrew consent. The video, banner, poster files and the photo copy were deleted. Please remove any posts and any posters.'
       : GATE_MESSAGE[reason];
     return (
-      <JourneyScreen title={creativeTitle(state, c)} assistant="creatives" footer={<Button label="Back to My creatives" variant="secondary" onPress={() => nav.navigate('MyCreatives')} />}>
+      <JourneyScreen title={creativeTitle(state, c)} assistant="creatives" footer={<Button label={FEATURES.creatives ? 'Back to My creatives' : 'Back to Delivery videos'} variant="secondary" onPress={() => nav.navigate('MyCreatives')} />}>
         <Banner tone="warning" title={BLOCKED_LABEL[reason]} body={body} />
       </JourneyScreen>
     );

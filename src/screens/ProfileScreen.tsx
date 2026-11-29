@@ -1,3 +1,4 @@
+import { FEATURES } from '../config/phases';
 import React, { useState } from 'react';
 import { logout } from '../services/auth';
 import { Switch, View } from 'react-native';
@@ -34,7 +35,7 @@ export default function ProfileScreen() {
     { icon: 'account-group-outline', label: 'Manage staff logins', go: () => nav.navigate('ComingSoon', { kind: 'staff' }) },
     { icon: 'bell-outline', label: 'Notification settings', go: () => nav.navigate('AlertSettings') },
     // v1.5.0 Feature 4: creatives and the dealership branding used on them.
-    { icon: 'filmstrip-box-multiple', label: 'My creatives', go: () => nav.navigate('MyCreatives') },
+    { icon: 'filmstrip-box-multiple', label: FEATURES.creatives ? 'My creatives' : 'Delivery videos', go: () => nav.navigate('MyCreatives') },
     { icon: 'storefront-outline', label: 'Dealership branding', go: () => nav.navigate('DealerBranding') },
     { icon: 'play-box-multiple-outline', label: 'Help & tutorials', go: () => nav.navigate('Help') },
     { icon: 'lifebuoy', label: 'FAQs & support', go: () => nav.navigate('HelpSupport') },

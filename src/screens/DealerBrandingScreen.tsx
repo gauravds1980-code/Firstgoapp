@@ -1,3 +1,4 @@
+import { FEATURES } from '../config/phases';
 import React from 'react';
 import { View } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
@@ -54,7 +55,7 @@ export default function DealerBrandingScreen() {
         <InstagramConnectRow state={dealer.instagram.state} handle={dealer.instagram.handle} onChange={(s) => setIgState(dealerId, s)} />
         <Text variant="caption" color={colors.textSecondary}>Demo: connecting is simulated. In production Instagram's own login opens in your browser; FIRSTgo never sees your password.</Text>
       </View>
-      <Button label="My creatives" variant="secondary" icon="filmstrip-box-multiple" onPress={() => nav.navigate('MyCreatives')} />
+      <Button label={FEATURES.creatives ? 'My creatives' : 'Delivery videos'} variant="secondary" icon="filmstrip-box-multiple" onPress={() => nav.navigate('MyCreatives')} />
       {SHOW_DEV_UI ? (
         <Card style={{ borderStyle: 'dashed', borderColor: colors.borderStrong }}>
           <PreferenceSwitch title="Developer · profile with no dealer name" caption="Checks the mandatory-name rule: Next and Make are disabled." value={noName} onChange={setDemoNoName} />
