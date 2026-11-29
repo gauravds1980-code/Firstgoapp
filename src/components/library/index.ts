@@ -45,3 +45,7 @@ export { DeliveryFrame, VideoPlayer, deliverySceneAt, VIDEO_SEC, type CreativePr
 export { ConsentAtOtp } from './ConsentAtOtp';
 export { CustomerNameControl } from './CustomerNameControl';
 export { LivePhotoCapture, type CapturedPhoto, type CaptureVoice } from './LivePhotoCapture';
+/* v1.5.0 Feature 7 (festive videos): its own preview and Ready card. Shares feature 4's BrandLockup, DisclosureStrip,
+   MarketingTextField, HeroVehiclePair, VehiclePicker, CreativeCard and PrintExportSheet (above). */
+export { FestiveReadyCard } from './FestiveReadyCard';
+export { CreativePreview, BG_COLOR } from './CreativePreview';

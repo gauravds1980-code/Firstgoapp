@@ -1,4 +1,6 @@
 import type { Creative } from './creatives';
+import type { FestiveCreative, FestiveDealer } from './festive';
+import { festiveAsCreative } from './festiveLibrary';
 import { creativeTitle, displayName, headline, TEMPLATE, type DeliveryCreative, type DeliveryState } from './deliveryCreatives';
 
 /**
@@ -37,11 +39,16 @@ export function deliveryAsCreative(s: DeliveryState, c: DeliveryCreative): Creat
 }
 
 /**
- * One creatives list, newest first: feature 4's offer and festive creatives plus feature 12's delivery creatives.
- * Feature 4's own `delivery` seed rows were placeholders for feature 12 and are dropped here.
+ * One creatives list, newest first: feature 4's offer creatives, feature 7's festive creatives (festive store) and
+ * feature 12's delivery creatives (delivery store). Feature 4's own `festive` / `delivery` seed rows were placeholders
+ * for those features and are dropped here.
  */
-export function mergedCreatives(library: readonly Creative[], s: DeliveryState): Creative[] {
-  const rows = [...library.filter((c) => c.kind !== 'delivery'), ...s.creatives.map((c) => deliveryAsCreative(s, c))];
+export function mergedCreatives(library: readonly Creative[], s: DeliveryState, festive?: { creatives: readonly FestiveCreative[]; dealer: FestiveDealer }): Creative[] {
+  const rows = [
+    ...library.filter((c) => c.kind === 'offer'),
+    ...(festive ? festive.creatives.map((c) => festiveAsCreative(c, festive.dealer)) : []),
+    ...s.creatives.map((c) => deliveryAsCreative(s, c)),
+  ];
   return rows.map((c, i) => ({ c, i })).sort((a, b) => (b.c.createdOn < a.c.createdOn ? -1 : b.c.createdOn > a.c.createdOn ? 1 : a.i - b.i)).map((x) => x.c);
 }
 

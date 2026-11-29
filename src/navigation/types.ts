@@ -47,6 +47,12 @@ export type RootStackParamList = {
   AlertSettings: { focus?: 'push'; at?: number } | undefined;
   /** v1.5.0 Feature 8 Upgrade leads (boom://leads). `filter` chip, `id` opens that lead's sheet, `request` opens ConsentRequestSheet; `at` = fresh request. */
   UpgradeLeads: LeadsRouteParams | undefined;
+  /** v1.5.0 Feature 7 Festive videos calendar (boom://videos/festive). */
+  FestiveVideos: undefined;
+  /** v1.5.0 Customise one festival (boom://videos/festive/:festivalId). `offer` = start with Add a festive offer on. */
+  FestiveCustomise: { festivalId: string; offer?: boolean; format?: 'video' | 'banner' };
+  /** v1.5.0 Making → player for one festive creative (boom://videos/festive/play/:creativeId). */
+  FestivePlayer: { creativeId: string };
   /** v1.3.0: Help & tutorials. `focus` = a short id to open straight away (e.g. /help?focus=mandate). */
   Help: { focus?: string } | undefined;
   /** v1.3.0: Reels-style vertical shorts feed (full-screen), opened at `startId` (deep link /shorts/:startId). */

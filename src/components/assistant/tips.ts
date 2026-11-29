@@ -9,6 +9,7 @@ export const ROUTE_CONTEXT: Record<string, AssistantContext> = {
   Payouts: 'payouts', Portfolio: 'portfolio', Cases: 'cases', RcPendency: 'rc', TaInf: 'tainf', Help: 'help', MoneyInFlight: 'money', Alerts: 'alerts', AlertSettings: 'alerts',
   OfferVideo: 'creatives', MyCreatives: 'creatives', VideoPlayer: 'creatives', DealerBranding: 'creatives', DeliveryCreative: 'creatives', DeliveryPhoto: 'docs',
   UpgradeLeads: 'leads',
+  FestiveVideos: 'creatives', FestiveCustomise: 'creatives', FestivePlayer: 'creatives',
 };
 
 /** One short tip per screen — upbeat and confident, still dealer-floor professional. */

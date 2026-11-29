@@ -203,3 +203,29 @@ export const choiceTone = {
   off: { border: colors.border, bg: colors.surface },
   locked: { border: colors.disabledBorder, bg: colors.disabledBg, fg: colors.onDisabled },
 } as const;
+
+/* ---------------- v1.5.0 Feature 7 festive videos (library §7). Status tones and blocked reasons: libraryTones.ts. ---------------- */
+
+/** In-app chrome of the festive screens (calendar wells, CreativePreview, FestiveReadyCard, player). Existing tokens. */
+export const festiveChrome = {
+  vehiclePlate: colors.primaryTint,
+  monogramBg: colors.primarySoft,
+  monogramFg: colors.primaryDark,
+  oemPlate: colors.surface,
+  oemBorder: colors.border,
+  disclosureBg: colors.surface,
+  disclosureBorder: colors.borderStrong,
+  disclosureText: colors.textStrong,
+  lock: colors.textSecondary,
+  caption: colors.textSecondary,
+  selectedBorder: colors.primary,
+  selectedBg: colors.primaryTint,
+  border: colors.border,
+  thumbBg: colors.surfaceMuted,
+  tick: colors.successBright,
+  reject: colors.danger,
+  link: colors.primary,
+  festWell: colors.primary,
+  playerBg: colors.text,
+  playerFg: colors.textInverse,
+} as const;

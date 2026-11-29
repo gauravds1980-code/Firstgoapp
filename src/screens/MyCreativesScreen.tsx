@@ -12,13 +12,14 @@ import { useApp } from '../state/AppState';
 import { useAlertPrefs } from '../state/stores';
 import { logLedger, todayIso, useCreativeDealer, useCreatives } from '../state/creativesStore';
 import { useDelivery } from '../state/deliveryStore';
+import { useFestiveContext } from '../state/useFestive';
 import { isDeliveryCreativeId, mergedCreatives } from '../services/deliveryLibrary';
 
 /**
  * v1.5.0 Feature 4 — My creatives (boom://creatives): every video, banner and print file. Status chips with counts, a
  * format filter, CreativeCard rows. Video and banner rows open the Player; print rows open the PrintExportSheet.
  * Feature 12: delivery videos, banners and posters (delivery store) sit in the same list and open the Player, which
- * runs their consent gate. Voice opens a row with "Ramesh ka video" (deliveryVoice.ts → VideoPlayer by name).
+ * runs their consent gate. Feature 7: festive greetings and offers (festive store) too; they open the festive player. Voice opens a row with "Ramesh ka video" (deliveryVoice.ts → VideoPlayer by name).
  */
 export default function MyCreativesScreen() {
   const nav = useNavigation();
@@ -28,7 +29,9 @@ export default function MyCreativesScreen() {
   const dealer = useCreativeDealer(session?.mobile, dealerId);
   const library = useCreatives(session?.mobile, dealerId);
   const delivery = useDelivery(session);
-  const list = useMemo(() => mergedCreatives(library, delivery), [library, delivery]);
+  const festive = useFestiveContext();
+  const list = useMemo(() => mergedCreatives(library, delivery, { creatives: festive.local.creatives, dealer: festive.dealer }), [library, delivery, festive.local.creatives, festive.dealer]);
+  const isFestive = (id: string) => festive.local.creatives.some((x) => x.id === id);
   const today = useMemo(todayIso, []);
   const [filter, setFilter] = useState<CreativeFilter>(params?.filter ?? 'all');
   // A fresh open (Home card, voice) with a filter applies it even when this screen is already on the stack.
@@ -38,7 +41,9 @@ export default function MyCreativesScreen() {
   const prefs = useAlertPrefs(dealerId);
   const toast = useToast();
   const pushOff = !prefs.push;
-  const open = (c: Creative) => (c.format === 'print' && !isDeliveryCreativeId(delivery, c.id) ? setPrint(c) : nav.navigate('VideoPlayer', { id: c.id, at: Date.now() }));
+  // Festive rows open the festive player (its own publish and print flow); offer prints open the PrintExportSheet here.
+  const open = (c: Creative) => (isFestive(c.id) ? nav.navigate('FestivePlayer', { creativeId: c.id })
+    : c.format === 'print' && !isDeliveryCreativeId(delivery, c.id) ? setPrint(c) : nav.navigate('VideoPlayer', { id: c.id, at: Date.now() }));
   const withdrawal = delivery.alerts[0];
   const printModels = (print?.vehicles ?? []).map(modelById).filter((m): m is VehicleModel => !!m);
   const gate = print ? actionGate(print, today, dealer) : { ok: true as const };

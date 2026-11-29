@@ -78,6 +78,10 @@ export const SCREEN_SHORT = {
   // v1.5.0 Feature 12: the delivery photo sits under the Documents short; the review step has none yet.
   DeliveryPhoto: 'docs-disbursal',
   DeliveryCreative: null,
+  // v1.5.0 Festive videos (calendar, customise, player): no how-to short yet.
+  FestiveVideos: null,
+  FestiveCustomise: null,
+  FestivePlayer: null,
   // The tutorials screen and the shorts feed themselves have nothing to offer.
   Help: null,
   ShortsFeed: null,

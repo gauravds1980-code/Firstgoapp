@@ -31,6 +31,9 @@ import { leadsFor } from '../services/upgradeLeads';
 import { getLeadsLocal } from '../state/stores';
 import { setLeadsVoiceSource } from '../voice/leadsVoice';
 import AlertsScreen from '../screens/AlertsScreen';
+import FestiveVideosScreen from '../screens/FestiveVideosScreen';
+import FestiveCustomiseScreen from '../screens/FestiveCustomiseScreen';
+import FestivePlayerScreen from '../screens/FestivePlayerScreen';
 import AlertSettingsScreen from '../screens/AlertSettingsScreen';
 import OfferVideoScreen from '../screens/OfferVideoScreen';
 import MyCreativesScreen from '../screens/MyCreativesScreen';
@@ -110,6 +113,9 @@ const linking: LinkingOptions<RootStackParamList> = {
       MyCreatives: 'creatives',
       DealerBranding: 'profile/branding',
       // v1.5.0 Feature 12: the camera and the review step have no links (My creatives and the player are above).
+      FestiveVideos: 'videos/festive',
+      FestivePlayer: 'videos/festive/play/:creativeId',
+      FestiveCustomise: 'videos/festive/:festivalId',
       Help: 'help',
       ShortsFeed: 'shorts/:startId?',
     },
@@ -213,6 +219,9 @@ export default function RootNavigator() {
             <Stack.Screen name="DealerBranding" component={DealerBrandingScreen} />
             <Stack.Screen name="DeliveryPhoto" component={DeliveryPhotoScreen} options={{ animation: 'slide_from_bottom', gestureEnabled: false, contentStyle: { backgroundColor: colors.text } }} />
             <Stack.Screen name="DeliveryCreative" component={DeliveryCreativeScreen} />
+            <Stack.Screen name="FestiveVideos" component={FestiveVideosScreen} />
+            <Stack.Screen name="FestiveCustomise" component={FestiveCustomiseScreen} />
+            <Stack.Screen name="FestivePlayer" component={FestivePlayerScreen} options={{ gestureEnabled: false }} />
             <Stack.Screen name="Help" component={HelpScreen} />
           </Stack.Group>
         )}

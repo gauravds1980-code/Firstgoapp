@@ -42,6 +42,8 @@ import { useLeadsLocal } from '../state/stores';
 import { useDelivery } from '../state/deliveryStore';
 import { readyAlertTitle } from '../services/deliveryCreatives';
 import { mergedCreatives } from '../services/deliveryLibrary';
+import { homeNudge, readyFestivals, nudgeCopy } from '../services/festive';
+import { useFestiveContext } from '../state/useFestive';
 
 type HomeData = Awaited<ReturnType<typeof fetchDealerHome>>;
 
@@ -95,7 +97,12 @@ export default function HomeScreen() {
   // v1.5.0 Feature 12: delivery videos, banners and posters join the same card (one list, newest first).
   const libraryCreatives = useCreatives(session?.mobile, dealerId);
   const delivery = useDelivery(session);
-  const creatives = React.useMemo(() => mergedCreatives(libraryCreatives, delivery), [libraryCreatives, delivery]);
+  // v1.5.0 Feature 7: festive creatives join the list too; the card adds Ready for {festival} rows at lead time, else
+  // the next festival nudge (in-app, always).
+  const festive = useFestiveContext();
+  const creatives = React.useMemo(() => mergedCreatives(libraryCreatives, delivery, { creatives: festive.local.creatives, dealer: festive.dealer }),
+    [libraryCreatives, delivery, festive.local.creatives, festive.dealer]);
+  const openCreative = (id: string) => (festive.local.creatives.some((x) => x.id === id) ? nav.navigate('FestivePlayer', { creativeId: id }) : nav.navigate('VideoPlayer', { id, at: Date.now() }));
   const crToday = React.useMemo(todayIso, []);
   const crSum = React.useMemo(() => creativesSummary(creatives, crToday, crDealer), [creatives, crToday, crDealer]);
   // v1.4.6 Money in flight (gated: never for new-two-wheeler-only dealers). Where it is on, today's LOAN credits live on
@@ -111,6 +118,24 @@ export default function HomeScreen() {
   const leadsLocal = useLeadsLocal(dealerId);
   const leadCount = React.useMemo(() => leadTotals(leads, leadsLocal), [leads, leadsLocal]);
   const openLeads = (p: RootStackParamList['UpgradeLeads']) => nav.navigate('UpgradeLeads', { ...p, at: Date.now() });
+  const festMade = React.useMemo(() => new Set(festive.local.creatives.map((c) => c.festivalId)), [festive.local.creatives]);
+  const festReady = React.useMemo(() => readyFestivals(festive.dealer.stateCode, festive.now, festive.local.suggestions, festive.dealer.trades),
+    [festive.dealer.stateCode, festive.dealer.trades, festive.now, festive.local.suggestions]);
+  const festNudge = React.useMemo(() => homeNudge(festive.dealer.stateCode, festive.now, festMade, festive.dealer.trades),
+    [festive.dealer.stateCode, festive.dealer.trades, festive.now, festMade]);
+  // Feature 7 (spec 07 (b)): Ready for {festival} at lead time, else the next festival — inside the one Creatives card.
+  const festRows = (festReady.length || festNudge) ? (
+    <>
+      {festReady.slice(0, 2).map((f) => (
+        <AlertCard key={f.id} tone="success" icon="party-popper" title={nudgeCopy(f, 'first').push} caption="Pre-filled with your name and models. Review and finalise."
+          onPress={() => nav.navigate('FestiveCustomise', { festivalId: f.id })} />
+      ))}
+      {!festReady.length && festNudge ? (
+        <AlertCard tone="info" icon="party-popper" title={festNudge.text} caption="A greeting with your dealership name and models."
+          onPress={() => nav.navigate('FestiveCustomise', { festivalId: festNudge.fest.id })} />
+      ) : null}
+    </>
+  ) : null;
   // v1.4.7 alerts: live unread count on the bell (shared inbox per dealer id), and a Zippy nudge for unread alerts —
   // never inside quiet hours (IST, from the clock, not the phone's timezone).
   const alerts = useAlerts();
@@ -319,15 +344,23 @@ export default function HomeScreen() {
             empty={creatives.length ? undefined : 'Make your first offer video'}
             hero={`${crSum.readyJobs} ready to post`}
             lines={crSum.blocked ? [{ text: `${crSum.blocked} blocked`, tone: 'calm' }] : [{ text: 'Offer videos, banners and print', tone: 'calm' }]}
-            alert={crSum.newestReady ? <AlertCard tone="success" icon="movie-check-outline" title={(() => { const dv = delivery.creatives.find((x) => x.id === crSum.newestReady!.id); return dv ? readyAlertTitle(delivery, dv) : `Your ${crSum.newestReady.title} ${crSum.newestReady.format === 'banner' ? 'banner' : 'video'} is ready`; })()} onPress={() => nav.navigate('VideoPlayer', { id: crSum.newestReady!.id, at: Date.now() })} /> : undefined}
+            alert={crSum.newestReady ? <AlertCard tone="success" icon="movie-check-outline" title={(() => { const dv = delivery.creatives.find((x) => x.id === crSum.newestReady!.id); return dv ? readyAlertTitle(delivery, dv) : `Your ${crSum.newestReady.title} ${crSum.newestReady.format === 'banner' ? 'banner' : 'video'} is ready`; })()} onPress={() => openCreative(crSum.newestReady!.id)} /> : undefined}
             rows={<>
               {creatives.filter((c) => c.format !== 'print').slice(0, 2).map((c, i, arr) => {
                 const st = effectiveStatus(c, crToday, crDealer); const ends = st.status === 'ready' ? endsInLabel(c, crToday) : null;
-                return <CreativeCard key={c.id} c={c} status={st.status} reason={st.reason} extraPill={ends ? { label: ends, tone: 'warning' } : null} onPress={() => nav.navigate('VideoPlayer', { id: c.id, at: Date.now() })} last={i === arr.length - 1} />;
+                return <CreativeCard key={c.id} c={c} status={st.status} reason={st.reason} extraPill={ends ? { label: ends, tone: 'warning' } : null} onPress={() => openCreative(c.id)} last={i === arr.length - 1} />;
               })}
+              {festRows}
               <Button label="Make offer video" variant="secondary" icon="plus" onPress={() => nav.navigate('OfferVideo', { at: Date.now() })} />
+              <Button label="Festive videos" variant="secondary" icon="party-popper" onPress={() => nav.navigate('FestiveVideos')} />
             </>} />
-          {!creatives.length ? <Button label="Make offer video" variant="secondary" icon="plus" onPress={() => nav.navigate('OfferVideo', { at: Date.now() })} style={{ marginTop: space.xs }} /> : null}
+          {!creatives.length ? (
+            <View style={{ gap: space.xs, marginTop: space.xs }}>
+              {festRows}
+              <Button label="Make offer video" variant="secondary" icon="plus" onPress={() => nav.navigate('OfferVideo', { at: Date.now() })} />
+              <Button label="Festive videos" variant="secondary" icon="party-popper" onPress={() => nav.navigate('FestiveVideos')} />
+            </View>
+          ) : null}
         </View>
         {/* v1.5.0 Feature 8 Upgrade leads — after Money in flight when shown, else after Today (spec 08 §b). */}
         {session && (
@@ -343,7 +376,6 @@ export default function HomeScreen() {
               ))} />
           </View>
         )}
-
         {/* Loans */}
         <Section title="Loans" link="View all" onLink={() => nav.navigate('QuickList', { kind: 'loans' })}
           onLayout={(e) => { sec.at('loans')(e); const y = e.nativeEvent.layout.y; setLoansAt((a) => (a.section === y ? a : { ...a, section: y })); }}>

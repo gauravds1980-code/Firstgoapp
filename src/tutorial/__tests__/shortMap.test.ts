@@ -33,6 +33,7 @@ const ROUTES: Record<keyof RootStackParamList, true> = {
   OfferVideo: true, MyCreatives: true, VideoPlayer: true, DealerBranding: true,
   UpgradeLeads: true,
   DeliveryPhoto: true, DeliveryCreative: true,
+  FestiveVideos: true, FestiveCustomise: true, FestivePlayer: true,
 };
 
 test('SCREEN_SHORT lists every route, including the logo-fix ones', () => {

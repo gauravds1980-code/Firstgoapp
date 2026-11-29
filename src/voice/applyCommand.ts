@@ -11,7 +11,7 @@ const NAVIGABLE = new Set<keyof RootStackParamList>([
   // v1.5.0 Feature 12 (deliveryVoice.ts): every param is optional.
   'DeliveryPhoto', 'DeliveryCreative', 'MyCreatives', 'VideoPlayer',
 ]);
-type NavigableRoute = Exclude<keyof RootStackParamList, 'DealerLogin' | 'DealerOtp' | 'QuickList' | 'Disbursal' | 'ComingSoon'>;
+type NavigableRoute = Exclude<keyof RootStackParamList, 'DealerLogin' | 'DealerOtp' | 'QuickList' | 'Disbursal' | 'ComingSoon' | 'FestiveCustomise' | 'FestivePlayer'>;
 
 const isNavigable = (r: string): r is NavigableRoute => NAVIGABLE.has(r as keyof RootStackParamList);
 
