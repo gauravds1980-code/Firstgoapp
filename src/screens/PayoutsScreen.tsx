@@ -4,7 +4,7 @@ import Animated, { FadeInDown, LinearTransition } from 'react-native-reanimated'
 import { JourneyScreen } from '../components/Screen';
 import { Sheet } from '../components/Sheet';
 import { copyUtr, useToast } from '../components/Toast';
-import { Chip, DateFilterBar, ExampleTag, inrShort } from '../components/business';
+import { Chip, DateFilterBar, ExampleTag, inrShort, ChipRow } from '../components/business';
 import { Banner, Button, Card, EmptyState, Icon, Pill, PressableScale, ReadOnlyRow, Text } from '../components/ui';
 import { PayoutLineRow, QuerySheet, StatementSummaryCard, type PayoutLineRowModel } from '../components/library';
 import { useSectionTracker, useZippyPending } from '../components/assistant/zippySection';
@@ -137,11 +137,11 @@ export default function PayoutsScreen() {
         <ExampleTag />
       </View>
       <DateFilterBar />
-      <ZippyAvoid style={{ flexDirection: 'row', gap: space.xs, flexWrap: 'wrap' }}>
+      <ChipRow>
         {STATEMENT_FILTERS.map((f) => (
           <Chip key={f.id} label={f.label} count={f.id === 'all' || counts[f.id] ? String(counts[f.id]) : undefined} on={filter === f.id} onPress={() => { haptic.select(); setFilter(f.id); }} />
         ))}
-      </ZippyAvoid>
+      </ChipRow>
 
       <StatementSummaryCard period={summary.title} hero={summary.hero.text} heroTone={heroTone} caption={summary.caption} notes={notes}
         figures={[
@@ -151,8 +151,11 @@ export default function PayoutsScreen() {
         ]} />
       {/* Approved: PDF / download stays visibly disabled (no expo-print / expo-sharing in this version). */}
       <View style={{ gap: 4 }}>
-        <Button label="Download PDF statement" icon="file-pdf-box" variant="secondary" disabled accessibilityHint="PDF statement coming soon" />
-        <Text variant="caption" color={colors.textSecondary}>PDF statement coming soon.</Text>
+        {/* design-151: one quiet line instead of a full-size disabled button + caption (two rows of dead UI). */}
+        <View accessible accessibilityLabel="Download PDF statement. Coming soon" accessibilityState={{ disabled: true }} style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs, minHeight: touch.min }}>
+          <Icon name="file-pdf-box" size={20} color={colors.textSecondary} />
+          <Text variant="label" color={colors.textSecondary}>PDF statement · coming soon</Text>
+        </View>
       </View>
 
       <View style={{ gap: space.sm }} onLayout={sec.at('invoices')}>

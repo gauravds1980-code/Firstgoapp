@@ -112,14 +112,17 @@ export default function ProfileScreen() {
             trackColor={{ false: colors.borderStrong, true: colors.primary }} thumbColor={colors.surface} ios_backgroundColor={colors.borderStrong} />
         </ZippyAvoid>
       </View>
-      {rows.map((r) => (
-        <PressableScale key={r.label} onPress={r.go} accessibilityRole="button" accessibilityLabel={r.label} style={{ minHeight: 56, flexDirection: 'row', alignItems: 'center', gap: space.sm, paddingHorizontal: space.md, backgroundColor: colors.surface, borderRadius: radius.lg, borderWidth: 1, borderColor: colors.border }}>
-          <Icon name={r.icon} size={22} color={colors.primary} />
-          <Text variant="bodyStrong" style={{ flex: 1 }}>{r.label}</Text>
-          {/* Trailing chevron column: floating Zippy keeps off it. */}
-          <ZippyAvoid><Icon name="chevron-right" size={22} color={colors.textSecondary} /></ZippyAvoid>
-        </PressableScale>
-      ))}
+      {/* design-151: one grouped list with dividers (was seven separate one-row cards). */}
+      <Card style={{ padding: 0 }}>
+        {rows.map((r, i) => (
+          <PressableScale key={r.label} onPress={r.go} accessibilityRole="button" accessibilityLabel={r.label} style={{ minHeight: 56, flexDirection: 'row', alignItems: 'center', gap: space.sm, paddingHorizontal: space.md, ...(i ? { borderTopWidth: 1, borderTopColor: colors.border } : {}) }}>
+            <Icon name={r.icon} size={22} color={colors.primary} />
+            <Text variant="bodyStrong" style={{ flex: 1 }}>{r.label}</Text>
+            {/* Trailing chevron column: floating Zippy keeps off it. */}
+            <ZippyAvoid><Icon name="chevron-right" size={22} color={colors.textSecondary} /></ZippyAvoid>
+          </PressableScale>
+        ))}
+      </Card>
       {/* v1.5.0 Connected accounts: Instagram for posting creatives (simulated in the demo). */}
       <View style={{ gap: space.xs }}>
         <Text variant="label" color={colors.textSecondary}>CONNECTED ACCOUNTS</Text>

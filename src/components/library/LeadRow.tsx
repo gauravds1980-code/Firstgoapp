@@ -20,14 +20,16 @@ export function LeadRow({ row, onPress, last, compact }: { row: LeadView; onPres
       style={{ flexDirection: 'row', alignItems: 'flex-start', gap: space.sm, paddingVertical: space.sm, paddingHorizontal: compact ? 0 : space.md, borderBottomWidth: last ? 0 : 1, borderBottomColor: colors.border }}>
       <IconWell name={row.product} bg={leadWell} />
       <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
-        <Text variant="bodyStrong" numberOfLines={2}>{row.title}</Text>
+        {/* design-151: amount on the title line; the text column keeps the row's full width. */}
+        <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: space.sm }}>
+          <Text variant="bodyStrong" numberOfLines={2} style={{ flex: 1, minWidth: 0 }}>{row.title}</Text>
+          <ZippyAvoid style={{ flexShrink: 0 }}><Text variant="bodyStrong" style={{ fontVariant: ['tabular-nums'] }}>{row.amount}</Text></ZippyAvoid>
+        </View>
         <Text variant="caption" color={colors.textSecondary} numberOfLines={1}>{row.caption}</Text>
         <Text variant="caption" color={colors.textSecondary} numberOfLines={1}>{row.offer}</Text>
+        {/* design-151: the pill sits under the text (a wide "Awaiting consent" pill on the right truncated the title). */}
+        <View style={{ flexDirection: 'row', marginTop: 2 }}><ConsentPill state={row.state} /></View>
       </View>
-      <ZippyAvoid style={{ alignItems: 'flex-end', gap: 4, flexShrink: 0 }}>
-        <Text variant="label" style={{ fontVariant: ['tabular-nums'] }}>{row.amount}</Text>
-        <ConsentPill state={row.state} />
-      </ZippyAvoid>
     </PressableScale>
   );
 }

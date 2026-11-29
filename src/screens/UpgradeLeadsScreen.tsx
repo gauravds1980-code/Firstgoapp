@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Linking, Share, View } from 'react-native';
 import { RouteProp, useFocusEffect, useIsFocused, useNavigation, useRoute } from '@react-navigation/native';
 import { JourneyScreen } from '../components/Screen';
-import { Chip, ExampleTag } from '../components/business';
+import { Chip, ExampleTag, ChipRow } from '../components/business';
 import { Card, EmptyState, PressableScale, Text } from '../components/ui';
 import { useToast } from '../components/Toast';
 import { ZippyAvoid } from '../components/assistant/zippyAvoid';
@@ -145,11 +145,11 @@ export default function UpgradeLeadsScreen() {
 
       <View style={{ gap: space.sm }}>
         <SearchBar value={query} onChange={setQuery} />
-        <ZippyAvoid style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.xs }}>
+        <ChipRow>
           {LEAD_FILTERS.map((c) => (
             <Chip key={c.id} label={c.label} count={String(counts[c.id])} on={filter === c.id} onPress={() => { haptic.select(); setFilter(c.id); }} />
           ))}
-        </ZippyAvoid>
+        </ChipRow>
       </View>
 
       <Card style={{ padding: 0 }}>

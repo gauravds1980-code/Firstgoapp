@@ -19,8 +19,8 @@ export interface InFlightRowModel {
 
 /**
  * Design library: one Money-in-flight file (list rows and the Home card preview). Product well, customer, vehicle · LAN,
- * blocker + days (or the credit note), amount, StageChip and AgeingPill (uncredited only). Pills sit under the amount so
- * neither is ever truncated at 360dp.
+ * blocker + days (or the credit note), amount, StageChip and AgeingPill (uncredited only). design-151: the pills sit on one
+ * line under the text and the amount is alone on the right, so the text column keeps its width at 360dp.
  */
 export function InFlightRow({ row, onPress, last, compact }: { row: InFlightRowModel; onPress?: () => void; last?: boolean; compact?: boolean }) {
   const credited = row.stage === 'credited';
@@ -30,16 +30,21 @@ export function InFlightRow({ row, onPress, last, compact }: { row: InFlightRowM
       style={{ flexDirection: 'row', alignItems: 'flex-start', gap: space.sm, paddingVertical: space.sm, paddingHorizontal: compact ? 0 : space.md, borderBottomWidth: last ? 0 : 1, borderBottomColor: colors.border }}>
       <IconWell name={row.product} bg={inFlightWell} />
       <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
-        <Text variant="bodyStrong" numberOfLines={1}>{row.customer}</Text>
+        {/* design-151: amount on the name line, so the text column (and the pill line) has the row's full width. */}
+        <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: space.sm }}>
+          <Text variant="bodyStrong" numberOfLines={1} style={{ flex: 1, minWidth: 0 }}>{row.customer}</Text>
+          <ZippyAvoid style={{ flexShrink: 0 }}><Text variant="bodyStrong" style={{ fontVariant: ['tabular-nums'] }}>{row.amount}</Text></ZippyAvoid>
+        </View>
         <Text variant="caption" color={colors.textSecondary} numberOfLines={1}>{row.vehicle} · {row.lan.replace('-', NB_HYPHEN)}</Text>
         {credited ? (row.note ? <Text variant="caption" color={colors.success} numberOfLines={1}>{row.note}</Text> : null)
           : <BlockerCaption label={row.blocker} days={row.days} />}
+        {/* design-151: the pills sit on one line under the text (they were stacked in the right column, which squeezed
+            the vehicle · LAN line into "Bajaj Pulsar N250 · TW…"). */}
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.xxs, marginTop: 2 }}>
+          <StageChip stage={row.stage} />
+          {!credited && row.days !== undefined ? <AgeingPill days={row.days} /> : null}
+        </View>
       </View>
-      <ZippyAvoid style={{ alignItems: 'flex-end', gap: 4, flexShrink: 0 }}>
-        <Text variant="label" style={{ fontVariant: ['tabular-nums'] }}>{row.amount}</Text>
-        <StageChip stage={row.stage} />
-        {!credited && row.days !== undefined ? <AgeingPill days={row.days} /> : null}
-      </ZippyAvoid>
     </PressableScale>
   );
 }

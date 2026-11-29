@@ -505,12 +505,12 @@ function Section({ title, link, onLink, children, onLayout }: { title: string; l
           Rows without a link drop the 48dp touch height to keep Home compact. */}
       <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: link ? touch.min : 0 }}>
         <ZippyAvoid weight="soft" style={{ flexShrink: 1 }}>
-          <Text variant="h2" accessibilityRole="header" numberOfLines={1} maxFontSizeMultiplier={fontScaleCap.compact}>{title}</Text>
+          <Text variant="h3" accessibilityRole="header" numberOfLines={1} maxFontSizeMultiplier={fontScaleCap.compact}>{title}</Text>
         </ZippyAvoid>
         {link && (
           <ZippyAvoid style={{ flexShrink: 0 }}>
             <PressableScale onPress={onLink} accessibilityRole="link" accessibilityLabel={`${link} ${title}`} style={{ flexDirection: 'row', alignItems: 'center', minHeight: touch.min, paddingLeft: space.md }}>
-              <Text variant="bodyStrong" color={colors.primary} numberOfLines={1} maxFontSizeMultiplier={fontScaleCap.control}>{link}</Text>
+              <Text variant="label" color={colors.primary} numberOfLines={1} maxFontSizeMultiplier={fontScaleCap.control}>{link}</Text>
               <Icon name="chevron-right" size={20} color={colors.primary} />
             </PressableScale>
           </ZippyAvoid>

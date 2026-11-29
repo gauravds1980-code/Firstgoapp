@@ -4,7 +4,7 @@ import { Text } from '../ui';
 import { vehicleImage } from './vehicleImages';
 import { libraryImageKey } from '../../services/festiveLibrary';
 import { wellGlyph } from '../../theme/contrast';
-import { colors, creative, radius, space } from '../../theme/tokens';
+import { colors, creative, fontFamily, radius, space } from '../../theme/tokens';
 
 /** Background slot → creative palette token (`BG-MAROON` is the library primary maroon, Gudi Padwa greeting only). */
 export const BG_COLOR: Record<string, string> = { 'BG-CREAM': creative.cream, 'BG-YELLOW': creative.yellow, 'BG-DUSK': creative.dusk, 'BG-MAROON': colors.primary };
@@ -34,13 +34,13 @@ export function CreativePreview({ format, bg, headline, message, vehicles, deale
       <View style={{ flex: 1, padding: pad, gap: 3 * s }}>
         <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
           <View style={{ backgroundColor: creative.scarlet, borderRadius: 3, paddingHorizontal: 4 * s, paddingVertical: 1 }}>
-            <Text style={{ fontSize: 7 * s, lineHeight: 9 * s, fontWeight: '700' }} color={colors.textInverse} numberOfLines={1}>{dealer.name || '—'}</Text>
+            <Text style={{ fontSize: Math.round(7 * s), lineHeight: Math.round(9 * s), fontFamily: fontFamily.bold }} color={colors.textInverse} numberOfLines={1}>{dealer.name || '—'}</Text>
           </View>
           <View style={{ backgroundColor: colors.surface, borderRadius: 3, paddingHorizontal: 4 * s, paddingVertical: 1 }}>
-            <Text style={{ fontSize: 7 * s, lineHeight: 9 * s, fontWeight: '800' }} color={creative.ink}>{oem.toUpperCase()}</Text>
+            <Text style={{ fontSize: Math.round(7 * s), lineHeight: Math.round(9 * s), fontFamily: fontFamily.extrabold }} color={creative.ink}>{oem.toUpperCase()}</Text>
           </View>
         </View>
-        <Text style={{ fontSize: 14 * s, lineHeight: 18 * s, fontWeight: '800', textAlign: 'center' }} color={ink} numberOfLines={2}>{headline}</Text>
+        <Text style={{ fontSize: Math.round(14 * s), lineHeight: Math.round(18 * s), fontFamily: fontFamily.extrabold, textAlign: 'center' }} color={ink} numberOfLines={2}>{headline}</Text>
         {message ? <Text style={{ fontSize: 7 * s, lineHeight: 9 * s, textAlign: 'center' }} color={ink} numberOfLines={2}>{message}</Text> : null}
         <View style={{ flex: 1, flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'center', gap: 4 * s }}>
           {vehicles.map((v) => {
@@ -48,10 +48,10 @@ export function CreativePreview({ format, bg, headline, message, vehicles, deale
             return (
               <View key={v.modelId} style={{ flex: 1, maxWidth: vehicles.length === 1 ? '70%' : undefined, alignItems: 'center', gap: 1 }}>
                 {src ? <Image source={src} resizeMode="contain" style={{ width: '100%', height: (format === 'video' ? 60 : 44) * s }} /> : null}
-                <Text style={{ fontSize: 6.5 * s, lineHeight: 8 * s, fontWeight: '700' }} color={ink} numberOfLines={1}>{v.name}</Text>
+                <Text style={{ fontSize: Math.round(6.5 * s), lineHeight: Math.round(8 * s), fontFamily: fontFamily.bold }} color={ink} numberOfLines={1}>{v.name}</Text>
                 {v.emi ? (
                   <View style={{ backgroundColor: creative.scarlet, borderRadius: 3, paddingHorizontal: 3 * s }}>
-                    <Text style={{ fontSize: 6 * s, lineHeight: 8 * s, fontWeight: '800' }} color={colors.textInverse} numberOfLines={1}>{v.emi}</Text>
+                    <Text style={{ fontSize: Math.round(6 * s), lineHeight: Math.round(8 * s), fontFamily: fontFamily.extrabold }} color={colors.textInverse} numberOfLines={1}>{v.emi}</Text>
                   </View>
                 ) : null}
               </View>
@@ -62,7 +62,7 @@ export function CreativePreview({ format, bg, headline, message, vehicles, deale
       {/* Locked layers, drawn last: dealer footer, then the bank line on the ink strip. */}
       <View style={{ backgroundColor: creative.scarlet, paddingHorizontal: pad, paddingVertical: 2 * s }}>
         {dealer.localName ? <Text style={{ fontSize: 7 * s, lineHeight: 9 * s }} color={creative.cream} numberOfLines={1}>{dealer.localName}</Text> : null}
-        <Text style={{ fontSize: 9 * s, lineHeight: 11 * s, fontWeight: '800' }} color={colors.textInverse} numberOfLines={2}>{dealer.name}</Text>
+        <Text style={{ fontSize: Math.round(9 * s), lineHeight: Math.round(11 * s), fontFamily: fontFamily.extrabold }} color={colors.textInverse} numberOfLines={2}>{dealer.name}</Text>
         <Text style={{ fontSize: 6 * s, lineHeight: 8 * s }} color={colors.textInverse} numberOfLines={1}>{[dealer.place, dealer.phone].filter(Boolean).join(' · ')}</Text>
       </View>
       <View style={{ backgroundColor: creative.ink, paddingHorizontal: pad, paddingVertical: 2 * s }}>

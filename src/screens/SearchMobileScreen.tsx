@@ -226,7 +226,7 @@ export default function SearchMobileScreen() {
           body={`${maskMobile(mobile)} is registered to ${session?.name}. Enter the customer's own bank-registered mobile so the consent OTP reaches them.`} />
       )}
       {!features.selfServeLink ? (
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs, opacity: 0.6 }}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs }}>{/* design-151: no 0.6 opacity on text (soft, ~3:1) */}
           <Icon name="link-variant" size={18} color={colors.textSecondary} />
           <Text variant="caption" color={colors.textSecondary}>Send self-serve link to customer · Coming soon</Text>
         </View>

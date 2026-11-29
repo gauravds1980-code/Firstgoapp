@@ -3,7 +3,7 @@ import { View } from 'react-native';
 import { JourneyScreen } from '../components/Screen';
 import { ZippyAvoid } from '../components/assistant/zippyAvoid';
 import { DateFilterBar, ExampleTag, inrShort, StatCard } from '../components/business';
-import { Card, EmptyState, Pill, PressableScale, Text } from '../components/ui';
+import { Card, EmptyState, PressableScale, Text } from '../components/ui';
 import { CaseDetailSheet, useCaseRows } from '../components/CaseDetailSheet';
 import { IconWell } from '../components/phosphor';
 import { useNavigation } from '@react-navigation/native';
@@ -54,11 +54,12 @@ export default function CasesScreen() {
             <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
               <Text variant="bodyStrong">{c.customer}</Text>
               <Text variant="caption" color={colors.textSecondary}>{c.vehicle}</Text>
-              <Text variant="caption" color={colors.textSecondary}>{c.lan.replace('-', NB_HYPHEN)} · Disbursed {fmtDateShort(c.disbursedOn)}</Text>
+              <Text variant="caption" color={colors.textSecondary}>{c.lan.replace('-', NB_HYPHEN)} · Disbursed {fmtDateShort(c.disbursedOn).replace(' ', '\u00A0')}</Text>
             </View>
-            <ZippyAvoid style={{ alignItems: 'flex-end', gap: 4, flexShrink: 0 }}>
-              <Text variant="label">{inr(c.amount)}</Text>
-              <Pill label="Disbursed" tone="success" />
+            {/* design-151: no "Disbursed" pill — every row on Cases done is disbursed; the pill only squeezed the date onto
+                its own line ("Disbursed 24 / Nov"). */}
+            <ZippyAvoid style={{ alignItems: 'flex-end', flexShrink: 0 }}>
+              <Text variant="bodyStrong" style={{ fontVariant: ['tabular-nums'] }}>{inr(c.amount)}</Text>
             </ZippyAvoid>
           </PressableScale>
         ))}

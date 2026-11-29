@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { ScrollView, View } from 'react-native';
-import { colors, elevation, fontScaleCap, radius, space, touch } from '../theme/tokens';
+import { colors, elevation, fontScaleCap, gutter, radius, space, touch } from '../theme/tokens';
 import { DateRange, Preset, presetRange, rangeLabel, useDateRange } from '../state/stores';
 import { TODAY } from '../services/business';
 import { inr } from '../utils/finance';
@@ -24,11 +24,26 @@ export function ExampleTag() {
 export function Chip({ label, on, onPress, icon, count, compact }: { label: string; on: boolean; onPress: () => void; icon?: IconName; count?: string; compact?: boolean }) {
   return (
     <PressableScale onPress={onPress} accessibilityRole="button" accessibilityState={{ selected: on }} accessibilityLabel={label}
-      style={{ minHeight: 40, paddingHorizontal: compact ? space.sm : space.md, paddingVertical: space.xxs, borderRadius: radius.pill, flexDirection: 'row', alignItems: 'center', gap: 6, borderWidth: 1.5, borderColor: on ? colors.primary : colors.border, backgroundColor: on ? colors.primary : colors.surface }}>
+      style={{ minHeight: 44, paddingHorizontal: compact ? space.sm : space.md, paddingVertical: space.xxs, borderRadius: radius.pill, flexDirection: 'row', alignItems: 'center', gap: 6, borderWidth: 1.5, borderColor: on ? colors.primary : colors.border, backgroundColor: on ? colors.primary : colors.surface }}>
       {icon ? <Icon name={icon} size={16} color={on ? colors.onPrimary : colors.textSecondary} /> : null}
       <Text variant="label" color={on ? colors.onPrimary : colors.text} numberOfLines={1} maxFontSizeMultiplier={fontScaleCap.compact} style={{ flexShrink: 1, textAlign: 'center' }}>{label}</Text>
       {count ? <Text variant="label" color={on ? 'rgba(255,255,255,0.8)' : colors.textSecondary} maxFontSizeMultiplier={fontScaleCap.compact}>{count}</Text> : null}
     </PressableScale>
+  );
+}
+
+/**
+ * design-151: one row of filter chips that scrolls sideways instead of wrapping to 2–3 rows. It bleeds to the screen
+ * edges (the last chip peeks out, so the row reads as scrollable) and stays a Zippy avoid-rect.
+ */
+export function ChipRow({ children }: { children: React.ReactNode }) {
+  return (
+    <ZippyAvoid>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginHorizontal: -gutter.screen }}
+        contentContainerStyle={{ flexDirection: 'row', gap: space.xs, paddingHorizontal: gutter.screen }}>
+        {children}
+      </ScrollView>
+    </ZippyAvoid>
   );
 }
 
@@ -45,7 +60,7 @@ export function DateFilterBar() {
     <View style={{ gap: space.xs }}>
       {/* The chip row is an avoid-rect: floating Zippy never covers a chip ("Custom" stays readable). */}
       <ZippyAvoid>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ flexDirection: 'row', gap: space.xs }}>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginHorizontal: -gutter.screen }} contentContainerStyle={{ flexDirection: 'row', gap: space.xs, paddingHorizontal: gutter.screen }}>
           <Chip compact label="This month" on={range.preset === 'thisMonth'} onPress={() => pick('thisMonth')} />
           <Chip compact label="Last month" on={range.preset === 'lastMonth'} onPress={() => pick('lastMonth')} />
           <Chip compact label="Last 3 months" on={range.preset === 'last3Months'} onPress={() => pick('last3Months')} />
@@ -114,7 +129,8 @@ function Stepper({ value, onPrev, onNext, a11y }: { value: string; onPrev: () =>
 export function StatCard({ label, value, sub, tone = colors.text, compact }: { label: string; value: string; sub?: string; tone?: string; compact?: boolean }) {
   return (
     <View style={[{ flex: 1, minWidth: compact ? 96 : 140, backgroundColor: colors.surface, borderRadius: radius.lg, borderWidth: 1, borderColor: colors.border, padding: compact ? space.sm : space.md, gap: 2 }, elevation.card as object]}>
-      <Text variant="caption" color={colors.textSecondary} numberOfLines={1}>{label}</Text>
+      {/* design-151: the label may take 2 lines ("Credited today" was cut to "Credited tod…" in a 3-up row). */}
+      <Text variant="caption" color={colors.textSecondary} numberOfLines={2}>{label}</Text>
       <Text variant={compact ? 'h3' : 'h2'} color={tone} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} maxFontSizeMultiplier={fontScaleCap.compact}>{value}</Text>
       {sub ? <Text variant="caption" color={colors.textSecondary}>{sub}</Text> : null}
     </View>
