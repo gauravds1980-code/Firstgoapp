@@ -28,6 +28,10 @@ import TaInfScreen from '../screens/TaInfScreen';
 import MoneyInFlightScreen from '../screens/MoneyInFlightScreen';
 import AlertsScreen from '../screens/AlertsScreen';
 import AlertSettingsScreen from '../screens/AlertSettingsScreen';
+import OfferVideoScreen from '../screens/OfferVideoScreen';
+import MyCreativesScreen from '../screens/MyCreativesScreen';
+import VideoPlayerScreen from '../screens/VideoPlayerScreen';
+import DealerBrandingScreen from '../screens/DealerBrandingScreen';
 import { inboxEvents, seedAlertsFor } from '../services/alerts';
 import { getInboxState, invoicesNow } from '../state/stores';
 import { setAlertsVoiceSource } from '../voice/alertsVoice';
@@ -93,6 +97,10 @@ const linking: LinkingOptions<RootStackParamList> = {
       MoneyInFlight: 'money',
       Alerts: 'alerts',
       AlertSettings: 'alerts/settings',
+      OfferVideo: 'videos/offer',
+      VideoPlayer: 'videos/:id',
+      MyCreatives: 'creatives',
+      DealerBranding: 'profile/branding',
       Help: 'help',
       ShortsFeed: 'shorts/:startId?',
     },
@@ -181,6 +189,10 @@ export default function RootNavigator() {
             <Stack.Screen name="MoneyInFlight" component={MoneyInFlightScreen} />
             <Stack.Screen name="Alerts" component={AlertsScreen} />
             <Stack.Screen name="AlertSettings" component={AlertSettingsScreen} />
+            <Stack.Screen name="OfferVideo" component={OfferVideoScreen} />
+            <Stack.Screen name="MyCreatives" component={MyCreativesScreen} />
+            <Stack.Screen name="VideoPlayer" component={VideoPlayerScreen} options={{ animation: 'fade' }} />
+            <Stack.Screen name="DealerBranding" component={DealerBrandingScreen} />
             <Stack.Screen name="Help" component={HelpScreen} />
           </Stack.Group>
         )}

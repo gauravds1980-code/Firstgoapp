@@ -9,7 +9,7 @@ const NAVIGABLE = new Set<keyof RootStackParamList>([
   'Home', 'Profile', 'ScanQr', 'SearchMobile', 'Offer', 'Asset', 'FaceKyc', 'Mandate', 'Esign', 'Docs',
   'Payouts', 'Portfolio', 'Cases', 'RcPendency', 'TaInf', 'Help',
 ]);
-type NavigableRoute = Exclude<keyof RootStackParamList, 'DealerLogin' | 'DealerOtp' | 'QuickList' | 'Disbursal' | 'ComingSoon'>;
+type NavigableRoute = Exclude<keyof RootStackParamList, 'DealerLogin' | 'DealerOtp' | 'QuickList' | 'Disbursal' | 'ComingSoon' | 'VideoPlayer'>;
 
 const isNavigable = (r: string): r is NavigableRoute => NAVIGABLE.has(r as keyof RootStackParamList);
 
@@ -71,7 +71,8 @@ export function applyCommand(cmd: CommandResponse, opts: { navDelayMs?: number }
     voiceDraft.merge({ intent: cmd.intent, transcript, slots: { ...extra, ...slotsForSelect(target, cmd.slots) } });
   }
   if (plan.kind === 'navigated') {
-    const go = () => { if (canNavigate(plan.route)) navRef.navigate(plan.route); };
+    // v1.5.0: the route union outgrew TS's tuple-union check; every NavigableRoute takes optional params.
+    const go = () => { if (canNavigate(plan.route)) (navRef.navigate as (r: NavigableRoute) => void)(plan.route); };
     if (opts.navDelayMs) setTimeout(go, opts.navDelayMs); else go();
   }
   return plan;

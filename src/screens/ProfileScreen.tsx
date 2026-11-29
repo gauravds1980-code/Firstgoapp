@@ -16,6 +16,8 @@ import { SHOW_DEV_UI } from '../config/devFlags';
 import { setAskBeforeActing, useAskBeforeActing } from '../voice/voiceSettings';
 import { VoiceSettingsPanel } from '../voice/VoiceSettingsPanel';
 import { tutorials, useTutorialState } from '../tutorial/tutorialStore';
+import { InstagramConnectRow } from '../components/library';
+import { setIgState, useCreativeDealer } from '../state/creativesStore';
 
 /** Dealer profile & settings (reached from the Home header avatar). The rollout-phase panel is tester-only (SHOW_DEV_UI). */
 export default function ProfileScreen() {
@@ -26,10 +28,14 @@ export default function ProfileScreen() {
   const askFirst = useAskBeforeActing();
   const nav = useNavigation();
   const { nudgesEnabled } = useTutorialState();
+  const crDealer = useCreativeDealer(session?.mobile, session?.dealerId ?? 'anon');
   // Every row with a chevron opens a real screen (tutorials, FAQs, Privacy) or an honest coming-soon screen.
   const rows: { icon: IconName; label: string; go: () => void }[] = [
     { icon: 'account-group-outline', label: 'Manage staff logins', go: () => nav.navigate('ComingSoon', { kind: 'staff' }) },
     { icon: 'bell-outline', label: 'Notification settings', go: () => nav.navigate('AlertSettings') },
+    // v1.5.0 Feature 4: creatives and the dealership branding used on them.
+    { icon: 'filmstrip-box-multiple', label: 'My creatives', go: () => nav.navigate('MyCreatives') },
+    { icon: 'storefront-outline', label: 'Dealership branding', go: () => nav.navigate('DealerBranding') },
     { icon: 'play-box-multiple-outline', label: 'Help & tutorials', go: () => nav.navigate('Help') },
     { icon: 'lifebuoy', label: 'FAQs & support', go: () => nav.navigate('HelpSupport') },
     { icon: 'shield-lock-outline', label: 'Privacy & terms', go: () => nav.navigate('PrivacyTerms') },
@@ -113,6 +119,11 @@ export default function ProfileScreen() {
           <ZippyAvoid><Icon name="chevron-right" size={22} color={colors.textSecondary} /></ZippyAvoid>
         </PressableScale>
       ))}
+      {/* v1.5.0 Connected accounts: Instagram for posting creatives (simulated in the demo). */}
+      <View style={{ gap: space.xs }}>
+        <Text variant="label" color={colors.textSecondary}>CONNECTED ACCOUNTS</Text>
+        <InstagramConnectRow state={crDealer.instagram.state} handle={crDealer.instagram.handle} onChange={(st) => setIgState(session?.dealerId ?? 'anon', st)} />
+      </View>
       {SHOW_DEV_UI && (
       <Card style={{ gap: space.sm, borderStyle: 'dashed', borderColor: colors.borderStrong }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs }}>

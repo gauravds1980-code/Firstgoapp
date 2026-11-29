@@ -1,0 +1,53 @@
+import React, { useMemo, useState } from 'react';
+import { View } from 'react-native';
+import { RouteProp, useNavigation, useRoute } from '@react-navigation/native';
+import { JourneyScreen } from '../components/Screen';
+import { ExampleTag } from '../components/business';
+import { Banner, Button } from '../components/ui';
+import { useToast } from '../components/Toast';
+import { MyCreativesList, PrintExportSheet } from '../components/library';
+import type { RootStackParamList } from '../navigation/types';
+import { ackId, actionGate, modelById, PRINT_SIZES, type Creative, type CreativeFilter, type CreativeFormat, type VehicleModel } from '../services/creatives';
+import { useApp } from '../state/AppState';
+import { useAlertPrefs } from '../state/stores';
+import { logLedger, todayIso, useCreativeDealer, useCreatives } from '../state/creativesStore';
+
+/**
+ * v1.5.0 Feature 4 — My creatives (boom://creatives): every video, banner and print file. Status chips with counts, a
+ * format filter, CreativeCard rows. Video and banner rows open the Player; print rows open the PrintExportSheet.
+ */
+export default function MyCreativesScreen() {
+  const nav = useNavigation();
+  const { params } = useRoute<RouteProp<RootStackParamList, 'MyCreatives'>>();
+  const { session } = useApp();
+  const dealerId = session?.dealerId ?? 'anon';
+  const dealer = useCreativeDealer(session?.mobile, dealerId);
+  const list = useCreatives(session?.mobile, dealerId);
+  const today = useMemo(todayIso, []);
+  const [filter, setFilter] = useState<CreativeFilter>(params?.filter ?? 'all');
+  const [format, setFormat] = useState<'all' | CreativeFormat>('all');
+  const [print, setPrint] = useState<Creative | null>(null);
+  const prefs = useAlertPrefs(dealerId);
+  const toast = useToast();
+  const pushOff = !prefs.push;
+  const open = (c: Creative) => (c.format === 'print' ? setPrint(c) : nav.navigate('VideoPlayer', { id: c.id }));
+  const printModels = (print?.vehicles ?? []).map(modelById).filter((m): m is VehicleModel => !!m);
+  const gate = print ? actionGate(print, today, dealer) : { ok: true as const };
+  const out = (how: 'downloaded' | 'shared', size: string, file: string) => {
+    if (!print) return;
+    logLedger(dealerId, print.id, how, ackId(dealerId, print), `${size} ${file}`);
+    setPrint(null);
+    toast.show(`Demo: ${PRINT_SIZES.find((p) => p.id === size)?.label ?? size} ${file === 'pdf' ? 'PDF/X-4' : 'JPEG'} ${how === 'shared' ? 'share' : 'download'} simulated. Logged.`);
+  };
+  return (
+    <JourneyScreen title="My creatives" assistant="creatives" showTerms={false} toast={toast.toast?.text} toastTone={toast.toast?.tone}
+      footer={<Button label="Make offer video" icon="plus" onPress={() => nav.navigate('OfferVideo', { at: Date.now() })} />}>
+      <View style={{ flexDirection: 'row' }}><ExampleTag /></View>
+      {pushOff ? <Banner tone="info" icon="bell-outline" title="Turn on video alerts in Notification settings" body="The list here always updates. A push needs a development build." /> : null}
+      <MyCreativesList list={list} dealer={dealer} today={today} filter={filter} onFilter={setFilter} format={format} onFormat={setFormat} onOpen={open}
+        onMake={() => nav.navigate('OfferVideo', { at: Date.now() })} />
+      <PrintExportSheet visible={!!print} title={print?.title ?? ''} vehicles={printModels} offerEnds={print?.offerEnds} initial={{ size: print?.printSize, file: print?.printFile }}
+        blockedReason={gate.ok ? undefined : gate.reason} onClose={() => setPrint(null)} onDownload={(s, f) => out('downloaded', s, f)} onShare={(s, f) => out('shared', s, f)} />
+    </JourneyScreen>
+  );
+}

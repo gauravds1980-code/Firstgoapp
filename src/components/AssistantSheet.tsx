@@ -26,6 +26,11 @@ const canOpenHelp = () => navRef.isReady() && ((navRef.getRootState()?.routeName
  * Canned, context-aware suggestions only. Wire to the real assistant backend later.
  */
 const SUGGESTIONS: Record<AssistantContext, { q: string; a: string }[]> = {
+  creatives: [
+    { q: 'Can I change the rate or EMI?', a: 'No. Rates, EMI and the bank text come from the approved scheme and are added for you. You write the headline, offer line and sub-text.' },
+    { q: 'Why is my dealership name on every creative?', a: 'It is required: viewers must always know who is advertising. It comes from your dealer profile and cannot be removed.' },
+    { q: 'Why can I not print A4?', a: 'The demo vehicle images are web-size. Print sizes open up when the OEM supplies high-resolution studio images.' },
+  ],
   alerts: [
     { q: 'Why no alert on my lock screen?', a: 'Live push needs a development build. The inbox in the app still updates.' },
     { q: 'What are quiet hours?', a: 'From 9:00 PM to 8:00 AM pushes wait until morning. The inbox still updates, and Zippy stays quiet.' },
@@ -120,7 +125,7 @@ type Msg = { from: 'bot' | 'user'; text: string };
 const CONTEXT_LABEL: Record<AssistantContext, string> = {
   login: 'sign-in', home: 'Home', profile: 'Profile', scan: 'Scan QR', search: 'search', offer: 'the offer', asset: 'Vehicle & EMI',
   kyc: 'Face KYC', mandate: 'Mandate', esign: 'e\u2011sign', docs: 'Documents', disbursal: 'Disbursal',
-  payouts: 'Payouts', portfolio: 'Portfolio', cases: 'Cases done', rc: 'RC pendency', tainf: 'TA / INF', help: 'tutorials', money: 'Money in flight', alerts: 'Alerts',
+  payouts: 'Payouts', portfolio: 'Portfolio', cases: 'Cases done', rc: 'RC pendency', tainf: 'TA / INF', help: 'tutorials', money: 'Money in flight', alerts: 'Alerts', creatives: 'My creatives',
 };
 
 /**

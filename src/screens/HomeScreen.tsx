@@ -8,7 +8,7 @@ import { homePayoutCard, statementInvoicesFor } from '../services/payoutStatemen
 import { inRange, useAdvance, useDateRange, useInvoices, useRcCases, useTaInf, useWcApplication } from '../state/stores';
 import { inrShort } from '../components/business';
 import type { RootStackParamList } from '../navigation/types';
-import { ButtonLabel, Card, EmptyState, ErrorState, Icon, IconName, Pill, PressableScale, Segmented, Skeleton, Text } from '../components/ui';
+import { Button, ButtonLabel, Card, EmptyState, ErrorState, Icon, IconName, Pill, PressableScale, Segmented, Skeleton, Text } from '../components/ui';
 import { reportFooterHeight, useSectionTracker, useZippyPending } from '../components/assistant/zippySection';
 import { scrollZippyAvoid, ZippyAvoid } from '../components/assistant/zippyAvoid';
 import { Condition, CONDITION_LABEL, PRODUCTS, ProductId } from '../config/products';
@@ -27,7 +27,9 @@ import { ZippyTipSlot } from '../components/assistant/ZippyTipSlot';
 import { SHOW_DEV_UI } from '../config/devFlags';
 import { copyUtr, ToastView, useToast } from '../components/Toast';
 import { IconWell, PhosphorName } from '../components/phosphor';
-import { AlertCard, BellBadge, HomeSummaryCard, InFlightRow, type SummaryLine } from '../components/library';
+import { AlertCard, BellBadge, CreativeCard, HomeSummaryCard, InFlightRow, type SummaryLine } from '../components/library';
+import { creativesSummary, effectiveStatus, endsInLabel } from '../services/creatives';
+import { todayIso, useCreativeDealer, useCreatives } from '../state/creativesStore';
 import { readoutAllowed, unreadOf } from '../services/alerts';
 import { useAlerts } from '../state/useAlerts';
 import { isMoneyInFlightEnabled, mifAlerts, mifFilesFor, mifTotals, applyFilter, sortFiles, fmtTime } from '../services/moneyInFlight';
@@ -81,7 +83,12 @@ export default function HomeScreen() {
   // so a tile never says 72 when the screen behind it says 21.
   const [range] = useDateRange();
   // Section-aware Zippy help: which Home block is in view.
-  const sec = useSectionTracker<'start' | 'today' | 'money' | 'loans' | 'actions' | 'payouts'>('start');
+  const sec = useSectionTracker<'start' | 'today' | 'money' | 'creatives' | 'loans' | 'actions' | 'payouts'>('start');
+  // v1.5.0 Creatives (feature 4): ready-to-post count, newest ready alert, two preview rows. Shown to every dealer.
+  const crDealer = useCreativeDealer(session?.mobile, dealerId);
+  const creatives = useCreatives(session?.mobile, dealerId);
+  const crToday = React.useMemo(todayIso, []);
+  const crSum = React.useMemo(() => creativesSummary(creatives, crToday, crDealer), [creatives, crToday, crDealer]);
   // v1.4.6 Money in flight (gated: never for new-two-wheeler-only dealers). Where it is on, today's LOAN credits live on
   // its card and the Payouts tile / block show dealer COMMISSION only; where it is off, Home keeps the old Payouts block.
   const mifOn = isMoneyInFlightEnabled(profile);
@@ -291,6 +298,23 @@ export default function HomeScreen() {
               ))} />
           </View>
         )}
+
+        {/* v1.5.0 Creatives — after Today and Money in flight (spec 04 (b)). */}
+        <View onLayout={sec.at('creatives')}>
+          <HomeSummaryCard overline="Creatives" onPress={() => nav.navigate('MyCreatives', crSum.readyJobs ? { filter: 'ready' } : undefined)} onViewAll={() => nav.navigate('MyCreatives')}
+            empty={creatives.length ? undefined : 'Make your first offer video'}
+            hero={`${crSum.readyJobs} ready to post`}
+            lines={crSum.blocked ? [{ text: `${crSum.blocked} blocked`, tone: 'calm' }] : [{ text: 'Offer videos, banners and print', tone: 'calm' }]}
+            alert={crSum.newestReady ? <AlertCard tone="success" icon="movie-check-outline" title={`Your ${crSum.newestReady.title} ${crSum.newestReady.format === 'banner' ? 'banner' : 'video'} is ready`} onPress={() => nav.navigate('VideoPlayer', { id: crSum.newestReady!.id })} /> : undefined}
+            rows={<>
+              {creatives.filter((c) => c.format !== 'print').slice(0, 2).map((c, i, arr) => {
+                const st = effectiveStatus(c, crToday, crDealer); const ends = st.status === 'ready' ? endsInLabel(c, crToday) : null;
+                return <CreativeCard key={c.id} c={c} status={st.status} reason={st.reason} extraPill={ends ? { label: ends, tone: 'warning' } : null} onPress={() => nav.navigate('VideoPlayer', { id: c.id })} last={i === arr.length - 1} />;
+              })}
+              <Button label="Make offer video" variant="secondary" icon="plus" onPress={() => nav.navigate('OfferVideo', { at: Date.now() })} />
+            </>} />
+          {!creatives.length ? <Button label="Make offer video" variant="secondary" icon="plus" onPress={() => nav.navigate('OfferVideo', { at: Date.now() })} style={{ marginTop: space.xs }} /> : null}
+        </View>
 
         {/* Loans */}
         <Section title="Loans" link="View all" onLink={() => nav.navigate('QuickList', { kind: 'loans' })}

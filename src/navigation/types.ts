@@ -2,6 +2,7 @@ import type { ListKind } from '../services/dealer';
 import type { MifRouteParams } from '../voice/moneyVoice';
 import type { AlertFilter } from '../services/alerts';
 import type { StatementFilter } from '../services/payoutStatement';
+import type { CreativeFilter, OemId } from '../services/creatives';
 
 export type RootStackParamList = {
   // Auth stack (no session)
@@ -47,10 +48,18 @@ export type RootStackParamList = {
   Help: { focus?: string } | undefined;
   /** v1.3.0: Reels-style vertical shorts feed (full-screen), opened at `startId` (deep link /shorts/:startId). */
   ShortsFeed: { startId?: string } | undefined;
+  /** v1.5.0 Feature 4: offer creative, three steps (boom://videos/offer). `brand` / `model` preselect; `at` = fresh request. */
+  OfferVideo: { brand?: OemId; model?: string; at?: number } | undefined;
+  /** v1.5.0 My creatives (boom://creatives): status filter. */
+  MyCreatives: { filter?: CreativeFilter } | undefined;
+  /** v1.5.0 Player for one creative (boom://videos/:id). */
+  VideoPlayer: { id: string };
+  /** v1.5.0 Profile → Dealership branding (boom://profile/branding). */
+  DealerBranding: undefined;
 };
 
 export type JourneyStep = 'offer' | 'asset' | 'kyc' | 'mandate' | 'esign' | 'docs' | 'disbursal';
-export type AssistantContext = JourneyStep | 'search' | 'scan' | 'home' | 'login' | 'payouts' | 'portfolio' | 'cases' | 'rc' | 'tainf' | 'profile' | 'help' | 'money' | 'alerts';
+export type AssistantContext = JourneyStep | 'search' | 'scan' | 'home' | 'login' | 'payouts' | 'portfolio' | 'cases' | 'rc' | 'tainf' | 'profile' | 'help' | 'money' | 'alerts' | 'creatives';
 
 /** Non-breaking hyphen (U+2011): "e‑sign" never splits across lines. */
 export const NB_HYPHEN = '\u2011';

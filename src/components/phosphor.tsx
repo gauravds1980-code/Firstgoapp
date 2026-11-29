@@ -21,6 +21,8 @@ import { MotorcycleIcon } from 'phosphor-react-native/src/icons/Motorcycle';
 import { CarProfileIcon } from 'phosphor-react-native/src/icons/CarProfile';
 import { TruckIcon } from 'phosphor-react-native/src/icons/Truck';
 import { CurrencyInrIcon } from 'phosphor-react-native/src/icons/CurrencyInr';
+import { InstagramLogoIcon } from 'phosphor-react-native/src/icons/InstagramLogo';
+import { FilmStripIcon } from 'phosphor-react-native/src/icons/FilmStrip';
 import { radius } from '../theme/tokens';
 import { wellGlyph } from '../theme/contrast';
 
@@ -38,6 +40,9 @@ const GLYPHS = {
   cv: TruckIcon,
   // v1.4.6 design library: Money in flight (well colors.tileNavy).
   moneyInFlight: CurrencyInrIcon,
+  // v1.5.0 video suite: Instagram connect row (well colors.tileNavy) and the creatives glyph.
+  instagram: InstagramLogoIcon,
+  videos: FilmStripIcon,
 } as const satisfies Record<string, React.FC<IconProps>>;
 
 export type PhosphorName = keyof typeof GLYPHS;

@@ -16,3 +16,21 @@ export { PayoutLineRow, type PayoutLineRowModel, type PayoutLineStatus } from '.
 export { VoiceAnswerCard } from './VoiceAnswerCard';
 export { ClarifySheet } from './ClarifySheet';
 export { FileStatusSheet } from './FileStatusSheet';
+/* v1.5.0 video suite (design library §7) — feature 4 offer creatives; reused by features 7 and 12. */
+export { BrandLockup, FrameText, OemPlate } from './BrandLockup';
+export { DisclosureStrip } from './DisclosureStrip';
+export { CreativeFrame, VIDEO_SCENES, scenesFor, sceneAt, type Scene } from './CreativeFrame';
+export { VisualPicker, VISUAL_ICON } from './VisualPicker';
+export { MarketingTextField, UnderlinedText } from './MarketingTextField';
+export { PromptComposer, type ComposerState } from './PromptComposer';
+export { BrandPicker } from './BrandPicker';
+export { HeroVehiclePair, VehicleThumb } from './HeroVehiclePair';
+export { VehiclePicker } from './VehiclePicker';
+export { TemplateGallery } from './TemplateGallery';
+export { OfferBadgeField } from './OfferBadgeField';
+export { CreativeCard } from './CreativeCard';
+export { MyCreativesList } from './MyCreativesList';
+export { VideoActionBar } from './VideoActionBar';
+export { InstagramPublishSheet } from './InstagramPublishSheet';
+export { InstagramConnectRow } from './InstagramConnectRow';
+export { PrintExportSheet } from './PrintExportSheet';

@@ -69,6 +69,11 @@ export const SCREEN_SHORT = {
   // v1.4.7 Alerts inbox and Notification settings: no how-to short yet.
   Alerts: null,
   AlertSettings: null,
+  // v1.5.0 Offer creatives (feature 4): no how-to short yet.
+  OfferVideo: null,
+  MyCreatives: null,
+  VideoPlayer: null,
+  DealerBranding: null,
   // The tutorials screen and the shorts feed themselves have nothing to offer.
   Help: null,
   ShortsFeed: null,

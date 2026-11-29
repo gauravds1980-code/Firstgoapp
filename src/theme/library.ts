@@ -3,7 +3,7 @@
  * (no new hex). Shared components in `src/components/library/` read these; feature screens never declare colours.
  * Spec: /workspace/dealer-research/designs/00-design-library.md.
  */
-import { colors } from './tokens';
+import { colors, creative } from './tokens';
 import type { AgeingBand } from './libraryTones';
 
 export * from './libraryTones';
@@ -94,3 +94,59 @@ export const answerTone = {
   well: colors.surface,
 } as const;
 export type AnswerToneName = 'info' | 'warning' | 'success';
+
+/**
+ * v1.5.0 video suite (feature 4): in-app tones for the creative components, from existing tokens only. The template
+ * drawing itself (CreativeFrame) reads `creative` from tokens.ts (the library's creative palette, templates only).
+ */
+export const creativeTone = {
+  lock: colors.textSecondary,
+  disclosureBorder: colors.borderStrong,
+  disclosureText: colors.textStrong,
+  pass: colors.successBright,
+  fail: colors.danger,
+  counter: colors.textSecondary,
+  monogramBg: colors.primarySoft,
+  monogramFg: colors.primary,
+  plate: colors.primaryTint,
+  selectedBorder: colors.primary,
+  selectedFill: colors.primaryTint,
+  tileBorder: colors.border,
+  link: colors.primary,
+  igWell: colors.tileNavy,
+  // VideoPlayer: dark full-screen surface (ink) with inverse labels; seek fill gold, track secondary.
+  playerBg: colors.text,
+  playerFg: colors.textInverse,
+  seekFill: colors.cta,
+  seekTrack: colors.textSecondary,
+  micDisc: colors.primary,
+  micGlyph: colors.onPrimary,
+} as const;
+
+/**
+ * v1.5.0 CreativeFrame (the template drawing, ST-RAW / LZ-DEALER-POST): ground + ink per background, the mood accent
+ * (Brand red = scarlet, Warm gold = gold, Fresh green = tileTeal), the footer and the black T&C strip. Template-only:
+ * never used for app chrome.
+ */
+export const creativeFrameTone = {
+  ground: { 'BG-CREAM': creative.cream, 'BG-YELLOW': creative.yellow },
+  ink: creative.ink,
+  inkOnAccent: creative.white,
+  accent: { brandRed: creative.scarlet, warmGold: creative.gold, freshGreen: colors.tileTeal },
+  inkOnMood: { brandRed: creative.white, warmGold: creative.ink, freshGreen: creative.white },
+  footer: creative.scarlet,
+  footerDeep: creative.scarletDeep,
+  footerInk: creative.white,
+  tcBar: creative.ink,
+  tcInk: creative.white,
+  plate: creative.white,
+  plateInk: creative.ink,
+  badgeBg: creative.white,
+  badgeInk: creative.ink,
+  badgeLabel: creative.navy,
+  burst: creative.yellow,
+  coin: creative.gold,
+  safeZone: colors.info,
+  monogramBg: colors.primarySoft,
+  monogramFg: colors.primary,
+} as const;
