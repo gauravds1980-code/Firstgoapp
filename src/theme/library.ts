@@ -94,3 +94,62 @@ export const answerTone = {
   well: colors.surface,
 } as const;
 export type AnswerToneName = 'info' | 'warning' | 'success';
+
+/* ---------------- v1.5.0 Feature 12: delivery creatives (00-design-library.md §7). Existing tokens only. ---------------- */
+
+/** CreativeCard / player status pill → Pill tone. Blocked is warning, never danger (not the dealer's fault). */
+export const videoStatusTone = {
+  rendering: 'neutral',
+  ready: 'success',
+  posted: 'info',
+  blocked: 'warning',
+  failed: 'danger',
+} as const;
+
+/** Dark full-screen surfaces (LivePhotoCapture, VideoPlayer): ink ground, inverse labels, scrim panels. */
+export const darkSurface = {
+  bg: colors.text,
+  fg: colors.textInverse,
+  fgMuted: colors.border,
+  panel: colors.scrim,
+  guide: colors.textInverse,
+  guideInner: colors.cta,
+  shutter: colors.cta,
+  shutterRing: colors.textInverse,
+  seekFill: colors.cta,
+  seekTrack: colors.textSecondary,
+} as const;
+
+/** Delivery template slots (BG-*, footer, T&C bar). Each background ships its own ink (contrast rule C4). */
+export const creativeBackground = {
+  'BG-CREAM': { bg: colors.bg, ink: colors.text, accent: colors.primary },
+  'BG-YELLOW': { bg: colors.accent, ink: colors.text, accent: colors.primaryDark },
+  'BG-MAROON': { bg: colors.primary, ink: colors.onPrimary, accent: colors.accent },
+} as const;
+export const creativeChrome = {
+  footer: colors.tileNavy,
+  onFooter: colors.textInverse,
+  tcBar: colors.text,
+  onTcBar: colors.textInverse,
+  plate: colors.surface,
+  onPlate: colors.text,
+  monogramBg: colors.primarySoft,
+  monogramFg: colors.primary,
+  frame: colors.surface,
+  frameGold: colors.cta,
+  kicker: colors.ctaDark,
+  sparkle: colors.accent,
+  photoBg: colors.surfaceMuted,
+  photoGlyph: colors.borderStrong,
+  photoTag: colors.scrim,
+} as const;
+
+/** DisclosureStrip: locked bank text block. */
+export const disclosureTone = { bg: colors.surface, border: colors.borderStrong, text: colors.textStrong, lock: colors.textSecondary } as const;
+
+/** CustomerNameControl / slot option cards: selected = maroon border on maroon wash; locked = disabled grey. */
+export const choiceTone = {
+  on: { border: colors.primary, bg: colors.primaryTint },
+  off: { border: colors.border, bg: colors.surface },
+  locked: { border: colors.disabledBorder, bg: colors.disabledBg, fg: colors.onDisabled },
+} as const;

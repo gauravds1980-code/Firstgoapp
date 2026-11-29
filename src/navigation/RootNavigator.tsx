@@ -28,6 +28,11 @@ import TaInfScreen from '../screens/TaInfScreen';
 import MoneyInFlightScreen from '../screens/MoneyInFlightScreen';
 import AlertsScreen from '../screens/AlertsScreen';
 import AlertSettingsScreen from '../screens/AlertSettingsScreen';
+import DeliveryPhotoScreen from '../screens/DeliveryPhotoScreen';
+import DeliveryCreativeScreen from '../screens/DeliveryCreativeScreen';
+import MyCreativesScreen from '../screens/MyCreativesScreen';
+import VideoPlayerScreen from '../screens/VideoPlayerScreen';
+import { setDeliveryVoiceSource } from '../voice/deliveryVoice';
 import { inboxEvents, seedAlertsFor } from '../services/alerts';
 import { getInboxState, invoicesNow } from '../state/stores';
 import { setAlertsVoiceSource } from '../voice/alertsVoice';
@@ -93,6 +98,9 @@ const linking: LinkingOptions<RootStackParamList> = {
       MoneyInFlight: 'money',
       Alerts: 'alerts',
       AlertSettings: 'alerts/settings',
+      // v1.5.0 Feature 12: My creatives and the player have links; the camera and the review step do not.
+      MyCreatives: 'creatives',
+      VideoPlayer: 'videos/:id?',
       Help: 'help',
       ShortsFeed: 'shorts/:startId?',
     },
@@ -141,6 +149,8 @@ export default function RootNavigator() {
     const mifEnabled = isMoneyInFlightEnabled(session?.profile);
     setStatusVoiceSource(() => ({ signedIn: !!session, mifEnabled, files, invoices: invoicesNow(dealerId, seed) }));
   }, [session]);
+  // v1.5.0 Feature 12: delivery-creative phrases act only when signed in.
+  React.useEffect(() => { setDeliveryVoiceSource(() => !!session); }, [session]);
   const sync = () => { setRoute(navRef.getCurrentRoute()?.name); onNavState(navRef.getRootState()); };
   if (!sessionRestored) {
     return <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.bg }}><ActivityIndicator color={colors.primary} /></View>;
@@ -181,6 +191,10 @@ export default function RootNavigator() {
             <Stack.Screen name="MoneyInFlight" component={MoneyInFlightScreen} />
             <Stack.Screen name="Alerts" component={AlertsScreen} />
             <Stack.Screen name="AlertSettings" component={AlertSettingsScreen} />
+            <Stack.Screen name="DeliveryPhoto" component={DeliveryPhotoScreen} options={{ animation: 'slide_from_bottom', gestureEnabled: false, contentStyle: { backgroundColor: colors.text } }} />
+            <Stack.Screen name="DeliveryCreative" component={DeliveryCreativeScreen} />
+            <Stack.Screen name="MyCreatives" component={MyCreativesScreen} />
+            <Stack.Screen name="VideoPlayer" component={VideoPlayerScreen} options={{ animation: 'fade', contentStyle: { backgroundColor: colors.text } }} />
             <Stack.Screen name="Help" component={HelpScreen} />
           </Stack.Group>
         )}

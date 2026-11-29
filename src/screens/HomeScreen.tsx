@@ -34,6 +34,10 @@ import { isMoneyInFlightEnabled, mifAlerts, mifFilesFor, mifTotals, applyFilter,
 import { statusFilesFor, todayActivity, todayCounts } from '../services/loanStatus';
 import { useMifLocal } from '../state/stores';
 import { inFlightRowModel } from './MoneyInFlightScreen';
+import { CreativeCard } from '../components/library';
+import { useDelivery } from '../state/deliveryStore';
+import { creativesHome, filterCreatives, readyAlertTitle } from '../services/deliveryCreatives';
+import { creativeCardModel } from './MyCreativesScreen';
 
 type HomeData = Awaited<ReturnType<typeof fetchDealerHome>>;
 
@@ -89,6 +93,10 @@ export default function HomeScreen() {
   const mifLocal = useMifLocal(dealerId);
   const mif = React.useMemo(() => mifTotals(mifFiles), [mifFiles]);
   const mifEvents = React.useMemo(() => mifAlerts(mifFiles), [mifFiles]);
+  // v1.5.0 Feature 12: Creatives card (delivery videos, banners, posters).
+  const delivery = useDelivery(session);
+  const dvHome = creativesHome(delivery);
+  const openCreatives = (status: NonNullable<RootStackParamList['MyCreatives']>['status'] = 'all') => nav.navigate('MyCreatives', { status, at: Date.now() });
   const openMoney = (p: RootStackParamList['MoneyInFlight']) => nav.navigate('MoneyInFlight', { ...p, at: Date.now() });
   // v1.4.7 alerts: live unread count on the bell (shared inbox per dealer id), and a Zippy nudge for unread alerts —
   // never inside quiet hours (IST, from the clock, not the phone's timezone).
@@ -290,6 +298,23 @@ export default function HomeScreen() {
                 <InFlightRow key={f.lan} compact row={inFlightRowModel(f, !!mifLocal.rcUploaded[f.lan])} last={i === arr.length - 1} onPress={() => openMoney({ lan: f.lan })} />
               ))} />
           </View>
+        )}
+
+        {/* v1.5.0 Feature 12 Creatives — "2 ready to post · 1 blocked", the ready alert and up to two rows. */}
+        {delivery.creatives.length > 0 && (
+          <HomeSummaryCard overline="Creatives" onPress={() => openCreatives(dvHome.ready ? 'ready' : 'all')} onViewAll={() => openCreatives('all')}
+            hero={dvHome.hero}
+            lines={[
+              ...(dvHome.posted && dvHome.ready ? [{ text: `${dvHome.posted} posted`, tone: 'calm' } as SummaryLine] : []),
+              ...(dvHome.blocked ? [{ text: `${dvHome.blocked} blocked`, tone: 'calm' } as SummaryLine] : []),
+            ]}
+            alert={dvHome.latestReady ? (
+              <AlertCard tone="success" title={readyAlertTitle(delivery, dvHome.latestReady)} icon="movie-open-play"
+                onPress={() => nav.navigate('VideoPlayer', { id: dvHome.latestReady!.id, at: Date.now() })} />
+            ) : undefined}
+            rows={filterCreatives(delivery.creatives, 'all', 'all').slice(0, 2).map((c, i, arr) => (
+              <CreativeCard key={c.id} m={creativeCardModel(delivery, c)} last={i === arr.length - 1} onPress={() => nav.navigate('VideoPlayer', { id: c.id, at: Date.now() })} />
+            ))} />
         )}
 
         {/* Loans */}

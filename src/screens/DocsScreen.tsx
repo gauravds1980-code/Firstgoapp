@@ -1,6 +1,6 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { View } from 'react-native';
-import { useNavigation } from '@react-navigation/native';
+import { useIsFocused, useNavigation } from '@react-navigation/native';
 import { JourneyScreen } from '../components/Screen';
 import { useZippyMood } from '../components/assistant/zippyStore';
 import { useSectionTracker, useZippyPending } from '../components/assistant/zippySection';
@@ -14,11 +14,13 @@ import { colors, fontScaleCap, radius, space } from '../theme/tokens';
 import { charges } from '../utils/finance';
 import { haptic } from '../utils/haptics';
 import { reportValidationError } from '../tutorial/tutorialStore';
+import { useVoiceDraft, voiceDraft } from '../voice/voiceDraft';
 
 const DOCS: { key: DisbursalDocType; title: string; sub: string; icon: React.ComponentProps<typeof Icon>['name'] }[] = [
   { key: 'invoice', title: 'Invoice', sub: 'Vehicle tax invoice', icon: 'receipt-text-outline' },
   { key: 'insurance', title: 'Insurance', sub: 'Valid policy with IDFC FIRST hypothecation', icon: 'shield-check-outline' },
-  { key: 'deliveryPhoto', title: 'Asset delivery photo', sub: 'Customer with the vehicle', icon: 'camera-outline' },
+  // v1.5.0 Feature 12: a live capture (DeliveryPhoto / LivePhotoCapture), not an upload. No gallery.
+  { key: 'deliveryPhoto', title: 'Asset delivery photo', sub: 'Live photo: customer with the vehicle', icon: 'camera-outline' },
 ];
 
 /** Fixed width of the trailing Upload / Retry / Uploading control (fits "Uploading" with its icon). */
@@ -38,8 +40,18 @@ export default function DocsScreen() {
     id: d.key, label: `${d.title} not uploaded`, detail: failed[d.key] ?? d.sub, actionLabel: `Upload ${d.title.toLowerCase()}`, onAction: () => { if (!busy) upload(d.key); },
   })));
 
+  // The server's TAKE_DELIVERY_PHOTO lands here with filter 'delivery_photo': open the camera.
+  const draft = useVoiceDraft();
+  const focused = useIsFocused();
+  useEffect(() => {
+    if (!focused || draft?.filter !== 'delivery_photo') return;
+    voiceDraft.consume();
+    if (!journey.docs.deliveryPhoto) nav.navigate('DeliveryPhoto');
+  }, [draft, focused]); // eslint-disable-line react-hooks/exhaustive-deps
+
   const upload = async (k: DisbursalDocType) => {
     if (busy) return; // one upload at a time (double-tap safe)
+    if (k === 'deliveryPhoto') { nav.navigate('DeliveryPhoto'); return; }
     setBusy(k); setFailed((f) => ({ ...f, [k]: undefined }));
     const r = await disbursal.uploadDisbursalDoc(k);
     setBusy(null);
@@ -82,7 +94,7 @@ export default function DocsScreen() {
           return (
             <View key={d.key} onLayout={sec.at(d.key, 'docs')} style={{ gap: space.xxs }}>
             <PressableScale onPress={() => !done && upload(d.key)} disabled={busy !== null && busy !== d.key}
-              accessibilityRole="button" accessibilityLabel={`${d.title}. ${done ? 'Uploaded' : 'Tap to upload'}`}
+              accessibilityRole="button" accessibilityLabel={`${d.title}. ${done ? 'Uploaded' : d.key === 'deliveryPhoto' ? 'Tap to take the live photo' : 'Tap to upload'}`}
               style={{ minHeight: 72, flexDirection: 'row', alignItems: 'center', gap: space.sm, padding: space.sm, borderRadius: radius.lg, backgroundColor: colors.surface, borderWidth: 1.5, borderColor: done ? colors.successBright : fail ? colors.danger : colors.border }}>
               <View style={{ width: 48, height: 48, borderRadius: radius.md, backgroundColor: done ? colors.successSoft : colors.primaryTint, alignItems: 'center', justifyContent: 'center' }}>
                 <Icon name={d.icon} size={24} color={done ? colors.success : colors.primary} />
@@ -100,8 +112,8 @@ export default function DocsScreen() {
               <ZippyAvoid style={{ width: DOC_ACTION_W, flexShrink: 0, alignItems: 'flex-end', justifyContent: 'center' }}>
                 {done ? <Icon name="check-circle" size={26} color={colors.successBright} />
                   : <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
-                      <Icon name={busy === d.key ? 'loading' : 'tray-arrow-up'} size={22} color={colors.primary} />
-                      <Text variant="label" color={colors.primary} numberOfLines={1} maxFontSizeMultiplier={fontScaleCap.control} style={{ flexShrink: 1 }}>{busy === d.key ? 'Uploading' : fail ? 'Retry' : 'Upload'}</Text>
+                      <Icon name={busy === d.key ? 'loading' : d.key === 'deliveryPhoto' ? 'camera' : 'tray-arrow-up'} size={22} color={colors.primary} />
+                      <Text variant="label" color={colors.primary} numberOfLines={1} maxFontSizeMultiplier={fontScaleCap.control} style={{ flexShrink: 1 }}>{busy === d.key ? 'Uploading' : fail ? 'Retry' : d.key === 'deliveryPhoto' ? 'Take' : 'Upload'}</Text>
                     </View>}
               </ZippyAvoid>
             </PressableScale>

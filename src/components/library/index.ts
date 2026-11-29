@@ -16,3 +16,15 @@ export { PayoutLineRow, type PayoutLineRowModel, type PayoutLineStatus } from '.
 export { VoiceAnswerCard } from './VoiceAnswerCard';
 export { ClarifySheet } from './ClarifySheet';
 export { FileStatusSheet } from './FileStatusSheet';
+/* v1.5.0 Feature 12 (delivery celebration videos): design library §7 video-suite components. */
+export { DisclosureStrip } from './DisclosureStrip';
+export { BrandLockup, Monogram, OemPlate, type LockupDealer } from './BrandLockup';
+export { CreativeFrame, VideoPlayer, sceneAt, VIDEO_SEC, type CreativeProps, type CreativeAspect, type CreativeScene } from './VideoPlayer';
+export { VideoActionBar } from './VideoActionBar';
+export { CreativeCard, type CreativeCardModel } from './CreativeCard';
+export { MyCreativesList } from './MyCreativesList';
+export { ConsentAtOtp } from './ConsentAtOtp';
+export { CustomerNameControl } from './CustomerNameControl';
+export { LivePhotoCapture, type CapturedPhoto, type CaptureVoice } from './LivePhotoCapture';
+export { InstagramPublishSheet, type PublishState } from './InstagramPublishSheet';
+export { PrintExportSheet } from './PrintExportSheet';

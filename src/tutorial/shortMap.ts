@@ -69,6 +69,11 @@ export const SCREEN_SHORT = {
   // v1.4.7 Alerts inbox and Notification settings: no how-to short yet.
   Alerts: null,
   AlertSettings: null,
+  // v1.5.0 Feature 12: the delivery photo sits under the Documents short; creatives have none yet.
+  DeliveryPhoto: 'docs-disbursal',
+  DeliveryCreative: null,
+  MyCreatives: null,
+  VideoPlayer: null,
   // The tutorials screen and the shorts feed themselves have nothing to offer.
   Help: null,
   ShortsFeed: null,

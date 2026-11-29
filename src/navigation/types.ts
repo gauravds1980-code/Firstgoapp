@@ -47,6 +47,14 @@ export type RootStackParamList = {
   Help: { focus?: string } | undefined;
   /** v1.3.0: Reels-style vertical shorts feed (full-screen), opened at `startId` (deep link /shorts/:startId). */
   ShortsFeed: { startId?: string } | undefined;
+  /** v1.5.0 Feature 12: live delivery photo (Docs row / "take delivery photo"; no deep link). `loanId` defaults to the journey. */
+  DeliveryPhoto: { loanId?: string } | undefined;
+  /** v1.5.0 Feature 12: Check delivery creative (review step after Use photo). */
+  DeliveryCreative: { loanId?: string; format?: 'video' | 'banner' } | undefined;
+  /** v1.5.0 My creatives (boom://creatives). */
+  MyCreatives: { status?: 'all' | 'ready' | 'posted' | 'blocked'; at?: number } | undefined;
+  /** v1.5.0 Player (boom://videos/:id). No id = the newest ready creative. */
+  VideoPlayer: { id?: string; at?: number } | undefined;
 };
 
 export type JourneyStep = 'offer' | 'asset' | 'kyc' | 'mandate' | 'esign' | 'docs' | 'disbursal';
