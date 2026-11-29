@@ -36,6 +36,9 @@ import OfferVideoScreen from '../screens/OfferVideoScreen';
 import MyCreativesScreen from '../screens/MyCreativesScreen';
 import VideoPlayerScreen from '../screens/VideoPlayerScreen';
 import DealerBrandingScreen from '../screens/DealerBrandingScreen';
+import DeliveryPhotoScreen from '../screens/DeliveryPhotoScreen';
+import DeliveryCreativeScreen from '../screens/DeliveryCreativeScreen';
+import { setDeliveryVoiceSource } from '../voice/deliveryVoice';
 import { inboxEvents, seedAlertsFor } from '../services/alerts';
 import { getInboxState, invoicesNow } from '../state/stores';
 import { setAlertsVoiceSource } from '../voice/alertsVoice';
@@ -103,9 +106,10 @@ const linking: LinkingOptions<RootStackParamList> = {
       Alerts: 'alerts',
       AlertSettings: 'alerts/settings',
       OfferVideo: 'videos/offer',
-      VideoPlayer: 'videos/:id',
+      VideoPlayer: 'videos/:id?',
       MyCreatives: 'creatives',
       DealerBranding: 'profile/branding',
+      // v1.5.0 Feature 12: the camera and the review step have no links (My creatives and the player are above).
       Help: 'help',
       ShortsFeed: 'shorts/:startId?',
     },
@@ -160,6 +164,8 @@ export default function RootNavigator() {
     const dealerId = session?.dealerId;
     setLeadsVoiceSource(() => ({ signedIn: !!session, leads, local: getLeadsLocal(dealerId) }));
   }, [session]);
+  // v1.5.0 Feature 12: delivery-creative phrases act only when signed in.
+  React.useEffect(() => { setDeliveryVoiceSource(() => !!session); }, [session]);
   const sync = () => { setRoute(navRef.getCurrentRoute()?.name); onNavState(navRef.getRootState()); };
   if (!sessionRestored) {
     return <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.bg }}><ActivityIndicator color={colors.primary} /></View>;
@@ -203,8 +209,10 @@ export default function RootNavigator() {
             <Stack.Screen name="AlertSettings" component={AlertSettingsScreen} />
             <Stack.Screen name="OfferVideo" component={OfferVideoScreen} />
             <Stack.Screen name="MyCreatives" component={MyCreativesScreen} />
-            <Stack.Screen name="VideoPlayer" component={VideoPlayerScreen} options={{ animation: 'fade' }} />
+            <Stack.Screen name="VideoPlayer" component={VideoPlayerScreen} options={{ animation: 'fade', contentStyle: { backgroundColor: colors.text } }} />
             <Stack.Screen name="DealerBranding" component={DealerBrandingScreen} />
+            <Stack.Screen name="DeliveryPhoto" component={DeliveryPhotoScreen} options={{ animation: 'slide_from_bottom', gestureEnabled: false, contentStyle: { backgroundColor: colors.text } }} />
+            <Stack.Screen name="DeliveryCreative" component={DeliveryCreativeScreen} />
             <Stack.Screen name="Help" component={HelpScreen} />
           </Stack.Group>
         )}

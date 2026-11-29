@@ -54,11 +54,15 @@ export type RootStackParamList = {
   /** v1.5.0 Feature 4: offer creative, three steps (boom://videos/offer). `brand` / `model` preselect; `at` = fresh request. */
   OfferVideo: { brand?: OemId; model?: string; at?: number } | undefined;
   /** v1.5.0 My creatives (boom://creatives): status filter. */
-  MyCreatives: { filter?: CreativeFilter } | undefined;
-  /** v1.5.0 Player for one creative (boom://videos/:id). */
-  VideoPlayer: { id: string };
+  MyCreatives: { filter?: CreativeFilter; at?: number } | undefined;
+  /** v1.5.0 Player for one creative (boom://videos/:id): offer / festive (feature 4 store) or delivery (feature 12 store). No id = the newest ready delivery creative. */
+  VideoPlayer: { id?: string; at?: number } | undefined;
   /** v1.5.0 Profile → Dealership branding (boom://profile/branding). */
   DealerBranding: undefined;
+  /** v1.5.0 Feature 12: live delivery photo (Docs row / "take delivery photo"; no deep link). `loanId` defaults to the journey. */
+  DeliveryPhoto: { loanId?: string } | undefined;
+  /** v1.5.0 Feature 12: Check delivery creative (review step after Use photo). */
+  DeliveryCreative: { loanId?: string; format?: 'video' | 'banner' } | undefined;
 };
 
 export type JourneyStep = 'offer' | 'asset' | 'kyc' | 'mandate' | 'esign' | 'docs' | 'disbursal';

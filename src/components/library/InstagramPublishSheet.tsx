@@ -18,11 +18,13 @@ const STEPS = ['Uploading', 'Processing', 'Publishing'];
  * Needs reconnect, Connected, Posting (three steps; not dismissable), Posted, Failed. DEMO: publishing is simulated, no
  * call to Meta.
  */
-export function InstagramPublishSheet({ visible, creative, dealer, acked, onAck, onClose, onPosted, onShareInstead, onConnect }: {
+export function InstagramPublishSheet({ visible, creative, dealer, acked, onAck, onClose, onPosted, onShareInstead, onConnect, caption: captionOverride }: {
   visible: boolean; creative: Creative; dealer: CreativeDealer; acked: boolean; onAck: () => void; onClose: () => void;
   onPosted: (url: string) => void; onShareInstead: () => void; onConnect: () => void;
+  /** Feature 12: a caption built by the creative's own template (delivery), instead of buildCaption. */
+  caption?: { editable: string; locked: string[] };
 }) {
-  const cap = dealer.name ? buildCaption(creative, dealer) : null;
+  const cap = dealer.name ? (captionOverride ?? buildCaption(creative, dealer)) : null;
   const [caption, setCaption] = useState(cap?.editable ?? '');
   const [tick, setTick] = useState(acked);
   const [phase, setPhase] = useState<Phase>('compose');

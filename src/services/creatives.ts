@@ -520,6 +520,8 @@ export const BLOCKED_COPY: Record<VideoBlockedReason, string> = {
   TEMPLATE_WITHDRAWN: 'Compliance withdrew this template version. Make a new creative from an approved template.',
   ASSET_WITHDRAWN: 'A vehicle image or brand mark in this creative was withdrawn. Make a new creative.',
   BRAND_NOT_AUTHORISED: 'Your dealership is no longer authorised for this brand.',
+  BRAND_NOT_IN_STOCK: 'This used vehicle\'s brand is not in your stock record, so no brand can be shown.',
+  DEALER_NAME_MISSING: MISSING_NAME_MSG,
 };
 
 export type LedgerEvent = 'rendered' | 'viewed' | 'posted' | 'shared' | 'downloaded' | 'blocked' | 'unblocked';

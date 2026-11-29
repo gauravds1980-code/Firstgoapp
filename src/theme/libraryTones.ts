@@ -59,6 +59,9 @@ export const videoBlockedReason = {
   TEMPLATE_WITHDRAWN: 'Template withdrawn',
   ASSET_WITHDRAWN: 'Brand asset withdrawn',
   BRAND_NOT_AUTHORISED: 'Brand no longer authorised',
+  // v1.5.0 Feature 12 (delivery creatives): used-vehicle brand outside stock, dealer name missing from the profile.
+  BRAND_NOT_IN_STOCK: 'Brand not in your stock',
+  DEALER_NAME_MISSING: 'Dealer name missing',
 } as const;
 export type VideoBlockedReason = keyof typeof videoBlockedReason;
 /** v1.5.0 Feature 8 ConsentPill tone (a `Pill` tone) per lead consent state (00-design-library.md §9). */

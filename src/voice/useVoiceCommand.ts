@@ -36,6 +36,7 @@ import { decideOtpTurn, ESIGN_VERIFY_TEXT, otpMaskFor, otpOfflineCommand, planOt
 import { voiceDraft } from './voiceDraft';
 import { answerLeadsQuery, getLeadsVoiceContext, LEADS_ROUTE, leadsLocalCommand, leadsQueryFor, parseLeadsQuery } from './leadsVoice';
 import { alertsLocalCommand, alertsQueryFor, answerAlertsQuery, getAlertsVoiceContext, parseAlertsQuery } from './alertsVoice';
+import { deliveryLocalCommand, deliveryTarget, deliveryVoiceSignedIn, parseDeliveryQuery } from './deliveryVoice';
 import { answerPayoutQuery, getPayoutVoiceContext, parsePayoutQuery, payoutLocalCommand, payoutQueryFor, PAYOUTS_ROUTE } from './payoutVoice';
 import { answerMoneyQuery, getMifVoiceContext, mifLocalCommand, moneyQueryFor, MIF_ROUTE, parseMoneyQuery, type MoneyQuery } from './moneyVoice';
 import {
@@ -815,6 +816,12 @@ export function useVoiceCommand({ readOut }: {
       const lq = parseLeadsQuery(text);
       if (lq) { voiceMetrics.tag(t.metric, { note: 'leads:local' }); deliver(id, leadsLocalCommand(text, lq), { path: via === 'typed' ? 'device+text' : 'device', matcher: 'keyword' }); return; }
     }
+    // v1.5.0 delivery creatives ("photo lo", "meri videos dikhao", "Ramesh ka video", "post karo"): on the phone at once.
+    if (!t.otp) {
+      const dq = parseDeliveryQuery(text);
+      const dt = dq ? deliveryTarget(dq, ctx.screen, deliveryVoiceSignedIn()) : null;
+      if (dt) { voiceMetrics.tag(t.metric, { note: 'delivery:local' }); deliver(id, deliveryLocalCommand(text, dt), { path: via === 'typed' ? 'device+text' : 'device', matcher: 'keyword' }); return; }
+    }
     // v1.4.8 payout statement: decided on the phone at once (before Money in flight: "short payment kahan hai").
     if (!t.otp) {
       const pq = parsePayoutQuery(text, ctx.screen === PAYOUTS_ROUTE);
@@ -928,6 +935,7 @@ export function useVoiceCommand({ readOut }: {
     const matcherConf = conf ?? 0.8;
     // v1.4.6: a Money-in-flight question is read on the phone (handleText) — never held by the gate or lost offline.
     if (!t.otp && parseLeadsQuery(text)) { t.gate = 'done'; void handleText(id, text, matcherConf, 'device'); startCheck(id); return; }
+    if (!t.otp && (() => { const dq = parseDeliveryQuery(text); return !!dq && !!deliveryTarget(dq, t.ctx.screen, deliveryVoiceSignedIn()); })()) { t.gate = 'done'; void handleText(id, text, matcherConf, 'device'); startCheck(id); return; }
     if (!t.otp && parsePayoutQuery(text, t.ctx.screen === PAYOUTS_ROUTE)) { t.gate = 'done'; void handleText(id, text, matcherConf, 'device'); startCheck(id); return; }
     if (!t.otp && parseAlertsQuery(text)) { t.gate = 'done'; void handleText(id, text, matcherConf, 'device'); startCheck(id); return; }
     if (!t.otp && (parseStatusQuery(text) || (statusUi.clarifyOpen() && chooseClarify(text, statusUi.clarifyOpen()!.options)))) { t.gate = 'done'; void handleText(id, text, matcherConf, 'device'); startCheck(id); return; }

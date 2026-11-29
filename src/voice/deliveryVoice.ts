@@ -1,0 +1,103 @@
+/**
+ * v1.5.0 Feature 12 — delivery creatives by voice (spec 12-delivery-videos.md (f)). Pure (no React Native): unit-tested
+ * in Node (voice/__tests__/deliveryVoice.test.ts). Decided on the phone (useVoiceCommand.handleText), like alerts.
+ *
+ *   "consent sunao"                         → Listen (SearchMobile, OTP step only). The consent TICK is never set by voice.
+ *   "photo lo" / "delivery photo lo"        → DeliveryPhoto: take the shot (opens the camera from Docs / anywhere for "delivery photo")
+ *   "dobara lo" / "photo theek hai"         → Retake / Use photo (camera review)
+ *   "naam sirf pehla" / "naam ke saath initial" / "pura naam" → Name shown (review step; full only if consent allows)
+ *   "banner banao" / "poster print karo"    → Format Banner (review) / PrintExportSheet (banner player)
+ *   "meri videos dikhao"                    → My creatives (anywhere)
+ *   "Ramesh ka video"                       → that customer's creative (anywhere)
+ *   "post karo" / "share karo" / "download karo" → player actions (post asks a spoken "yes")
+ *
+ * The phrase becomes a navigate command with filter `dv_<kind>`; the target screen reads it from the voice draft.
+ */
+import { parseResponse } from './sttClient';
+import type { CommandResponse } from './types';
+import { mifNorm } from './moneyVoice';
+
+export type DeliveryVoiceKind =
+  | 'listen' | 'shoot' | 'retake' | 'use' | 'nameFirst' | 'nameInitial' | 'nameFull' | 'banner' | 'print'
+  | 'myCreatives' | 'post' | 'share' | 'download' | 'openVideo';
+export interface DeliveryVoiceQuery { kind: DeliveryVoiceKind; name?: string; delivery?: boolean }
+
+const KARO = '(?:karo|kar do|kardo|kijiye|karna|kariye|please)';
+const PHOTO = '(?:photo|foto|fotu|photu|pic|picture)';
+const VIDEO = '(?:video|videos|vidio|creative|creatives|banner|reel)';
+const RULES: [DeliveryVoiceKind, RegExp][] = [
+  ['listen', /\b(?:consent|sahmati|permission) (?:sunao|suna do|sunaiye|padh ke sunao|padho|bolo)\b|\b(?:read|play) (?:the )?consent\b/],
+  ['retake', new RegExp(`\\b(?:dobara|phir se|fir se|again|retake)(?: ${PHOTO})? (?:lo|le lo|lijiye|khicho|khincho)\\b|\\bretake(?: ${PHOTO})?\\b|\\b${PHOTO} dobara\\b`)],
+  ['use', new RegExp(`\\b${PHOTO} (?:theek|thik|thik|sahi|ok|okay|achhi|acchi) (?:hai|he|h)\\b|\\buse (?:this )?${PHOTO}\\b|\\b${PHOTO} use ${KARO}\\b|^use ${KARO}$`)],
+  ['shoot', new RegExp(`\\b(?:delivery )?${PHOTO} (?:lo|le lo|lijiye|khicho|khincho|kheecho|click ${KARO}|nikalo)\\b|\\b(?:take|click|capture)(?: the| a)? (?:delivery )?${PHOTO}\\b`)],
+  ['nameFirst', /\b(?:naam sirf pehla|sirf pehla naam|pehla naam sirf|only first name|first name only|naam sirf first)\b/],
+  ['nameInitial', /\b(?:naam ke saath initial|initial ke saath|initial wala|naam aur initial|first name (?:and|with|plus) initial)\b/],
+  ['nameFull', /\b(?:pura naam|poora naam|full name)(?: (?:dikhao|lagao|show))?\b/],
+  ['print', new RegExp(`\\b(?:poster )?print ${KARO}\\b|\\b(?:a3|a4|a5) print\\b|\\bprint (?:the )?poster\\b`)],
+  ['banner', new RegExp(`\\bbanner (?:banao|bana do|banaiye|chahiye)\\b|\\bmake (?:a )?banner\\b`)],
+  ['myCreatives', new RegExp(`\\b(?:meri|mere|my|sab|saari|sari)(?: delivery)? ${VIDEO}(?: (?:dikhao|dikha do|kholo|batao|show))?\\b|\\b(?:show|open) (?:my )?${VIDEO}\\b`)],
+  ['post', new RegExp(`\\b(?:instagram (?:pe|par|par bhi|on) )?post ${KARO}\\b|\\bpost (?:it )?(?:to|on) instagram\\b|\\binstagram (?:pe|par) (?:daalo|dalo|daal do)\\b`)],
+  ['share', new RegExp(`\\bshare ${KARO}\\b|^share(?: it)?$`)],
+  ['download', new RegExp(`\\bdownload ${KARO}\\b|\\bsave ${KARO}\\b|^download(?: it)?$`)],
+];
+const OPEN_RE = new RegExp(`^(?:open |show )?([a-z]{3,20})(?: [a-z]\\.?)? (?:ka|ki|ke|s) ${VIDEO}(?: (?:dikhao|kholo|chalao|open))?$`);
+const STOP_NAMES = new Set(['meri', 'mere', 'my', 'sab', 'saari', 'sari', 'delivery', 'offer', 'festive', 'naya', 'nayi', 'is', 'us', 'the', 'aaj']);
+
+/** A delivery-creative phrase; null when it is not one. Short commands only (≤ 8 words). */
+export function parseDeliveryQuery(text: string): DeliveryVoiceQuery | null {
+  const n = mifNorm(text);
+  if (!n || n.split(' ').length > 8) return null;
+  for (const [kind, re] of RULES) if (re.test(n)) return kind === 'shoot' ? { kind, delivery: /\bdelivery\b/.test(n) } : { kind };
+  const m = OPEN_RE.exec(n);
+  if (m && !STOP_NAMES.has(m[1]!)) return { kind: 'openVideo', name: m[1]![0]!.toUpperCase() + m[1]!.slice(1) };
+  return null;
+}
+
+/** Where each phrase may act: the screen it needs (null = anywhere), and where it navigates. */
+const SCOPE: Record<DeliveryVoiceKind, { on: readonly string[] | null; to: string }> = {
+  listen: { on: ['SearchMobile'], to: 'SearchMobile' },
+  shoot: { on: ['DeliveryPhoto', 'Docs'], to: 'DeliveryPhoto' },
+  retake: { on: ['DeliveryPhoto'], to: 'DeliveryPhoto' },
+  use: { on: ['DeliveryPhoto'], to: 'DeliveryPhoto' },
+  nameFirst: { on: ['DeliveryCreative'], to: 'DeliveryCreative' },
+  nameInitial: { on: ['DeliveryCreative'], to: 'DeliveryCreative' },
+  nameFull: { on: ['DeliveryCreative'], to: 'DeliveryCreative' },
+  banner: { on: ['DeliveryCreative', 'VideoPlayer'], to: 'DeliveryCreative' },
+  print: { on: ['VideoPlayer'], to: 'VideoPlayer' },
+  myCreatives: { on: null, to: 'MyCreatives' },
+  post: { on: ['VideoPlayer'], to: 'VideoPlayer' },
+  share: { on: ['VideoPlayer'], to: 'VideoPlayer' },
+  download: { on: ['VideoPlayer'], to: 'VideoPlayer' },
+  openVideo: { on: null, to: 'VideoPlayer' },
+};
+
+/** The navigate target for a phrase on this screen, or null (the phrase is left to the other voice paths). */
+export function deliveryTarget(q: DeliveryVoiceQuery, screen: string | undefined, signedIn = true): { route: string; filter: string; name?: string } | null {
+  if (!signedIn) return null;
+  const sc = SCOPE[q.kind];
+  // "delivery photo lo" opens the camera from any journey screen; plain "photo lo" only on Docs / the camera.
+  const anywhere = sc.on === null || (q.kind === 'shoot' && q.delivery);
+  if (!anywhere && !sc.on!.includes(screen ?? '')) return null;
+  return { route: sc.to, filter: `dv_${q.kind}`, ...(q.name ? { name: q.name } : {}) };
+}
+
+export const DELIVERY_REPLY: Record<DeliveryVoiceKind, string> = {
+  listen: 'Consent padh ke suna rahe hain.', shoot: 'Photo le rahe hain.', retake: 'Dobara photo lijiye.', use: 'Photo use kar rahe hain.',
+  nameFirst: 'Sirf pehla naam.', nameInitial: 'Naam ke saath initial.', nameFull: 'Pura naam.', banner: 'Banner.', print: 'Print.',
+  myCreatives: 'Aapke creatives.', post: 'Post karne ke liye haan boliye.', share: 'Share kar rahe hain.', download: 'Download kar rahe hain.', openVideo: 'Video khol rahe hain.',
+};
+
+/** The phone's own reading as a command (same shape the server sends). */
+export function deliveryLocalCommand(text: string, t: { route: string; filter: string; name?: string }): CommandResponse {
+  return parseResponse({
+    transcript: text, confidence: 1, intent: 'DELIVERY_CREATIVE', score: 1, matchedPhrase: null, status: 'ok', engine: 'device', method: 'keyword',
+    action: { type: 'navigate', route: t.route, filter: t.filter, ...(t.name ? { customerName: t.name } : {}) },
+    ...(t.name ? { slots: { customerName: t.name } } : {}),
+    confidenceBand: 'auto', autoExecute: true, autoReason: 'delivery_local',
+  });
+}
+
+/* ---------------- Live context (set by RootNavigator) ---------------- */
+let signedIn: () => boolean = () => false;
+export function setDeliveryVoiceSource(fn: () => boolean): void { signedIn = fn; }
+export const deliveryVoiceSignedIn = (): boolean => signedIn();

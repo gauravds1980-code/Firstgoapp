@@ -75,6 +75,9 @@ export const SCREEN_SHORT = {
   MyCreatives: null,
   VideoPlayer: null,
   DealerBranding: null,
+  // v1.5.0 Feature 12: the delivery photo sits under the Documents short; the review step has none yet.
+  DeliveryPhoto: 'docs-disbursal',
+  DeliveryCreative: null,
   // The tutorials screen and the shorts feed themselves have nothing to offer.
   Help: null,
   ShortsFeed: null,

@@ -7,6 +7,7 @@ import { BarcodeScanningResult, CameraView, useCameraPermissions } from 'expo-ca
 import { Button, Icon, PressableScale, Text } from '../components/ui';
 import { PRODUCTS } from '../config/products';
 import { offers } from '../services';
+import { startQrDelivery } from '../state/deliveryStore';
 import { useApp } from '../state/AppState';
 import { colors, radius, space, touch } from '../theme/tokens';
 import { haptic } from '../utils/haptics';
@@ -31,7 +32,7 @@ export default function ScanQrScreen() {
   const focused = useIsFocused();
   const insets = useSafeAreaInsets();
   const route = useRoute().name;
-  const { product, condition, startJourney } = useApp();
+  const { product, condition, startJourney, session } = useApp();
   const [perm, requestPerm] = useCameraPermissions();
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
@@ -61,6 +62,7 @@ export default function ScanQrScreen() {
     if (r.ok) {
       // v1.2.8: celebrate the pre-approved offer (~1.6 s, automatic), then Vehicle & EMI. Replacing the scanner
       // means back from Asset goes Home, not into the camera; OfferReveal owns the haptics.
+      startQrDelivery(session, r.data.loanApplicationNumber); // v1.5.0: no OTP screen → no delivery consent
       startJourney(r.data); nav.dispatch(StackActions.replace('OfferReveal')); setTimeout(() => { locked.current = false; }, 800); return;
     }
     haptic.error(); setErr(r.message); reportValidationError('ScanQr');

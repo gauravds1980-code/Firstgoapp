@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { View } from 'react-native';
 import { RouteProp, useNavigation, useRoute } from '@react-navigation/native';
 import { JourneyScreen } from '../components/Screen';
@@ -11,10 +11,14 @@ import { ackId, actionGate, modelById, PRINT_SIZES, type Creative, type Creative
 import { useApp } from '../state/AppState';
 import { useAlertPrefs } from '../state/stores';
 import { logLedger, todayIso, useCreativeDealer, useCreatives } from '../state/creativesStore';
+import { useDelivery } from '../state/deliveryStore';
+import { isDeliveryCreativeId, mergedCreatives } from '../services/deliveryLibrary';
 
 /**
  * v1.5.0 Feature 4 — My creatives (boom://creatives): every video, banner and print file. Status chips with counts, a
  * format filter, CreativeCard rows. Video and banner rows open the Player; print rows open the PrintExportSheet.
+ * Feature 12: delivery videos, banners and posters (delivery store) sit in the same list and open the Player, which
+ * runs their consent gate. Voice opens a row with "Ramesh ka video" (deliveryVoice.ts → VideoPlayer by name).
  */
 export default function MyCreativesScreen() {
   const nav = useNavigation();
@@ -22,15 +26,20 @@ export default function MyCreativesScreen() {
   const { session } = useApp();
   const dealerId = session?.dealerId ?? 'anon';
   const dealer = useCreativeDealer(session?.mobile, dealerId);
-  const list = useCreatives(session?.mobile, dealerId);
+  const library = useCreatives(session?.mobile, dealerId);
+  const delivery = useDelivery(session);
+  const list = useMemo(() => mergedCreatives(library, delivery), [library, delivery]);
   const today = useMemo(todayIso, []);
   const [filter, setFilter] = useState<CreativeFilter>(params?.filter ?? 'all');
+  // A fresh open (Home card, voice) with a filter applies it even when this screen is already on the stack.
+  useEffect(() => { if (params?.filter) setFilter(params.filter); }, [params?.at]); // eslint-disable-line react-hooks/exhaustive-deps
   const [format, setFormat] = useState<'all' | CreativeFormat>('all');
   const [print, setPrint] = useState<Creative | null>(null);
   const prefs = useAlertPrefs(dealerId);
   const toast = useToast();
   const pushOff = !prefs.push;
-  const open = (c: Creative) => (c.format === 'print' ? setPrint(c) : nav.navigate('VideoPlayer', { id: c.id }));
+  const open = (c: Creative) => (c.format === 'print' && !isDeliveryCreativeId(delivery, c.id) ? setPrint(c) : nav.navigate('VideoPlayer', { id: c.id, at: Date.now() }));
+  const withdrawal = delivery.alerts[0];
   const printModels = (print?.vehicles ?? []).map(modelById).filter((m): m is VehicleModel => !!m);
   const gate = print ? actionGate(print, today, dealer) : { ok: true as const };
   const out = (how: 'downloaded' | 'shared', size: string, file: string) => {
@@ -44,6 +53,7 @@ export default function MyCreativesScreen() {
       footer={<Button label="Make offer video" icon="plus" onPress={() => nav.navigate('OfferVideo', { at: Date.now() })} />}>
       <View style={{ flexDirection: 'row' }}><ExampleTag /></View>
       {pushOff ? <Banner tone="info" icon="bell-outline" title="Turn on video alerts in Notification settings" body="The list here always updates. A push needs a development build." /> : null}
+      {withdrawal ? <Banner tone="warning" icon="account-cancel" title={withdrawal.title} body="Posts on Instagram, files shared on WhatsApp and printed posters cannot be pulled back by us." /> : null}
       <MyCreativesList list={list} dealer={dealer} today={today} filter={filter} onFilter={setFilter} format={format} onFormat={setFormat} onOpen={open}
         onMake={() => nav.navigate('OfferVideo', { at: Date.now() })} />
       <PrintExportSheet visible={!!print} title={print?.title ?? ''} vehicles={printModels} offerEnds={print?.offerEnds} initial={{ size: print?.printSize, file: print?.printFile }}

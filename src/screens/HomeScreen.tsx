@@ -39,6 +39,9 @@ import { inFlightRowModel } from './MoneyInFlightScreen';
 import { LeadRow } from '../components/library';
 import { applyLeadFilter, homeHero, leadsFor, leadTotals, sortLeads, viewOf } from '../services/upgradeLeads';
 import { useLeadsLocal } from '../state/stores';
+import { useDelivery } from '../state/deliveryStore';
+import { readyAlertTitle } from '../services/deliveryCreatives';
+import { mergedCreatives } from '../services/deliveryLibrary';
 
 type HomeData = Awaited<ReturnType<typeof fetchDealerHome>>;
 
@@ -89,7 +92,10 @@ export default function HomeScreen() {
   const sec = useSectionTracker<'start' | 'today' | 'money' | 'creatives' | 'leads' | 'loans' | 'actions' | 'payouts'>('start');
   // v1.5.0 Creatives (feature 4): ready-to-post count, newest ready alert, two preview rows. Shown to every dealer.
   const crDealer = useCreativeDealer(session?.mobile, dealerId);
-  const creatives = useCreatives(session?.mobile, dealerId);
+  // v1.5.0 Feature 12: delivery videos, banners and posters join the same card (one list, newest first).
+  const libraryCreatives = useCreatives(session?.mobile, dealerId);
+  const delivery = useDelivery(session);
+  const creatives = React.useMemo(() => mergedCreatives(libraryCreatives, delivery), [libraryCreatives, delivery]);
   const crToday = React.useMemo(todayIso, []);
   const crSum = React.useMemo(() => creativesSummary(creatives, crToday, crDealer), [creatives, crToday, crDealer]);
   // v1.4.6 Money in flight (gated: never for new-two-wheeler-only dealers). Where it is on, today's LOAN credits live on
@@ -309,15 +315,15 @@ export default function HomeScreen() {
 
         {/* v1.5.0 Creatives — after Today and Money in flight (spec 04 (b)). */}
         <View onLayout={sec.at('creatives')}>
-          <HomeSummaryCard overline="Creatives" onPress={() => nav.navigate('MyCreatives', crSum.readyJobs ? { filter: 'ready' } : undefined)} onViewAll={() => nav.navigate('MyCreatives')}
+          <HomeSummaryCard overline="Creatives" onPress={() => nav.navigate('MyCreatives', { filter: crSum.readyJobs ? 'ready' : 'all', at: Date.now() })} onViewAll={() => nav.navigate('MyCreatives', { filter: 'all', at: Date.now() })}
             empty={creatives.length ? undefined : 'Make your first offer video'}
             hero={`${crSum.readyJobs} ready to post`}
             lines={crSum.blocked ? [{ text: `${crSum.blocked} blocked`, tone: 'calm' }] : [{ text: 'Offer videos, banners and print', tone: 'calm' }]}
-            alert={crSum.newestReady ? <AlertCard tone="success" icon="movie-check-outline" title={`Your ${crSum.newestReady.title} ${crSum.newestReady.format === 'banner' ? 'banner' : 'video'} is ready`} onPress={() => nav.navigate('VideoPlayer', { id: crSum.newestReady!.id })} /> : undefined}
+            alert={crSum.newestReady ? <AlertCard tone="success" icon="movie-check-outline" title={(() => { const dv = delivery.creatives.find((x) => x.id === crSum.newestReady!.id); return dv ? readyAlertTitle(delivery, dv) : `Your ${crSum.newestReady.title} ${crSum.newestReady.format === 'banner' ? 'banner' : 'video'} is ready`; })()} onPress={() => nav.navigate('VideoPlayer', { id: crSum.newestReady!.id, at: Date.now() })} /> : undefined}
             rows={<>
               {creatives.filter((c) => c.format !== 'print').slice(0, 2).map((c, i, arr) => {
                 const st = effectiveStatus(c, crToday, crDealer); const ends = st.status === 'ready' ? endsInLabel(c, crToday) : null;
-                return <CreativeCard key={c.id} c={c} status={st.status} reason={st.reason} extraPill={ends ? { label: ends, tone: 'warning' } : null} onPress={() => nav.navigate('VideoPlayer', { id: c.id })} last={i === arr.length - 1} />;
+                return <CreativeCard key={c.id} c={c} status={st.status} reason={st.reason} extraPill={ends ? { label: ends, tone: 'warning' } : null} onPress={() => nav.navigate('VideoPlayer', { id: c.id, at: Date.now() })} last={i === arr.length - 1} />;
               })}
               <Button label="Make offer video" variant="secondary" icon="plus" onPress={() => nav.navigate('OfferVideo', { at: Date.now() })} />
             </>} />

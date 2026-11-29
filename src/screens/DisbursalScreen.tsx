@@ -12,6 +12,9 @@ import { Button, Card, Icon, IconName, PressableScale, Text } from '../component
 import { Milestone, useApp } from '../state/AppState';
 import { colors, radius, space, touch } from '../theme/tokens';
 import { charges, fmtDuration, inr } from '../utils/finance';
+import { AlertCard } from '../components/library';
+import { useDelivery } from '../state/deliveryStore';
+import { disbursalCard } from '../services/deliveryCreatives';
 
 const STEPS: { key: Milestone; label: string; icon: IconName }[] = [
   { key: 'offer', label: 'Offer', icon: 'tag-check-outline' },
@@ -45,6 +48,9 @@ export default function DisbursalScreen() {
   const [cardW, setCardW] = useState(320);
   const sec = useSectionTracker<'receipt' | 'timeline'>('receipt');
   const utrToast = useToast();
+  // v1.5.0 Feature 12: the delivery creative's state for this loan. The journey is never held up by it.
+  const delivery = useDelivery(session);
+  const dv = disbursalCard(delivery, journey.offer.loanApplicationNumber);
 
   return (
     <JourneyScreen step="disbursal" assistant="disbursal" showTerms={false} onScroll={sec.onScroll} toast={utrToast.toast?.text} toastTone={utrToast.toast?.tone} footer={
@@ -53,6 +59,11 @@ export default function DisbursalScreen() {
         <Button label="View all applications" variant="ghost" onPress={() => nav.navigate('QuickList', { kind: 'loans' })} />
       </View>}>
       <DisbursalHero totalSec={totalSec} />
+      {dv ? (
+        <AlertCard tone={dv.tone} title={dv.title.split('. ')[0]!.replace(/\.$/, '')} caption={dv.title.split('. ').slice(1).join('. ') || undefined} icon={dv.tone === 'warning' ? 'camera-off' : 'movie-open-play'}
+          onPress={dv.tone === 'success' && dv.creativeId ? () => nav.navigate('VideoPlayer', { id: dv.creativeId, at: Date.now() })
+            : dv.tone === 'info' && !dv.creativeId ? () => nav.navigate('DeliveryCreative', { loanId: journey.offer.loanApplicationNumber }) : undefined} />
+      ) : null}
       <Animated.View entering={reduce ? undefined : FadeInUp.delay(500).springify().damping(16)}>
         {/* The time is in the hero timer above, so the sentence does not repeat it. */}
         <Text variant="body" color={colors.textSecondary} style={{ textAlign: 'center' }}>

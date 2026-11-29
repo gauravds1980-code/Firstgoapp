@@ -14,6 +14,10 @@ import { addCreatives, logLedger, patchCreative, recordAck, setIgState, todayIso
 import { creativeTone, VIDEO_STATUS_LABEL, videoStatusTone } from '../theme/library';
 import { effectiveStatus } from '../services/creatives';
 import { gutter, space, touch } from '../theme/tokens';
+import { useDelivery } from '../state/deliveryStore';
+import { isDeliveryCreativeId } from '../services/deliveryLibrary';
+import { useVoiceDraft } from '../voice/voiceDraft';
+import { DeliveryPlayer } from './DeliveryPlayer';
 
 const DURATION = 20;
 const mmss = (t: number) => `0:${String(Math.floor(t)).padStart(2, '0')}`;
@@ -25,8 +29,24 @@ const mmss = (t: number) => `0:${String(Math.floor(t)).padStart(2, '0')}`;
  * saves; Print… opens PrintExportSheet. Every Post, Share and Download writes a ledger row. DEMO: the scenes are drawn
  * live from the template on the phone (the real MP4 / JPEG comes from the server render); Download and Instagram are
  * simulated.
+ *
+ * v1.5.0 Feature 12: a delivery creative id (or no id) renders DeliveryPlayer instead — same VideoActionBar, publish and
+ * print sheets, with the delivery consent gate and ledger.
  */
 export default function VideoPlayerScreen() {
+  const { params } = useRoute<RouteProp<RootStackParamList, 'VideoPlayer'>>();
+  const { session } = useApp();
+  const delivery = useDelivery(session);
+  const draft = useVoiceDraft();
+  // "Ramesh ka video" while an offer creative is open: the delivery player takes over and resolves the name.
+  const [spoken, setSpoken] = useState(false);
+  useEffect(() => { setSpoken(false); }, [params?.at]);
+  useEffect(() => { if (draft?.filter === 'dv_openVideo') setSpoken(true); }, [draft]);
+  return spoken || !params?.id || isDeliveryCreativeId(delivery, params.id) ? <DeliveryPlayer /> : <OfferPlayer />;
+}
+
+/** Feature 4 player (offer and festive creatives, creatives store). */
+function OfferPlayer() {
   const nav = useNavigation();
   const { params } = useRoute<RouteProp<RootStackParamList, 'VideoPlayer'>>();
   const { session } = useApp();
@@ -34,7 +54,7 @@ export default function VideoPlayerScreen() {
   const dealer = useCreativeDealer(session?.mobile, dealerId);
   const list = useCreatives(session?.mobile, dealerId);
   const st = useCreativesState(dealerId);
-  const c = list.find((x) => x.id === params.id);
+  const c = list.find((x) => x.id === params?.id);
   const today = useMemo(todayIso, []);
   const insets = useSafeAreaInsets();
   const { width, height } = useWindowDimensions();

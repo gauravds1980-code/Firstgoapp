@@ -8,8 +8,10 @@ import { maskOtp, planTarget, safeTranscript, sheetSlotsFor, slotsForSelect, slo
 const NAVIGABLE = new Set<keyof RootStackParamList>([
   'Home', 'Profile', 'ScanQr', 'SearchMobile', 'Offer', 'Asset', 'FaceKyc', 'Mandate', 'Esign', 'Docs',
   'Payouts', 'Portfolio', 'Cases', 'RcPendency', 'TaInf', 'Help',
+  // v1.5.0 Feature 12 (deliveryVoice.ts): every param is optional.
+  'DeliveryPhoto', 'DeliveryCreative', 'MyCreatives', 'VideoPlayer',
 ]);
-type NavigableRoute = Exclude<keyof RootStackParamList, 'DealerLogin' | 'DealerOtp' | 'QuickList' | 'Disbursal' | 'ComingSoon' | 'VideoPlayer'>;
+type NavigableRoute = Exclude<keyof RootStackParamList, 'DealerLogin' | 'DealerOtp' | 'QuickList' | 'Disbursal' | 'ComingSoon'>;
 
 const isNavigable = (r: string): r is NavigableRoute => NAVIGABLE.has(r as keyof RootStackParamList);
 

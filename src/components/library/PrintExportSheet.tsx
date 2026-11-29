@@ -5,17 +5,21 @@ import { Chip } from '../business';
 import { Banner, Button, Icon, PressableScale, Text } from '../ui';
 import { creativeTone } from '../../theme/library';
 import { colors, space, touch } from '../../theme/tokens';
-import { fmtDay, PRINT_SIZES, printCheckLine, printGate, type PrintSizeId, type VehicleModel } from '../../services/creatives';
+import { fmtDay, PRINT_SIZES, printCheckLine as vehicleCheckLine, printGate as vehicleGate, type PrintSizeId, type VehicleModel } from '../../services/creatives';
 
 /**
  * Design library §7 PrintExportSheet: paper size chips (A5 · A4 · A3 · 18 × 24 in, a size failing the 300 dpi gate is
  * disabled with the reason), file (print-ready PDF/X-4 or 300 dpi JPEG), the check line, the lock line. Footer: gold
  * Download, secondary Share. Never offered to Instagram. Printed copies cannot be recalled, so the end date is stated.
  */
-export function PrintExportSheet({ visible, title, vehicles, offerEnds, initial, blockedReason, onClose, onDownload, onShare }: {
+export function PrintExportSheet({ visible, title, vehicles, offerEnds, initial, blockedReason, onClose, onDownload, onShare, sizeGate, checkLine }: {
   visible: boolean; title: string; vehicles: VehicleModel[]; offerEnds?: string; initial?: { size?: PrintSizeId; file?: 'pdf' | 'jpeg' }; blockedReason?: string;
   onClose: () => void; onDownload: (size: PrintSizeId, file: 'pdf' | 'jpeg') => void; onShare: (size: PrintSizeId, file: 'pdf' | 'jpeg') => void;
+  /** Feature 12: the 300 dpi gate from the live photo instead of the vehicle images (and its check line). */
+  sizeGate?: (size: PrintSizeId) => { ok: boolean; reason?: string }; checkLine?: (size: PrintSizeId) => string;
 }) {
+  const printGate = (v: VehicleModel[], size: PrintSizeId) => (sizeGate ? sizeGate(size) : vehicleGate(v, size));
+  const printCheckLine = (v: VehicleModel[], size: PrintSizeId) => (checkLine ? checkLine(size) : vehicleCheckLine(v, size));
   const firstOk = PRINT_SIZES.find((p) => printGate(vehicles, p.id).ok)?.id;
   const [size, setSize] = useState<PrintSizeId | undefined>(initial?.size ?? firstOk);
   const [file, setFile] = useState<'pdf' | 'jpeg'>(initial?.file ?? 'pdf');
@@ -45,7 +49,7 @@ export function PrintExportSheet({ visible, title, vehicles, offerEnds, initial,
           );
         })}
       </View>
-      {PRINT_SIZES.filter((p) => !printGate(vehicles, p.id).ok).slice(0, 1).map((p) => <Text key={p.id} variant="caption" color={colors.textSecondary}>{printGate(vehicles, p.id).reason}{p.id !== '18x24' ? ' and larger' : ''}. Production uses high-resolution studio images from the OEM.</Text>)}
+      {PRINT_SIZES.filter((p) => !printGate(vehicles, p.id).ok).slice(0, 1).map((p) => <Text key={p.id} variant="caption" color={colors.textSecondary}>{printGate(vehicles, p.id).reason}{p.id !== '18x24' ? ' and larger' : ''}.{sizeGate ? '' : ' Production uses high-resolution studio images from the OEM.'}</Text>)}
       <Text variant="overline" color={colors.textSecondary}>FILE</Text>
       {fileRow('pdf', 'Print-ready PDF', 'PDF/X-4 · CMYK · 300 dpi · 3 mm bleed · crop marks')}
       {fileRow('jpeg', 'JPEG, 300 dpi', 'RGB · trim size')}
