@@ -2,15 +2,15 @@
 
 Dealer first go app.
 
-**Current version: v1.5.1** (versionCode 28, ios.buildNumber 28). [Release](https://github.com/gauravds1980-code/Firstgoapp/releases/tag/v1.5.1). No new Android APK has been built for v1.5.1; the latest signed APK is [v1.4.5](https://github.com/gauravds1980-code/Firstgoapp/releases/tag/v1.4.5).
+**Current version: v1.5.1** (versionCode 28, ios.buildNumber 28). [Release](https://github.com/gauravds1980-code/Firstgoapp/releases/tag/v1.5.1) · [APK](https://github.com/gauravds1980-code/Firstgoapp/releases/download/v1.5.1/FIRSTgo-v1.5.1.apk).
 
 FIRSTgo is the IDFC FIRST Bank dealer-side vehicle loan origination prototype for the bank's wheels business (two-wheeler, car and commercial vehicle). Dealers log in, pull a pre-qualified offer (scan the customer’s QR or search by mobile), and walk a new-vehicle journey through KYC, mandate, agreement, and disbursal. All data is mock. There are no real bank APIs — the integrations in `src/services/` are typed stubs.
 
 ## Download the Android APK
 
-Latest signed APK: [FIRSTgo v1.4.5 release](https://github.com/gauravds1980-code/Firstgoapp/releases/tag/v1.4.5) · [FIRSTgo-v1.4.5.apk](https://github.com/gauravds1980-code/Firstgoapp/releases/download/v1.4.5/FIRSTgo-v1.4.5.apk) (arm64, v1.4.5, versionCode 22). v1.5.1 ([release](https://github.com/gauravds1980-code/Firstgoapp/releases/tag/v1.5.1)) is source + Metro only; no new APK.
+Latest signed APK: [FIRSTgo v1.5.1 release](https://github.com/gauravds1980-code/Firstgoapp/releases/tag/v1.5.1) · [FIRSTgo-v1.5.1.apk](https://github.com/gauravds1980-code/Firstgoapp/releases/download/v1.5.1/FIRSTgo-v1.5.1.apk) (arm64, v1.5.1, versionCode 28).
 
-Direct link: https://github.com/gauravds1980-code/Firstgoapp/raw/main/releases/FIRSTgo-v1.4.5.apk
+Direct link: https://github.com/gauravds1980-code/Firstgoapp/releases/download/v1.5.1/FIRSTgo-v1.5.1.apk
 
 What's new in v1.5.1:
 
