@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { View } from 'react-native';
 import { RouteProp, useIsFocused, useNavigation, useRoute } from '@react-navigation/native';
 import { HeaderCircleButton, JourneyScreen } from '../components/Screen';
-import { Chip, ExampleTag } from '../components/business';
+import { Chip, ExampleTag, ChipRow } from '../components/business';
 import { Button, Card, EmptyState, PressableScale, Text } from '../components/ui';
 import { useToast } from '../components/Toast';
 import { useSectionTracker } from '../components/assistant/zippySection';
@@ -106,9 +106,9 @@ export default function AlertsScreen() {
         <ExampleTag />
       </View>
 
-      <ZippyAvoid style={{ flexDirection: 'row', gap: space.xs, flexWrap: 'wrap' }}>
+      <ChipRow>
         {filters.map((f) => <Chip key={f.id} label={f.label} count={String(counts[f.id])} on={filter === f.id} onPress={() => setFilter(f.id)} />)}
-      </ZippyAvoid>
+      </ChipRow>
 
       {events.length === 0 ? (
         <Card>

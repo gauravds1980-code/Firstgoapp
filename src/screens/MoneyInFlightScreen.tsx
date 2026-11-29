@@ -3,7 +3,7 @@ import { RefreshControl, View } from 'react-native';
 import { RouteProp, useFocusEffect, useIsFocused, useNavigation, useRoute } from '@react-navigation/native';
 import { JourneyScreen } from '../components/Screen';
 import { Sheet } from '../components/Sheet';
-import { Chip, ExampleTag, inrShort, StatCard } from '../components/business';
+import { Chip, ExampleTag, inrShort, StatCard, ChipRow } from '../components/business';
 import { Banner, Button, Card, EmptyState, PressableScale, ReadOnlyRow, Text } from '../components/ui';
 import { copyUtr, useToast } from '../components/Toast';
 import { useSectionTracker, useZippyPending } from '../components/assistant/zippySection';
@@ -214,11 +214,11 @@ export default function MoneyInFlightScreen() {
 
       <View style={{ gap: space.sm }}>
         <SearchBar value={query} onChange={setQuery} />
-        <ZippyAvoid style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.xs }}>
+        <ChipRow>
           {MIF_FILTERS.map((c) => (
             <Chip key={c.id} label={c.label} count={String(counts[c.id])} on={filter === c.id} onPress={() => { haptic.select(); setFilter(c.id); }} />
           ))}
-        </ZippyAvoid>
+        </ChipRow>
       </View>
 
       <Card style={{ padding: 0 }}>

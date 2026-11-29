@@ -2,7 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { View } from 'react-native';
 import { JourneyScreen } from '../components/Screen';
 import { ZippyAvoid } from '../components/assistant/zippyAvoid';
-import { Chip, DateFilterBar, ExampleTag, inrShort, StatCard } from '../components/business';
+import { Chip, DateFilterBar, ExampleTag, inrShort, StatCard, ChipRow } from '../components/business';
 import { Card, EmptyState, Pill, PressableScale, Text } from '../components/ui';
 import { CaseDetailSheet, useCaseRows } from '../components/CaseDetailSheet';
 import { IconWell } from '../components/phosphor';
@@ -60,10 +60,10 @@ export default function PortfolioScreen() {
         ))}
       </Card>
       {/* Bucket filter chips: an avoid-rect, so floating Zippy never covers a chip. */}
-      <ZippyAvoid style={{ flexDirection: 'row', gap: space.xs, flexWrap: 'wrap' }}>
+      <ChipRow>
         <Chip label="All" on={bucket === 'All'} onPress={() => setBucket('All')} count={String(cases.length)} />
         {split.filter((s) => s.n > 0).map((s) => <Chip key={s.b} label={s.b} on={bucket === s.b} onPress={() => setBucket(s.b)} count={String(s.n)} />)}
-      </ZippyAvoid>
+      </ChipRow>
       <Card style={{ padding: 0 }}>
         {shown.length === 0 && (cases.length === 0
           ? <EmptyState icon="chart-donut" title="No active loans in this range" body="Loans you source appear here after disbursal. Widen the date range to see older loans."

@@ -182,7 +182,8 @@ export const type = {
   bodyStrong: { fontSize: 15, lineHeight: 22, fontFamily: fontFamily.semibold },
   label: { fontSize: 13, lineHeight: 18, fontFamily: fontFamily.semibold },
   caption: { fontSize: 12, lineHeight: 16, fontFamily: fontFamily.regular },
-  overline: { fontSize: 11, lineHeight: 16, fontFamily: fontFamily.bold, letterSpacing: 1.2 },
+  // design-151: 12 px with 0.6 tracking (was 11 px / 1.2: the smallest, most spread-out text in the app read as grey noise).
+  overline: { fontSize: 12, lineHeight: 16, fontFamily: fontFamily.bold, letterSpacing: 0.6 },
 };
 
 /**

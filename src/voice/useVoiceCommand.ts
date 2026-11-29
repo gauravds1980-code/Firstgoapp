@@ -48,6 +48,7 @@ import { navRef } from '../navigation/navRef';
 import { getVoiceSettings, subscribeVoiceSettings } from './voiceSettings';
 import { captureUndo, runUndo, type UndoRecord } from './voiceUndo';
 import { cueKindFor, replyMode, replyModeFor, type VoiceCueKind } from './voiceCues';
+import { hiddenFeatureFor, hiddenFeatureLocalCommand, parseHiddenFeatureQuery, COMING_SOON_REPLY } from './hiddenFeatures';
 import { logDelivered, logTurnEnd, logTurnOutcome, noteDeviceText, turnExtras } from './voiceTurnLogApp';
 
 /**
@@ -409,6 +410,20 @@ export function useVoiceCommand({ readOut }: {
       voiceMetrics.tag(t.metric, { path: how.path, matcher: how.matcher, note });
       voiceMetrics.mark(t.metric, 'action');
     };
+    // 29 Nov 2026: a phone or server command for a switched-off feature (Offer creatives, Festive videos) is answered
+    // "coming soon" and never navigates. Everything else (delivery videos included) carries on below.
+    if (!t.otp) {
+      const off = hiddenFeatureFor(command);
+      if (off) {
+        takeTurn(`feature-off:${off}`);
+        t.stage = 'nothing';
+        setInfo(COMING_SOON_REPLY[off]);
+        voiceRespond({ text: COMING_SOON_REPLY[off], cue: cueKindFor({ kind: 'assistant' }), metric: t.metric });
+        voiceMetrics.end(t.metric, { outcome: 'retry' });
+        logDelivered(t, command, how.path, false);
+        return;
+      }
+    }
     // v1.5.0 upgrade leads: "upgrade leads dikhao", "ready leads dikhao", "consent request bhejo", "Rahul ka lead kholo" —
     // the phone's own reading or a server / Whisper lead intent. Counts / names are always spoken (Piper); locked leads
     // are never opened by name (the same line for any unknown name, so nothing is confirmed).
@@ -815,6 +830,11 @@ export function useVoiceCommand({ readOut }: {
     if (!t.otp) {
       const lq = parseLeadsQuery(text);
       if (lq) { voiceMetrics.tag(t.metric, { note: 'leads:local' }); deliver(id, leadsLocalCommand(text, lq), { path: via === 'typed' ? 'device+text' : 'device', matcher: 'keyword' }); return; }
+    }
+    // 29 Nov 2026: Offer creatives / Festive videos are switched off (config/phases.ts FEATURES): "coming soon", no navigation.
+    if (!t.otp) {
+      const hf = parseHiddenFeatureQuery(text);
+      if (hf) { voiceMetrics.tag(t.metric, { note: 'feature-off:local' }); deliver(id, hiddenFeatureLocalCommand(text, hf), { path: via === 'typed' ? 'device+text' : 'device', matcher: 'keyword' }); return; }
     }
     // v1.5.0 delivery creatives ("photo lo", "meri videos dikhao", "Ramesh ka video", "post karo"): on the phone at once.
     if (!t.otp) {

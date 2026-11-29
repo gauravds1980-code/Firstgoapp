@@ -20,12 +20,13 @@ export function HomeSummaryCard({ overline, hero, lines, alert, rows, empty, onP
     <View style={{ gap: space.xs }}>
       <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: touch.min }}>
         <ZippyAvoid weight="soft" style={{ flexShrink: 1 }}>
-          <Text variant="overline" color={summaryTone.overline} accessibilityRole="header" numberOfLines={1} maxFontSizeMultiplier={fontScaleCap.compact}>{overline.toUpperCase()}</Text>
+          {/* design-151: same section header as Home's Section (h3, title case) — was a letter-spaced UPPERCASE overline. */}
+          <Text variant="h3" accessibilityRole="header" numberOfLines={1} maxFontSizeMultiplier={fontScaleCap.compact}>{overline}</Text>
         </ZippyAvoid>
         {onViewAll ? (
           <ZippyAvoid style={{ flexShrink: 0 }}>
             <PressableScale onPress={onViewAll} accessibilityRole="link" accessibilityLabel={`View all ${overline}`} style={{ flexDirection: 'row', alignItems: 'center', minHeight: touch.min, paddingLeft: space.md }}>
-              <Text variant="bodyStrong" color={summaryTone.link} maxFontSizeMultiplier={fontScaleCap.control}>View all</Text>
+              <Text variant="label" color={summaryTone.link} maxFontSizeMultiplier={fontScaleCap.control}>View all</Text>
               <Icon name="chevron-right" size={20} color={summaryTone.link} />
             </PressableScale>
           </ZippyAvoid>
@@ -41,13 +42,14 @@ export function HomeSummaryCard({ overline, hero, lines, alert, rows, empty, onP
         ) : (
           <>
             <PressableScale onPress={onPress} accessibilityRole="button" accessibilityLabel={a11y ?? [hero, ...(lines ?? []).map((l) => l.text)].filter(Boolean).join('. ')} style={{ gap: 2 }}>
-              {hero ? <Text variant="h1" numberOfLines={2} maxFontSizeMultiplier={fontScaleCap.compact} style={{ fontVariant: ['tabular-nums'] }}>{hero}</Text> : null}
+              {hero ? <Text variant="h2" numberOfLines={2} maxFontSizeMultiplier={fontScaleCap.compact} style={{ fontVariant: ['tabular-nums'] }}>{hero}</Text> : null}
               {lines?.length ? (
-                <View style={{ flexDirection: 'row', flexWrap: 'wrap', columnGap: space.xs }}>
+                // One run of text so the separators sit evenly ("2 overdue · 3 stuck · ₹8.6L credited today").
+                <Text variant="label" maxFontSizeMultiplier={fontScaleCap.compact}>
                   {lines.map((l, i) => (
-                    <Text key={l.text} variant="label" color={summaryTone[l.tone]} maxFontSizeMultiplier={fontScaleCap.compact}>{i ? '· ' : ''}{l.text}</Text>
+                    <Text key={l.text} variant="label" color={summaryTone[l.tone]} maxFontSizeMultiplier={fontScaleCap.compact}>{i ? ' · ' : ''}{l.text}</Text>
                   ))}
-                </View>
+                </Text>
               ) : null}
             </PressableScale>
             {alert}

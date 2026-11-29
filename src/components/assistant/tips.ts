@@ -1,3 +1,4 @@
+import { FEATURES } from '../../config/phases';
 import { useEffect } from 'react';
 import { useRoute } from '@react-navigation/native';
 import type { AssistantContext } from '../../navigation/types';
@@ -34,7 +35,10 @@ export const TIPS: Record<AssistantContext, string> = {
   help: 'Pick any how-to. Most are under 20 seconds, and they play offline.',
   money: 'Red means overdue. Tap a file to see what is holding the money, and fix it if it is yours.',
   alerts: 'A dot means unread. Tap an alert to open the file or the invoice behind it.',
-  creatives: 'Your name, brand mark and the bank text are added for you. Pick the vehicles and the offer, then check the words.',
+  // 29 Nov 2026: with Offer creatives switched off (config/phases.ts FEATURES) the list holds delivery videos only.
+  creatives: FEATURES.creatives
+    ? 'Your name, brand mark and the bank text are added for you. Pick the vehicles and the offer, then check the words.'
+    : 'Your name and the bank text are added for you. A delivery video needs the customer\'s consent before you post it.',
   leads: 'Green means consent is on file. For the rest, send a consent request and IDFC asks the customer.',
 };
 

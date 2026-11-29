@@ -56,6 +56,8 @@ import HelpSupportScreen from '../screens/HelpSupportScreen';
 import PrivacyTermsScreen from '../screens/PrivacyTermsScreen';
 import ComingSoonScreen from '../screens/ComingSoonScreen';
 import { navRef } from './navRef';
+import { FEATURES } from '../config/phases';
+import { FeatureOff } from '../components/FeatureOff';
 import { ZippyBubble } from '../components/assistant/ZippyBubble';
 import { VoiceHost } from '../voice/VoiceHost';
 import ShortsFeed from '../components/tutorial/ShortsFeed';
@@ -213,15 +215,16 @@ export default function RootNavigator() {
             <Stack.Screen name="UpgradeLeads" component={UpgradeLeadsScreen} />
             <Stack.Screen name="Alerts" component={AlertsScreen} />
             <Stack.Screen name="AlertSettings" component={AlertSettingsScreen} />
-            <Stack.Screen name="OfferVideo" component={OfferVideoScreen} />
+            {/* 29 Nov 2026 FEATURES: a switched-off feature keeps its route (deep links resolve) but renders FeatureOff. */}
+            <Stack.Screen name="OfferVideo" component={FEATURES.creatives ? OfferVideoScreen : FeatureOff} />
             <Stack.Screen name="MyCreatives" component={MyCreativesScreen} />
             <Stack.Screen name="VideoPlayer" component={VideoPlayerScreen} options={{ animation: 'fade', contentStyle: { backgroundColor: colors.text } }} />
             <Stack.Screen name="DealerBranding" component={DealerBrandingScreen} />
             <Stack.Screen name="DeliveryPhoto" component={DeliveryPhotoScreen} options={{ animation: 'slide_from_bottom', gestureEnabled: false, contentStyle: { backgroundColor: colors.text } }} />
             <Stack.Screen name="DeliveryCreative" component={DeliveryCreativeScreen} />
-            <Stack.Screen name="FestiveVideos" component={FestiveVideosScreen} />
-            <Stack.Screen name="FestiveCustomise" component={FestiveCustomiseScreen} />
-            <Stack.Screen name="FestivePlayer" component={FestivePlayerScreen} options={{ gestureEnabled: false }} />
+            <Stack.Screen name="FestiveVideos" component={FEATURES.festive ? FestiveVideosScreen : FeatureOff} />
+            <Stack.Screen name="FestiveCustomise" component={FEATURES.festive ? FestiveCustomiseScreen : FeatureOff} />
+            <Stack.Screen name="FestivePlayer" component={FEATURES.festive ? FestivePlayerScreen : FeatureOff} options={{ gestureEnabled: false }} />
             <Stack.Screen name="Help" component={HelpScreen} />
           </Stack.Group>
         )}

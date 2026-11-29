@@ -1,3 +1,4 @@
+import { FEATURES } from '../config/phases';
 import React, { useState } from 'react';
 import { logout } from '../services/auth';
 import { Switch, View } from 'react-native';
@@ -34,7 +35,7 @@ export default function ProfileScreen() {
     { icon: 'account-group-outline', label: 'Manage staff logins', go: () => nav.navigate('ComingSoon', { kind: 'staff' }) },
     { icon: 'bell-outline', label: 'Notification settings', go: () => nav.navigate('AlertSettings') },
     // v1.5.0 Feature 4: creatives and the dealership branding used on them.
-    { icon: 'filmstrip-box-multiple', label: 'My creatives', go: () => nav.navigate('MyCreatives') },
+    { icon: 'filmstrip-box-multiple', label: FEATURES.creatives ? 'My creatives' : 'Delivery videos', go: () => nav.navigate('MyCreatives') },
     { icon: 'storefront-outline', label: 'Dealership branding', go: () => nav.navigate('DealerBranding') },
     { icon: 'play-box-multiple-outline', label: 'Help & tutorials', go: () => nav.navigate('Help') },
     { icon: 'lifebuoy', label: 'FAQs & support', go: () => nav.navigate('HelpSupport') },
@@ -111,14 +112,17 @@ export default function ProfileScreen() {
             trackColor={{ false: colors.borderStrong, true: colors.primary }} thumbColor={colors.surface} ios_backgroundColor={colors.borderStrong} />
         </ZippyAvoid>
       </View>
-      {rows.map((r) => (
-        <PressableScale key={r.label} onPress={r.go} accessibilityRole="button" accessibilityLabel={r.label} style={{ minHeight: 56, flexDirection: 'row', alignItems: 'center', gap: space.sm, paddingHorizontal: space.md, backgroundColor: colors.surface, borderRadius: radius.lg, borderWidth: 1, borderColor: colors.border }}>
-          <Icon name={r.icon} size={22} color={colors.primary} />
-          <Text variant="bodyStrong" style={{ flex: 1 }}>{r.label}</Text>
-          {/* Trailing chevron column: floating Zippy keeps off it. */}
-          <ZippyAvoid><Icon name="chevron-right" size={22} color={colors.textSecondary} /></ZippyAvoid>
-        </PressableScale>
-      ))}
+      {/* design-151: one grouped list with dividers (was seven separate one-row cards). */}
+      <Card style={{ padding: 0 }}>
+        {rows.map((r, i) => (
+          <PressableScale key={r.label} onPress={r.go} accessibilityRole="button" accessibilityLabel={r.label} style={{ minHeight: 56, flexDirection: 'row', alignItems: 'center', gap: space.sm, paddingHorizontal: space.md, ...(i ? { borderTopWidth: 1, borderTopColor: colors.border } : {}) }}>
+            <Icon name={r.icon} size={22} color={colors.primary} />
+            <Text variant="bodyStrong" style={{ flex: 1 }}>{r.label}</Text>
+            {/* Trailing chevron column: floating Zippy keeps off it. */}
+            <ZippyAvoid><Icon name="chevron-right" size={22} color={colors.textSecondary} /></ZippyAvoid>
+          </PressableScale>
+        ))}
+      </Card>
       {/* v1.5.0 Connected accounts: Instagram for posting creatives (simulated in the demo). */}
       <View style={{ gap: space.xs }}>
         <Text variant="label" color={colors.textSecondary}>CONNECTED ACCOUNTS</Text>

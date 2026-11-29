@@ -18,6 +18,8 @@ import { useDelivery } from '../state/deliveryStore';
 import { isDeliveryCreativeId } from '../services/deliveryLibrary';
 import { useVoiceDraft } from '../voice/voiceDraft';
 import { DeliveryPlayer } from './DeliveryPlayer';
+import { FEATURES } from '../config/phases';
+import { FeatureOff } from '../components/FeatureOff';
 
 const DURATION = 20;
 const mmss = (t: number) => `0:${String(Math.floor(t)).padStart(2, '0')}`;
@@ -42,7 +44,9 @@ export default function VideoPlayerScreen() {
   const [spoken, setSpoken] = useState(false);
   useEffect(() => { setSpoken(false); }, [params?.at]);
   useEffect(() => { if (draft?.filter === 'dv_openVideo') setSpoken(true); }, [draft]);
-  return spoken || !params?.id || isDeliveryCreativeId(delivery, params.id) ? <DeliveryPlayer /> : <OfferPlayer />;
+  if (spoken || !params?.id || isDeliveryCreativeId(delivery, params.id)) return <DeliveryPlayer />;
+  // 29 Nov 2026 FEATURES: offer (and feature-4 festive) creatives are switched off; delivery videos stay above.
+  return FEATURES.creatives ? <OfferPlayer /> : <FeatureOff />;
 }
 
 /** Feature 4 player (offer and festive creatives, creatives store). */

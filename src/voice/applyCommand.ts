@@ -1,6 +1,8 @@
 import { navRef } from '../navigation/navRef';
 import type { RootStackParamList } from '../navigation/types';
 import { voiceDraft } from './voiceDraft';
+import { hiddenFeatureOf } from '../config/phases';
+import { COMING_SOON_REPLY } from './hiddenFeatures';
 import type { AssistantActionName, CommandResponse, NormalizedField, VoiceSlots } from './types';
 import { maskOtp, planTarget, safeTranscript, sheetSlotsFor, slotsForSelect, slotsFromFields, validFields } from './voiceLogic';
 
@@ -43,6 +45,8 @@ export function planCommand(cmd: CommandResponse): ApplyOutcome {
   if (t.kind === 'assistant') return cmd.action.type === 'assistant' ? { kind: 'assistant', action: cmd.action.action } : { kind: 'none' };
   if (t.kind === 'fill') return { kind: 'filled', fields: t.fields };
   if (t.kind === 'select') return { kind: 'selected', optionKind: t.optionKind, id: t.id, label: t.label, ...(t.value !== undefined ? { value: t.value } : {}) };
+  const off = hiddenFeatureOf(t.route);
+  if (off) return { kind: 'blocked', reason: COMING_SOON_REPLY[off] };
   if (!isNavigable(t.route)) return { kind: 'blocked', reason: 'That screen isn’t available from voice yet.' };
   if (!canNavigate(t.route)) return { kind: 'blocked', reason: 'Sign in first, then try that again.' };
   return { kind: 'navigated', route: t.route };
