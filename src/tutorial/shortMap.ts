@@ -66,6 +66,7 @@ export const SCREEN_SHORT = {
   TaInf: 'tainf',
   // v1.4.6 Money in flight: no how-to short yet.
   MoneyInFlight: null,
+  UpgradeLeads: null,
   // v1.4.7 Alerts inbox and Notification settings: no how-to short yet.
   Alerts: null,
   AlertSettings: null,

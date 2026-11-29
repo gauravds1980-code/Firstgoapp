@@ -37,3 +37,13 @@ export type BlockerOwner = 'dealer' | 'customer' | 'bank';
 
 /** Banner tone for the case sheet's stage banner, from ageing (credited → success). */
 export const ageingBannerTone = { onTime: 'info', ageing: 'warning', overdue: 'danger' } as const satisfies Record<AgeingBand, string>;
+
+/** v1.5.0 Feature 8 ConsentPill tone (a `Pill` tone) per lead consent state (00-design-library.md §9). */
+export const consentTone = {
+  ready: 'success',
+  awaiting: 'warning',
+  contacted: 'info',
+  converted: 'brand',
+  expired: 'neutral',
+  blocked: 'danger',
+} as const satisfies Record<'ready' | 'awaiting' | 'contacted' | 'converted' | 'expired' | 'blocked', string>;

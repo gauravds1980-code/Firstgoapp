@@ -26,6 +26,10 @@ import CasesScreen from '../screens/CasesScreen';
 import RcPendencyScreen from '../screens/RcPendencyScreen';
 import TaInfScreen from '../screens/TaInfScreen';
 import MoneyInFlightScreen from '../screens/MoneyInFlightScreen';
+import UpgradeLeadsScreen from '../screens/UpgradeLeadsScreen';
+import { leadsFor } from '../services/upgradeLeads';
+import { getLeadsLocal } from '../state/stores';
+import { setLeadsVoiceSource } from '../voice/leadsVoice';
 import AlertsScreen from '../screens/AlertsScreen';
 import AlertSettingsScreen from '../screens/AlertSettingsScreen';
 import { inboxEvents, seedAlertsFor } from '../services/alerts';
@@ -91,6 +95,7 @@ const linking: LinkingOptions<RootStackParamList> = {
       RcPendency: 'rc',
       TaInf: 'ta-inf',
       MoneyInFlight: 'money',
+      UpgradeLeads: 'leads',
       Alerts: 'alerts',
       AlertSettings: 'alerts/settings',
       Help: 'help',
@@ -141,6 +146,12 @@ export default function RootNavigator() {
     const mifEnabled = isMoneyInFlightEnabled(session?.profile);
     setStatusVoiceSource(() => ({ signedIn: !!session, mifEnabled, files, invoices: invoicesNow(dealerId, seed) }));
   }, [session]);
+  // v1.5.0 upgrade leads: voice reads the signed-in dealer's lead feed + this session's consent overlay at answer time.
+  React.useEffect(() => {
+    const leads = session ? leadsFor(session.mobile, session.profile) : [];
+    const dealerId = session?.dealerId;
+    setLeadsVoiceSource(() => ({ signedIn: !!session, leads, local: getLeadsLocal(dealerId) }));
+  }, [session]);
   const sync = () => { setRoute(navRef.getCurrentRoute()?.name); onNavState(navRef.getRootState()); };
   if (!sessionRestored) {
     return <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.bg }}><ActivityIndicator color={colors.primary} /></View>;
@@ -179,6 +190,7 @@ export default function RootNavigator() {
             <Stack.Screen name="RcPendency" component={RcPendencyScreen} />
             <Stack.Screen name="TaInf" component={TaInfScreen} />
             <Stack.Screen name="MoneyInFlight" component={MoneyInFlightScreen} />
+            <Stack.Screen name="UpgradeLeads" component={UpgradeLeadsScreen} />
             <Stack.Screen name="Alerts" component={AlertsScreen} />
             <Stack.Screen name="AlertSettings" component={AlertSettingsScreen} />
             <Stack.Screen name="Help" component={HelpScreen} />

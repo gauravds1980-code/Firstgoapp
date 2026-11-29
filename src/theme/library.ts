@@ -94,3 +94,6 @@ export const answerTone = {
   well: colors.surface,
 } as const;
 export type AnswerToneName = 'info' | 'warning' | 'success';
+
+/** v1.5.0 Feature 8: icon well for a LeadRow and the `leads` glyph (teal, distinct from Money-in-flight navy). */
+export const leadWell = colors.tileTeal;

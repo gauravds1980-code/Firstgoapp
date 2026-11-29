@@ -31,6 +31,11 @@ const SUGGESTIONS: Record<AssistantContext, { q: string; a: string }[]> = {
     { q: 'What are quiet hours?', a: 'From 9:00 PM to 8:00 AM pushes wait until morning. The inbox still updates, and Zippy stays quiet.' },
     { q: 'Will I get offers here?', a: 'Only if you tick the promotional consent box in Notification settings. Loan and payout updates never need it.' },
   ],
+  leads: [
+    { q: 'Why can’t I see some names?', a: 'Those customers have not agreed to be contacted yet. Send a consent request; IDFC FIRST Bank asks them, and the name shows once they agree.' },
+    { q: 'What goes in the share message?', a: 'The amount, tenure, indicative EMI, rate and fees, and the bank consent reference. Rates are indicative; the final rate is on the offer letter.' },
+    { q: 'The customer is at my desk', a: 'Use Scan QR or Search mobile. The customer gives consent with the OTP, as for any new loan.' },
+  ],
   money: [
     { q: 'Is this my payout?', a: 'No. This is the customer’s loan amount on its way to your settlement account. Your commission stays on Payouts.' },
     { q: 'What does Overdue mean?', a: 'The file has been in the same stage for 4 days or more. Open it to see the blocker, and fix it if it is yours.' },
@@ -120,7 +125,7 @@ type Msg = { from: 'bot' | 'user'; text: string };
 const CONTEXT_LABEL: Record<AssistantContext, string> = {
   login: 'sign-in', home: 'Home', profile: 'Profile', scan: 'Scan QR', search: 'search', offer: 'the offer', asset: 'Vehicle & EMI',
   kyc: 'Face KYC', mandate: 'Mandate', esign: 'e\u2011sign', docs: 'Documents', disbursal: 'Disbursal',
-  payouts: 'Payouts', portfolio: 'Portfolio', cases: 'Cases done', rc: 'RC pendency', tainf: 'TA / INF', help: 'tutorials', money: 'Money in flight', alerts: 'Alerts',
+  payouts: 'Payouts', portfolio: 'Portfolio', cases: 'Cases done', rc: 'RC pendency', tainf: 'TA / INF', help: 'tutorials', money: 'Money in flight', alerts: 'Alerts', leads: 'Upgrade leads',
 };
 
 /**

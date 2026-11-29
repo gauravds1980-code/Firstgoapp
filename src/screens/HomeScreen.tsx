@@ -6,7 +6,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ADVANCE_MIN, availableOf, casesFor, rcCasesFor, taInfFor } from '../services/business';
 import { homePayoutCard, statementInvoicesFor } from '../services/payoutStatement';
 import { inRange, useAdvance, useDateRange, useInvoices, useRcCases, useTaInf, useWcApplication } from '../state/stores';
-import { inrShort } from '../components/business';
+import { ExampleTag, inrShort } from '../components/business';
 import type { RootStackParamList } from '../navigation/types';
 import { ButtonLabel, Card, EmptyState, ErrorState, Icon, IconName, Pill, PressableScale, Segmented, Skeleton, Text } from '../components/ui';
 import { reportFooterHeight, useSectionTracker, useZippyPending } from '../components/assistant/zippySection';
@@ -34,6 +34,9 @@ import { isMoneyInFlightEnabled, mifAlerts, mifFilesFor, mifTotals, applyFilter,
 import { statusFilesFor, todayActivity, todayCounts } from '../services/loanStatus';
 import { useMifLocal } from '../state/stores';
 import { inFlightRowModel } from './MoneyInFlightScreen';
+import { LeadRow } from '../components/library';
+import { applyLeadFilter, homeHero, leadsFor, leadTotals, sortLeads, viewOf } from '../services/upgradeLeads';
+import { useLeadsLocal } from '../state/stores';
 
 type HomeData = Awaited<ReturnType<typeof fetchDealerHome>>;
 
@@ -81,7 +84,7 @@ export default function HomeScreen() {
   // so a tile never says 72 when the screen behind it says 21.
   const [range] = useDateRange();
   // Section-aware Zippy help: which Home block is in view.
-  const sec = useSectionTracker<'start' | 'today' | 'money' | 'loans' | 'actions' | 'payouts'>('start');
+  const sec = useSectionTracker<'start' | 'today' | 'money' | 'leads' | 'loans' | 'actions' | 'payouts'>('start');
   // v1.4.6 Money in flight (gated: never for new-two-wheeler-only dealers). Where it is on, today's LOAN credits live on
   // its card and the Payouts tile / block show dealer COMMISSION only; where it is off, Home keeps the old Payouts block.
   const mifOn = isMoneyInFlightEnabled(profile);
@@ -90,6 +93,11 @@ export default function HomeScreen() {
   const mif = React.useMemo(() => mifTotals(mifFiles), [mifFiles]);
   const mifEvents = React.useMemo(() => mifAlerts(mifFiles), [mifFiles]);
   const openMoney = (p: RootStackParamList['MoneyInFlight']) => nav.navigate('MoneyInFlight', { ...p, at: Date.now() });
+  // v1.5.0 Feature 8 upgrade leads: every product dealer (top-ups exist for TW, car and CV).
+  const leads = React.useMemo(() => leadsFor(session?.mobile, profile), [session?.mobile, profile]);
+  const leadsLocal = useLeadsLocal(dealerId);
+  const leadCount = React.useMemo(() => leadTotals(leads, leadsLocal), [leads, leadsLocal]);
+  const openLeads = (p: RootStackParamList['UpgradeLeads']) => nav.navigate('UpgradeLeads', { ...p, at: Date.now() });
   // v1.4.7 alerts: live unread count on the bell (shared inbox per dealer id), and a Zippy nudge for unread alerts —
   // never inside quiet hours (IST, from the clock, not the phone's timezone).
   const alerts = useAlerts();
@@ -288,6 +296,21 @@ export default function HomeScreen() {
               ))[0]}
               rows={sortFiles(applyFilter(mifFiles, 'all')).slice(0, 2).map((f, i, arr) => (
                 <InFlightRow key={f.lan} compact row={inFlightRowModel(f, !!mifLocal.rcUploaded[f.lan])} last={i === arr.length - 1} onPress={() => openMoney({ lan: f.lan })} />
+              ))} />
+          </View>
+        )}
+
+        {/* v1.5.0 Feature 8 Upgrade leads — after Money in flight when shown, else after Today (spec 08 §b). */}
+        {session && (
+          <View onLayout={sec.at('leads')}>
+            <HomeSummaryCard overline="Upgrade leads" loading={!data}
+              onPress={() => openLeads({ filter: 'all' })} onViewAll={() => openLeads({ filter: 'all' })}
+              empty={!leadCount.total ? 'No upgrade leads right now.' : undefined}
+              hero={homeHero(leadCount)}
+              lines={leadCount.awaiting ? [{ text: `${leadCount.awaiting} awaiting consent`, tone: 'calm' }] : undefined}
+              alert={<ExampleTag />}
+              rows={sortLeads(applyLeadFilter(leads, 'all', leadsLocal), leadsLocal).slice(0, 2).map((l, i, arr) => (
+                <LeadRow key={l.id} compact row={viewOf(l, leadsLocal)} last={i === arr.length - 1} onPress={() => openLeads({ id: l.id })} />
               ))} />
           </View>
         )}

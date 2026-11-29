@@ -7,6 +7,7 @@ export const ROUTE_CONTEXT: Record<string, AssistantContext> = {
   DealerLogin: 'login', DealerOtp: 'login', Home: 'home', Profile: 'profile', HelpSupport: 'profile', PrivacyTerms: 'profile', ComingSoon: 'profile', QuickList: 'home', ScanQr: 'scan', SearchMobile: 'search',
   Offer: 'offer', OfferReveal: 'offer', Asset: 'asset', FaceKyc: 'kyc', Mandate: 'mandate', Esign: 'esign', Docs: 'docs', Disbursal: 'disbursal',
   Payouts: 'payouts', Portfolio: 'portfolio', Cases: 'cases', RcPendency: 'rc', TaInf: 'tainf', Help: 'help', MoneyInFlight: 'money', Alerts: 'alerts', AlertSettings: 'alerts',
+  UpgradeLeads: 'leads',
 };
 
 /** One short tip per screen — upbeat and confident, still dealer-floor professional. */
@@ -31,6 +32,7 @@ export const TIPS: Record<AssistantContext, string> = {
   help: 'Pick any how-to. Most are under 20 seconds, and they play offline.',
   money: 'Red means overdue. Tap a file to see what is holding the money, and fix it if it is yours.',
   alerts: 'A dot means unread. Tap an alert to open the file or the invoice behind it.',
+  leads: 'Green means consent is on file. For the rest, send a consent request and IDFC asks the customer.',
 };
 
 /**

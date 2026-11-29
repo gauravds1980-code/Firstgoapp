@@ -16,3 +16,7 @@ export { PayoutLineRow, type PayoutLineRowModel, type PayoutLineStatus } from '.
 export { VoiceAnswerCard } from './VoiceAnswerCard';
 export { ClarifySheet } from './ClarifySheet';
 export { FileStatusSheet } from './FileStatusSheet';
+export { ConsentPill } from './ConsentPill';
+export { LeadRow } from './LeadRow';
+export { LeadSheet, type LeadSheetRow } from './LeadSheet';
+export { ConsentRequestSheet } from './ConsentRequestSheet';

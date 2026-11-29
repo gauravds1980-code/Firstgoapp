@@ -2,6 +2,7 @@ import type { ListKind } from '../services/dealer';
 import type { MifRouteParams } from '../voice/moneyVoice';
 import type { AlertFilter } from '../services/alerts';
 import type { StatementFilter } from '../services/payoutStatement';
+import type { LeadsRouteParams } from '../voice/leadsVoice';
 
 export type RootStackParamList = {
   // Auth stack (no session)
@@ -43,6 +44,8 @@ export type RootStackParamList = {
   Alerts: { filter?: AlertFilter; at?: number } | undefined;
   /** v1.4.7 Notification settings (boom://alerts/settings). `focus` = scroll hint from "alerts band karo". */
   AlertSettings: { focus?: 'push'; at?: number } | undefined;
+  /** v1.5.0 Feature 8 Upgrade leads (boom://leads). `filter` chip, `id` opens that lead's sheet, `request` opens ConsentRequestSheet; `at` = fresh request. */
+  UpgradeLeads: LeadsRouteParams | undefined;
   /** v1.3.0: Help & tutorials. `focus` = a short id to open straight away (e.g. /help?focus=mandate). */
   Help: { focus?: string } | undefined;
   /** v1.3.0: Reels-style vertical shorts feed (full-screen), opened at `startId` (deep link /shorts/:startId). */
@@ -50,7 +53,7 @@ export type RootStackParamList = {
 };
 
 export type JourneyStep = 'offer' | 'asset' | 'kyc' | 'mandate' | 'esign' | 'docs' | 'disbursal';
-export type AssistantContext = JourneyStep | 'search' | 'scan' | 'home' | 'login' | 'payouts' | 'portfolio' | 'cases' | 'rc' | 'tainf' | 'profile' | 'help' | 'money' | 'alerts';
+export type AssistantContext = JourneyStep | 'search' | 'scan' | 'home' | 'login' | 'payouts' | 'portfolio' | 'cases' | 'rc' | 'tainf' | 'profile' | 'help' | 'money' | 'alerts' | 'leads';
 
 /** Non-breaking hyphen (U+2011): "e‑sign" never splits across lines. */
 export const NB_HYPHEN = '\u2011';
