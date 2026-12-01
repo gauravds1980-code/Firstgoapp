@@ -11,7 +11,7 @@ import {
   heroFitScript, heroFitTicker, heroHeaderFit, heroModel, heroPhaseAt, heroRideTime, heroRideWebUri, heroShowPoster, heroSplitTwo,
   isHeroVehicle, usesHeroTemplate,
 } from '../heroDeliveryTemplate';
-import { displayName, seedDeliveryState } from '../deliveryCreatives';
+import { buildConsentRecord, creativePhoto, displayName, seedDeliveryState, withConsent, withPhoto, withdrawConsent } from '../deliveryCreatives';
 
 test('isHeroVehicle: Hero MotoCorp / any "hero" make; other brands are not', () => {
   assert.equal(isHeroVehicle({ make: 'Hero MotoCorp' }), true);
@@ -83,6 +83,38 @@ test('end card: the photo only with active consent and a live photo; otherwise t
   assert.equal(heroEndCardKind({ consentActive: true, photoUri: undefined }), 'card');
   assert.equal(heroEndCardKind({ consentActive: false, photoUri: 'file:///p.jpg' }), 'card');
   assert.equal(heroEndCardKind({ consentActive: false }), 'card');
+});
+
+test('photo-remove-154: end card uses the captured photo uri (capture → creative → HeroDeliveryFrame)', () => {
+  assert.equal(heroEndCardKind({ consentActive: true, photoUri: 'file:///test.jpg' }), 'photo');
+  assert.equal(heroEndCardKind({ consentActive: true, photoUri: undefined }), 'card');
+  const base = seedDeliveryState('9876501111');
+  // Seeded demo files carry no photo uri (no owner / real-person photo): every seed gets the card alone.
+  for (const [loanId, f] of Object.entries(base.files)) {
+    assert.equal(f.photo?.uri, undefined, `seed ${loanId} must not carry a photo uri`);
+    assert.equal(heroEndCardKind(creativePhoto(base, loanId)), 'card');
+  }
+  const loanId = 'TW-184392'; // Hero Splendor+ seed
+  assert.ok(base.files[loanId]);
+  const shot = withPhoto(base, loanId, { ...base.files[loanId]!.photo!, uri: 'file:///test.jpg', hash: 'ph-test' });
+  const agreed = withConsent(shot, buildConsentRecord({ loanId, dealerId: 'D1', otpTxnId: 'txn-test', agreed: true, fullName: false, at: '2026-12-01T10:00:00+05:30' }));
+  const live = creativePhoto(agreed, loanId);
+  assert.deepEqual(live, { photoUri: 'file:///test.jpg', consentActive: true });
+  assert.equal(heroEndCardKind(live), 'photo');
+  // Declined or withdrawn consent: the uri is still forwarded, but the end card is the card alone.
+  const declined = withConsent(shot, buildConsentRecord({ loanId, dealerId: 'D1', otpTxnId: 'txn-test', agreed: false, fullName: false, at: '2026-12-01T10:00:00+05:30' }));
+  assert.equal(heroEndCardKind(creativePhoto(declined, loanId)), 'card');
+  assert.equal(heroEndCardKind(creativePhoto(withdrawConsent(agreed, loanId, '2026-12-01T11:00:00+05:30'), loanId)), 'card');
+});
+
+test('photo-remove-154: the player forwards the creative photoUri to HeroDeliveryFrame; ride bases carry no baked photo', () => {
+  const read = (f: string) => readFileSync(join(process.cwd(), f), 'utf8');
+  assert.match(read('src/screens/DeliveryCreativeScreen.tsx'), /photoUri: live\.photoUri/);
+  assert.match(read('src/components/library/VideoPlayer.tsx'), /<HeroDeliveryFrame[^>]*photoUri: c\.photoUri, consentActive: c\.consentActive/);
+  const frame = read('src/components/library/HeroDeliveryFrame.tsx');
+  assert.match(frame, /photoUri=\{p\.photoUri\}/);
+  assert.match(frame, /source=\{\{ uri: photoUri \}\}/);
+  assert.doesNotMatch(frame, /end-photo|gaurav/i);
 });
 
 test('layout mirrors assets/delivery/layout.json; web streams the same-origin clip', () => {

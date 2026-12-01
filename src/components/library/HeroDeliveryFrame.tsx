@@ -134,7 +134,7 @@ function FamilyPlate({ k, w }: { k: number; w: number }) {
  * chrome regions: script line, black ticker, dealer red block, gold phone pill. Opening line over the window from
  * 0.45 s (swap at 2.3 s, gone at 4.2 s). From 11.6 s the end card covers the window: the framed live photo with
  * "Congratulations {name}." only with active consent and a live photo, else the "Happy riding" card alone.
- * The mirror shot is the original footage: nothing is composited into it. No loan details anywhere.
+ * The ride has no rear-view mirror shot (photo-remove-154) and the rider shows no face; no photo is ever baked into the ride. No loan details anywhere.
  */
 export function HeroDeliveryFrame({ width, aspect, t, playing = false, muted = true, p, rounded = true }: {
   width: number; aspect: '9:16' | '4:5'; t: number; playing?: boolean; muted?: boolean; p: HeroFrameProps; rounded?: boolean;

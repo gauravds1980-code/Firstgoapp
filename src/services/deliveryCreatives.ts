@@ -461,6 +461,15 @@ export function withPhoto(s: DeliveryState, loanId: string, photo: LivePhoto): D
 }
 
 /**
+ * photo-remove-154: the live photo and consent the creative carries to the end card (capture → creative →
+ * HeroDeliveryFrame). The photo is only ever the one captured on DeliveryPhotoScreen (withPhoto); seeded demo files
+ * hold no uri, so they get the congratulations card alone. Nothing is baked into the ride footage.
+ */
+export function creativePhoto(s: DeliveryState, loanId: string): { photoUri?: string; consentActive: boolean } {
+  return { photoUri: s.files[loanId]?.photo?.uri, consentActive: consentActive(s.consents[loanId]) };
+}
+
+/**
  * Make a creative (Make video / Make banner). Passing the gate → 'rendering' + a ledger row; failing → a Blocked row
  * with the closed-list reason and no render. A Blocked row never holds a photo.
  */

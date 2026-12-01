@@ -9,7 +9,7 @@ import type { RootStackParamList } from '../navigation/types';
 import { useApp } from '../state/AppState';
 import { startCreative, useDelivery } from '../state/deliveryStore';
 import {
-  BACKGROUND_OPTIONS, checkGate, consentActive, DEFAULT_NAME_LEVEL, DEFAULT_SLOTS, displayName, FIXED_SLOTS, fileCategory, fmtShort, FOREGROUND_OPTIONS,
+  BACKGROUND_OPTIONS, checkGate, consentActive, creativePhoto, DEFAULT_NAME_LEVEL, DEFAULT_SLOTS, displayName, FIXED_SLOTS, fileCategory, fmtShort, FOREGROUND_OPTIONS,
   GATE_MESSAGE, GENERAL_LINE, headline, kickerFor, modelLine, nameLevelAllowed, nameOptions, oemFor, sanitiseSpokenName,
   type DeliverySlots, type DeliveryState, type NameLevel,
 } from '../services/deliveryCreatives';
@@ -26,8 +26,9 @@ export function creativePropsFor(s: DeliveryState, loanId: string, nameLevel: Na
   const f = s.files[loanId];
   if (!f) return null;
   const name = displayName(f.applicant, nameLevel);
+  const live = creativePhoto(s, loanId);
   return {
-    photoUri: f.photo?.uri,
+    photoUri: live.photoUri,
     vehicleIcon: CATEGORY_ICON[fileCategory(f)],
     headline: headline(name, f.vehicle),
     model: modelLine(f.vehicle),
@@ -39,7 +40,7 @@ export function creativePropsFor(s: DeliveryState, loanId: string, nameLevel: Na
     vehicle: f.vehicle,
     // hero-template-153: Hero vehicles get the v5 ride template for the video (banners / print stay on the card).
     hero: isHeroVehicle(f.vehicle) ? heroCopy({ name, first: displayName(f.applicant, 'first'), vehicle: f.vehicle, dealer: s.dealer }) : undefined,
-    consentActive: consentActive(s.consents[loanId]),
+    consentActive: live.consentActive,
   };
 }
 

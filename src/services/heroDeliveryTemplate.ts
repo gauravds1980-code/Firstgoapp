@@ -7,7 +7,7 @@
  * black ticker, the dealer's red block, the gold phone pill, the opening line over the ride (0.45–4.2 s) and the end
  * card after the ride (11.6–14.5 s). Other brands, banners and posters keep the class C DeliveryFrame card.
  *
- * The rear-view mirror shot is the original footage: no face or customer photo is ever composited into it. The
+ * The ride has no rear-view mirror shot (photo-remove-154: it carried a real face) and the rider shows no face. The
  * customer's live photo appears only on the END CARD, and only with active consent and a live photo on file.
  * Never shown: loan amount, EMI, rate, tenure or loan number.
  */
