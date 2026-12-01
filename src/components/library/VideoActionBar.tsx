@@ -1,7 +1,8 @@
 import React from 'react';
-import { View } from 'react-native';
-import { Banner, Button } from '../ui';
-import { space } from '../../theme/tokens';
+import { ActivityIndicator, View } from 'react-native';
+import { Banner, Button, Icon, PressableScale, Text, type IconName } from '../ui';
+import { darkSurface } from '../../theme/library';
+import { colors, fontScaleCap, space, touch } from '../../theme/tokens';
 
 /**
  * Design library §7 VideoActionBar: gold Post to Instagram (the one primary CTA), half-width Share and Download, and a
@@ -11,11 +12,40 @@ import { space } from '../../theme/tokens';
 /** design-151: half-width buttons use 8 dp side padding so "Download MP4" fits one line at 390 dp (it wrapped to 2). */
 const HALF = { paddingHorizontal: space.xs } as const;
 
-export function VideoActionBar({ format, blockedReason, onPost, onShare, onDownload, onPrint, postLabel = 'Post to Instagram', busy }: {
+export function VideoActionBar({ format, blockedReason, onPost, onShare, onDownload, onPrint, postLabel = 'Post to Instagram', busy, variant = 'stack' }: {
   format: 'video' | 'banner' | 'print'; blockedReason?: string; onPost: () => void; onShare: () => void; onDownload: () => void; onPrint?: () => void; postLabel?: string;
   /** Feature 12: spinner on Share / Download while the file is prepared. */ busy?: 'share' | 'download' | null;
+  /**
+   * hero-template-153: 'bar' = the delivery player's layout B (equal icon + label columns on the dark bar: Instagram in
+   * gold, Share, Download, and Print for banners). 'stack' (default) = the offer / festive players' stacked buttons.
+   */
+  variant?: 'stack' | 'bar';
 }) {
   const off = !!blockedReason;
+  if (variant === 'bar') {
+    const items: { key: string; label: string; a11y: string; icon: IconName; onPress: () => void; gold?: boolean; loading?: boolean }[] = [
+      ...(format !== 'print' ? [{ key: 'post', label: 'Instagram', a11y: postLabel, icon: 'instagram' as IconName, onPress: onPost, gold: true }] : []),
+      { key: 'share', label: 'Share', a11y: 'Share', icon: 'share-variant', onPress: onShare, loading: busy === 'share' },
+      { key: 'download', label: 'Download', a11y: format === 'video' ? 'Download MP4' : format === 'banner' ? 'Download JPEG' : 'Download', icon: 'download', onPress: onDownload, loading: busy === 'download' },
+      ...(format === 'banner' && onPrint ? [{ key: 'print', label: 'Print', a11y: 'Print…', icon: 'printer' as IconName, onPress: onPrint }] : []),
+    ];
+    return (
+      <View style={{ gap: space.xs }}>
+        {blockedReason ? <Banner tone="warning" icon="alert" title="Blocked" body={blockedReason} /> : null}
+        <View style={{ flexDirection: 'row' }}>
+          {items.map((it) => (
+            <PressableScale key={it.key} onPress={it.onPress} disabled={off || it.loading} accessibilityRole="button" accessibilityLabel={it.a11y} accessibilityState={{ disabled: off, busy: !!it.loading }} dimDisabled={false}
+              style={{ flex: 1, alignItems: 'center', gap: space.xxs, minHeight: touch.min, paddingVertical: space.xxs, opacity: off ? 0.4 : 1 }}>
+              <View style={{ width: touch.min + 8, height: touch.min - 4, borderRadius: (touch.min - 4) / 2, backgroundColor: it.gold ? colors.cta : darkSurface.well, alignItems: 'center', justifyContent: 'center' }}>
+                {it.loading ? <ActivityIndicator color={darkSurface.fg} /> : <Icon name={it.icon} size={26} color={it.gold ? colors.onCta : darkSurface.fg} />}
+              </View>
+              <Text variant="label" color={it.gold ? colors.cta : darkSurface.fg} numberOfLines={1} maxFontSizeMultiplier={fontScaleCap.control}>{it.label}</Text>
+            </PressableScale>
+          ))}
+        </View>
+      </View>
+    );
+  }
   return (
     <View style={{ gap: space.xs }}>
       {blockedReason ? <Banner tone="warning" icon="alert" title="Blocked" body={blockedReason} /> : null}

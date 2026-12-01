@@ -1,35 +1,45 @@
 import { FEATURES } from '../config/phases';
 import React, { useEffect, useMemo, useState } from 'react';
 import { View } from 'react-native';
+import { Sheet } from '../components/Sheet';
+import { ZippyAvoid } from '../components/assistant/zippyAvoid';
 import { RouteProp, useIsFocused, useNavigation, useRoute } from '@react-navigation/native';
 import { JourneyScreen } from '../components/Screen';
-import { Banner, Button, Card } from '../components/ui';
-import { ConsentCheckbox, InstagramPublishSheet, PrintExportSheet, VideoActionBar, VideoPlayer } from '../components/library';
+import { Banner, Button, Icon, Text, type IconName } from '../components/ui';
+import { InstagramPublishSheet, PrintExportSheet, VideoActionBar, VideoPlayer } from '../components/library';
 import { ToastView, useToast } from '../components/Toast';
 import type { RootStackParamList } from '../navigation/types';
 import { useApp } from '../state/AppState';
 import { setIgState, useCreativeDealer } from '../state/creativesStore';
-import { creativeById, nowIso, updateDelivery, useDelivery, withdrawDeliveryConsent } from '../state/deliveryStore';
+import { creativeById, nowIso, updateDelivery, useDelivery } from '../state/deliveryStore';
 import {
-  actOnCreative, BLOCKED_LABEL, checkGate, creativeTitle, displayName, filterCreatives, findCreativeForName, fmtShort,
-  GATE_MESSAGE, instagramCaption, NAME_LEVEL_PILL, oemFor, paperAvailability, PAPER_SIZES, STATUS_LABEL,
-  TEMPLATE, voiceOver, withPostingAck, type DeliveryCreative, type LedgerAction,
+  actOnCreative, BLOCKED_LABEL, checkGate, consentActive, creativeTitle, displayName, filterCreatives, findCreativeForName, fmtStamp,
+  GATE_MESSAGE, instagramCaption, oemFor, paperAvailability, PAPER_SIZES, STATUS_LABEL,
+  TEMPLATE, voiceOver, withPostingAck, type DeliveryCreative, type LedgerAction, type NameLevel,
 } from '../services/deliveryCreatives';
 import { deliveryAsCreative } from '../services/deliveryLibrary';
 import type { PrintSizeId } from '../services/creatives';
 import { videoStatusTone } from '../theme/library';
-import { space } from '../theme/tokens';
+import { colors, space } from '../theme/tokens';
+import { MIC_GAP } from '../voice/micDock';
+import { useVoiceMicAnchor } from '../voice/VoiceMic';
 import { haptic } from '../utils/haptics';
 import { speak } from '../voice/piper';
 import { useVoiceDraft, voiceDraft } from '../voice/voiceDraft';
 import { useVoiceStep } from '../voice/useAutoAdvance';
 import { creativePropsFor } from './DeliveryCreativeScreen';
 
+/** Consent sheet copy: which name the creative shows. */
+const NAME_SHOWN: Record<NameLevel, string> = { first: 'first name only', initial: 'first name + initial only', full: 'full name (the customer allowed it)' };
+
 /**
  * Feature 12 Player for a delivery creative (rendered by VideoPlayerScreen for boom://videos/:id when the id is a
- * delivery creative, or with no id): the class C creative with its consent pills, then feature 4's VideoActionBar —
- * Post to Instagram (gold), Share, Download and Print… (banner). Every action goes through the consent gate and writes
- * a ledger row against the consent id. A Blocked creative has no player: a warning Banner with the reason and "Back to
+ * delivery creative, or with no id). hero-template-153 layout B: the creative fills most of the screen (Hero vehicles:
+ * the v5 ride template), a Consent chip in the header opens the consent sheet, a thin play strip, then the bottom bar —
+ * Instagram (gold), Share, Download (and Print for banners). The voice mic is pinned above the strip + bar, over the
+ * video's lower right. "I am posting this as my dealership" is asked once: inside the Instagram sheet, or in a small
+ * sheet before the first Share / Download. Every action goes through the consent gate and writes a ledger row against
+ * the consent id. A Blocked creative has no player: a warning Banner with the reason and "Back to
  * My creatives". No id → the newest ready creative. "Ramesh ka video" opens by first name (voice draft). Instagram
  * connection and the publish sheet are feature 4's (one Instagram account per dealer).
  */
@@ -57,9 +67,12 @@ export function DeliveryPlayer() {
   const c: DeliveryCreative | undefined = creativeById(state, spokenId ?? route.params?.id)
     ?? filterCreatives(state.creatives, 'ready', 'all').find((x) => x.status === 'ready');
 
-  const [sheet, setSheet] = useState<'post' | 'print' | null>(null);
-  const [ack, setAck] = useState(!!state.postingAck && state.postingAck.templateVersion === TEMPLATE.version);
+  const [sheet, setSheet] = useState<'post' | 'print' | 'consent' | 'ack' | null>(null);
+  const [pendingAct, setPendingAct] = useState<'share' | 'download' | null>(null);
   const [busy, setBusy] = useState<'share' | 'download' | null>(null);
+  // Height of the play strip + action bar from the window bottom: the voice mic sits MIC_GAP above it (over the video).
+  const [bottomH, setBottomH] = useState(0);
+  useVoiceMicAnchor(focused && bottomH > 0 ? bottomH + MIC_GAP : null);
 
   const f = c ? state.files[c.loanId] : undefined;
   const consent = c ? state.consents[c.loanId] : undefined;
@@ -90,9 +103,10 @@ export function DeliveryPlayer() {
     return ok;
   };
   const ackOnFile = state.postingAck?.templateVersion === TEMPLATE.version;
-  const giveAck = (v: boolean) => { setAck(v); if (v) updateDelivery(session, (s) => withPostingAck(s, nowIso())); };
-  const shareOrDownload = (kind: 'share' | 'download', detail?: string) => {
-    if (!ackOnFile) { haptic.error(); toast.show(GATE_MESSAGE.NO_ACK, 'error'); return; }
+  const giveAck = () => { updateDelivery(session, (s) => withPostingAck(s, nowIso())); };
+  const shareOrDownload = (kind: 'share' | 'download', detail?: string, acked = ackOnFile) => {
+    // Not acknowledged yet: ask once in a small sheet, then carry on with this action.
+    if (!acked) { setPendingAct(kind); setSheet('ack'); return; }
     setBusy(kind);
     setTimeout(() => {
       setBusy(null);
@@ -140,36 +154,54 @@ export function DeliveryPlayer() {
     );
   }
 
-  const pills = [
-    consent && consent.status === 'active' ? { label: `Customer consent · ${fmtShort(consent.timestamp)}`, tone: 'success' as const } : { label: 'No customer consent', tone: 'warning' as const },
-    { label: NAME_LEVEL_PILL[c.nameLevel], tone: 'neutral' as const },
-    { label: 'No loan details', tone: 'neutral' as const },
-  ];
   // Print: the 300 dpi gate comes from the live photo (not the vehicle images).
   const sizes = f?.photo ? paperAvailability(f.photo) : [];
   const sizeGate = (id: PrintSizeId) => sizes.find((x) => x.size.id === id) ?? { ok: false, reason: 'No live photo to print' };
   const largest = [...sizes].reverse().find((x) => x.ok)?.size.label;
   const checkLine = (id: PrintSizeId) => `300 dpi at ${PAPER_SIZES.find((p) => p.id === id)?.label ?? id}. ${largest ? `The live photo is large enough up to ${largest}.` : 'The live photo is too small to print.'}`;
   const postLabel = igDealer.instagram.state === 'none' ? 'Connect Instagram' : 'Post to Instagram';
+  const agreed = consentActive(consent);
+  const chip = { tone: agreed ? 'ok' as const : 'warning' as const, label: agreed ? 'Consent' : consent?.status === 'withdrawn' ? 'Withdrawn' : 'No consent', onPress: () => setSheet('consent') };
+  const consentRows: { icon: IconName; text: string }[] = agreed ? [
+    { icon: 'calendar-check', text: `Customer agreed · ${fmtStamp(consent!.timestamp)}` },
+    { icon: 'account', text: `Name shown: ${NAME_SHOWN[c.nameLevel]}` },
+    { icon: 'cash-lock', text: 'No loan details: no amount, EMI, rate or loan number' },
+  ] : [
+    { icon: 'alert', text: consent?.status === 'withdrawn' ? `The customer withdrew consent${consent.withdrawnAt ? ` on ${fmtStamp(consent.withdrawnAt)}` : ''}. Do not post, share or download this creative.` : 'No customer consent on file. This creative cannot be posted, shared or downloaded.' },
+  ];
   return (
     <View style={{ flex: 1 }}>
       <VideoPlayer title={creativeTitle(state, c)} status={{ label: STATUS_LABEL[c.status], tone: videoStatusTone[c.status] }} format={c.format} c={props}
-        deleted={c.filesDeleted} pills={pills} onClose={back} onNarrate={f ? () => { void speak(voiceOver(f.applicant, f.vehicle)); } : undefined}
-        caption="Every post, share and download is saved against the customer's consent.">
-        {!ackOnFile && !blockedReason && c.status !== 'rendering' ? (
-          <Card style={{ paddingVertical: space.xxs }}>
-            <ConsentCheckbox checked={ack} onChange={giveAck} label="I am posting this as my dealership." caption="Asked once per template version. Needed for Post, Share and Download." />
-          </Card>
-        ) : null}
-        <VideoActionBar format={c.format} blockedReason={c.status === 'rendering' ? 'Making video…' : blockedReason} postLabel={postLabel}
-          onPost={openPost} onShare={() => shareOrDownload('share')} onDownload={() => shareOrDownload('download')}
-          onPrint={c.format === 'banner' ? () => setSheet('print') : undefined} busy={busy} />
-        {consent?.status === 'active' ? (
-          <Button label="Demo: customer withdraws consent" icon="account-cancel" variant="secondary" onPress={() => { withdrawDeliveryConsent(session, c.loanId); haptic.warning(); }} style={{ marginTop: space.xs }} />
-        ) : null}
-      </VideoPlayer>
+        deleted={c.filesDeleted} consent={chip} onClose={back} onNarrate={f ? () => { void speak(voiceOver(f.applicant, f.vehicle)); } : undefined}
+        onBottomLayout={setBottomH}
+        actions={(
+          <ZippyAvoid>
+            <VideoActionBar variant="bar" format={c.format} blockedReason={c.status === 'rendering' ? 'Making video…' : blockedReason} postLabel={postLabel}
+              onPost={openPost} onShare={() => shareOrDownload('share')} onDownload={() => shareOrDownload('download')}
+              onPrint={c.format === 'banner' ? () => setSheet('print') : undefined} busy={busy} />
+          </ZippyAvoid>
+        )} />
+      <Sheet visible={sheet === 'consent'} onClose={() => setSheet(null)} title={agreed ? 'Customer consent' : 'No customer consent'}>
+        <View style={{ gap: space.sm }}>
+          {consentRows.map((r) => (
+            <View key={r.text} style={{ flexDirection: 'row', gap: space.sm, alignItems: 'flex-start' }}>
+              <Icon name={r.icon} size={20} color={agreed ? colors.success : colors.warning} />
+              <Text variant="body" style={{ flex: 1 }}>{r.text}</Text>
+            </View>
+          ))}
+          <Text variant="caption" color={colors.textSecondary}>Every post, share and download is saved against the customer's consent.</Text>
+        </View>
+      </Sheet>
+      <Sheet visible={sheet === 'ack'} onClose={() => { setSheet(null); setPendingAct(null); }} title="Posting as your dealership"
+        footer={<Button label="Yes, I am posting as my dealership" icon="check" onPress={() => {
+          const kind = pendingAct; giveAck(); setSheet(null); setPendingAct(null);
+          if (kind) shareOrDownload(kind, undefined, true);
+        }} />}>
+        <Text variant="body">I am posting this as my dealership.</Text>
+        <Text variant="caption" color={colors.textSecondary}>Asked once per template version. Needed for Post, Share and Download.</Text>
+      </Sheet>
       {sheet === 'post' && cap && asLibrary ? (
-        <InstagramPublishSheet visible creative={asLibrary} dealer={igDealer} acked={ackOnFile} onAck={() => giveAck(true)} onClose={() => setSheet(null)}
+        <InstagramPublishSheet visible creative={asLibrary} dealer={igDealer} acked={ackOnFile} onAck={giveAck} onClose={() => setSheet(null)}
           caption={{ editable: `${cap.opening}\n\n${cap.hashtags}`, locked: cap.locked }}
           onConnect={() => { setIgState(dealerId, 'connected'); toast.show('Instagram connected (demo).'); }}
           onShareInstead={() => { setSheet(null); shareOrDownload('share'); }}
@@ -179,7 +211,7 @@ export function DeliveryPlayer() {
         initial={{ size: 'A4', file: 'pdf' }} onClose={() => setSheet(null)}
         onDownload={(size, file) => { if (act('print', `${size} ${file}`)) { haptic.success(); setSheet(null); toast.show(`${size} poster saved. Saved against the customer’s consent.`); } }}
         onShare={(size, file) => { if (act('print', `${size} ${file} share`)) { haptic.success(); setSheet(null); toast.show(`${size} poster shared.`); } }} />
-      {toast.toast ? <ToastView text={toast.toast.text} tone={toast.toast.tone} bottom={space.xl * 3} side={space.md} /> : null}
+      {toast.toast ? <ToastView text={toast.toast.text} tone={toast.toast.tone} bottom={(bottomH || space.xl * 3) + space.sm} side={space.md} /> : null}
     </View>
   );
 }

@@ -168,6 +168,15 @@ export const darkSurface = {
   shutterRing: colors.textInverse,
   seekFill: colors.cta,
   seekTrack: colors.textSecondary,
+  /** hero-template-153 player layout B: the bottom action bar, its round icon wells, the consent chip. */
+  bar: '#1E1E1E',
+  well: '#333333',
+  okFg: '#5EE0A8',
+  okBorder: '#1F7A55',
+  okBg: 'rgba(0,160,122,0.18)',
+  warnFg: colors.cta,
+  warnBorder: '#8A6A1F',
+  warnBg: 'rgba(246,200,90,0.14)',
 } as const;
 
 /** Delivery template slots (BG-*, footer, T&C bar). Each background ships its own ink (contrast rule C4). */

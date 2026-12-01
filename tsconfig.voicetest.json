@@ -61,6 +61,7 @@
     "src/services/__tests__/creatives.test.ts",
     "src/services/__tests__/upgradeLeads.test.ts",
     "src/services/__tests__/deliveryCreatives.test.ts",
+    "src/services/__tests__/heroDeliveryTemplate.test.ts",
     "src/services/__tests__/festive.test.ts",
     "src/components/assistant/__tests__/zippyRest.test.ts",
     "src/components/__tests__/keyboardMath.test.ts",

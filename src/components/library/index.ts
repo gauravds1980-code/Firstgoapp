@@ -41,7 +41,8 @@ export { ConsentRequestSheet } from './ConsentRequestSheet';
 /* v1.5.0 Feature 12 (delivery celebration videos): the class C delivery template + its player chrome, consent at OTP,
    name control, live photo. Shares feature 4's BrandLockup, DisclosureStrip, CreativeCard, MyCreativesList,
    VideoActionBar, InstagramPublishSheet and PrintExportSheet (above). */
-export { DeliveryFrame, VideoPlayer, deliverySceneAt, VIDEO_SEC, type CreativeProps, type CreativeAspect, type CreativeScene, type LockupDealer } from './VideoPlayer';
+export { DeliveryFrame, DeliveryVideoFrame, VideoPlayer, deliverySceneAt, heroTemplateFor, VIDEO_SEC, type ConsentChip, type CreativeProps, type CreativeAspect, type CreativeScene, type LockupDealer } from './VideoPlayer';
+export { HeroDeliveryFrame, type HeroFrameProps } from './HeroDeliveryFrame';
 export { ConsentAtOtp } from './ConsentAtOtp';
 export { CustomerNameControl } from './CustomerNameControl';
 export { LivePhotoCapture, type CapturedPhoto, type CaptureVoice } from './LivePhotoCapture';

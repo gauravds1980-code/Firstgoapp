@@ -8,7 +8,7 @@ import assert from 'node:assert/strict';
 import {
   actOnCreative, afterCapture, buildConsentRecord, checkGate, consentText, consentTextHinglish, creativesHome, creativeTitle, disbursalCard,
   displayName, filterCreatives, findCreativeForName, finishRender, GENERAL_LINE, headline, instagramCaption, makeCreative, nameLevelAllowed,
-  nameOptions, oemFor, otpTxnHash, paperAvailability, readyAlertTitle, sanitiseSpokenName, seedDeliveryState, statusCounts, voiceOver,
+  nameOptions, oemFor, otpTxnHash, paperAvailability, pendingDeliveryVideos, readyAlertTitle, sanitiseSpokenName, seedDeliveryState, statusCounts, voiceOver,
   withConsent, withFile, withPhoto, withPostingAck, withdrawConsent, DEFAULT_SLOTS, type DeliveryState,
 } from '../deliveryCreatives';
 
@@ -175,4 +175,54 @@ test('Disbursal card follows the creative: making → ready; declined → warnin
   assert.equal(disbursalCard(s, 'TW-184392')!.title, "Check Ramesh's delivery creative");
   const r = makeCreative(s, { loanId: 'TW-184392', format: 'video', nameLevel: 'initial', slots: DEFAULT_SLOTS, at: AT });
   assert.equal(disbursalCard(r.state, 'TW-184392')!.title, "Making Ramesh's delivery video");
+});
+
+test('Disbursal card leads into the video step: consent on, no video → Make (no photo) / Check (photo)', () => {
+  let s = s1111();
+  // Consent on, no video, no photo, no file yet (the journey's own loan) → "Make the delivery video", photo first.
+  s = withConsent(s, buildConsentRecord({ loanId: 'TW-777', dealerId: s.dealer.dealerId, otpTxnId: 'x7', agreed: true, fullName: false, at: AT }));
+  assert.deepEqual(disbursalCard(s, 'TW-777'), { tone: 'info', title: 'Make the delivery video', action: 'photo' });
+  // With the loan file (name from the loan) → "Make Ramesh's delivery video".
+  s = withFile(s, { loanId: 'TW-777', applicant: ramesh, vehicle: { make: 'Hero MotoCorp', model: 'Glamour', condition: 'new' }, source: 'otp' });
+  assert.deepEqual(disbursalCard(s, 'TW-777'), { tone: 'info', title: "Make Ramesh's delivery video", action: 'photo' });
+  // Photo on file → the Check delivery creative step.
+  s = withPhoto(s, 'TW-777', { width: 4000, height: 3000, capturedAt: AT, place: 'Baner, Pune', hash: 'ph-777', uri: 'file:///777.jpg' });
+  assert.deepEqual(disbursalCard(s, 'TW-777'), { tone: 'info', title: "Check Ramesh's delivery creative", action: 'creative' });
+  // Rendering / ready / failed: unchanged, no make-video action.
+  const r = makeCreative(s, { loanId: 'TW-777', format: 'video', nameLevel: 'initial', slots: DEFAULT_SLOTS, at: AT });
+  assert.equal(disbursalCard(r.state, 'TW-777')!.action, undefined);
+  assert.equal(disbursalCard(finishRender(r.state, r.creative.id, AT), 'TW-777')!.tone, 'success');
+  assert.equal(disbursalCard(finishRender(r.state, r.creative.id, AT, false), 'TW-777')!.title, 'Could not make video');
+  // No consent / declined / withdrawn → warning, no action.
+  assert.equal(disbursalCard(s, 'CR-20409')!.action, undefined);
+  assert.equal(disbursalCard(withdrawConsent(s, 'TW-777', AT), 'TW-777')!.action, undefined);
+  assert.equal(disbursalCard(s, 'TW-NOPE')!.tone, 'warning');
+});
+
+test('pendingDeliveryVideos: consent active and no video made; skips no-consent, withdrawn, ready / posted / rendering', () => {
+  const s = s1111();
+  // Ramesh has a ready video; Sunita declined; Anil has only a banner → Anil is still waiting for a video.
+  assert.deepEqual(pendingDeliveryVideos(s).map((p) => p.loanId), ['TW-184371']);
+  assert.equal(pendingDeliveryVideos(s)[0]!.title, "Make Anil's delivery video");
+  assert.equal(pendingDeliveryVideos(s)[0]!.step, 'creative', 'photo on file → Check delivery creative');
+  assert.deepEqual(pendingDeliveryVideos(withdrawConsent(s, 'TW-184371', AT)), []);
+  // A failed video does not count as made.
+  const noVideo: DeliveryState = { ...s, creatives: s.creatives.map((c) => (c.id === 'DV-RAMESH' ? { ...c, status: 'failed' as const } : c)) };
+  assert.ok(pendingDeliveryVideos(noVideo).some((p) => p.loanId === 'TW-184392'));
+  // Default Hero login: Vikram ready, Sanjay (QR, no consent) skipped, the seeded Deepak case is pending with no photo.
+  const other = seedDeliveryState('9876505555');
+  assert.deepEqual(pendingDeliveryVideos(other), [{ loanId: 'TW-184420', title: "Make Deepak's delivery video", step: 'photo' }]);
+  assert.equal(disbursalCard(other, 'TW-184420')!.action, 'photo');
+  // 2222 / 3333: nothing pending (ready video / declined).
+  assert.deepEqual(pendingDeliveryVideos(seedDeliveryState('9876502222')), []);
+  assert.deepEqual(pendingDeliveryVideos(seedDeliveryState('9876503333')), []);
+});
+
+test('seeded pending case changes no Home counts; withdrawal still blocks and alerts', () => {
+  const other = seedDeliveryState('9876505555');
+  assert.deepEqual(statusCounts(other.creatives), { all: 2, ready: 1, posted: 0, blocked: 1 });
+  assert.equal(creativesHome(other).hero, '1 ready to post');
+  const w = withdrawConsent(other, 'TW-184388', AT);
+  assert.equal(w.creatives.find((c) => c.id === 'DV-VIKRAM')!.blocked, 'CONSENT_WITHDRAWN');
+  assert.match(w.alerts[0]!.title, /Vikram R\. withdrew consent/);
 });

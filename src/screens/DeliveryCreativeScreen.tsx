@@ -4,15 +4,16 @@ import { RouteProp, useIsFocused, useNavigation, useRoute } from '@react-navigat
 import { JourneyScreen } from '../components/Screen';
 import { Banner, Button, Field, Icon, Pill, Segmented, Text } from '../components/ui';
 import { Chip, ExampleTag } from '../components/business';
-import { BrandLockup, CustomerNameControl, DeliveryFrame, DisclosureStrip, type CreativeProps } from '../components/library';
+import { BrandLockup, CustomerNameControl, DeliveryFrame, DeliveryVideoFrame, DisclosureStrip, heroTemplateFor, type CreativeProps } from '../components/library';
 import type { RootStackParamList } from '../navigation/types';
 import { useApp } from '../state/AppState';
 import { startCreative, useDelivery } from '../state/deliveryStore';
 import {
-  BACKGROUND_OPTIONS, checkGate, DEFAULT_NAME_LEVEL, DEFAULT_SLOTS, displayName, FIXED_SLOTS, fileCategory, fmtShort, FOREGROUND_OPTIONS,
+  BACKGROUND_OPTIONS, checkGate, consentActive, DEFAULT_NAME_LEVEL, DEFAULT_SLOTS, displayName, FIXED_SLOTS, fileCategory, fmtShort, FOREGROUND_OPTIONS,
   GATE_MESSAGE, GENERAL_LINE, headline, kickerFor, modelLine, nameLevelAllowed, nameOptions, oemFor, sanitiseSpokenName,
   type DeliverySlots, type DeliveryState, type NameLevel,
 } from '../services/deliveryCreatives';
+import { heroCopy, isHeroVehicle } from '../services/heroDeliveryTemplate';
 import { CATEGORY_ICON } from './DeliveryPhotoScreen';
 import { colors, space } from '../theme/tokens';
 import { haptic } from '../utils/haptics';
@@ -35,6 +36,10 @@ export function creativePropsFor(s: DeliveryState, loanId: string, nameLevel: Na
     oem: oemFor(f.vehicle, s.dealer),
     slots,
     nameLine: name ? `Congratulations ${name}` : undefined,
+    vehicle: f.vehicle,
+    // hero-template-153: Hero vehicles get the v5 ride template for the video (banners / print stay on the card).
+    hero: isHeroVehicle(f.vehicle) ? heroCopy({ name, first: displayName(f.applicant, 'first'), vehicle: f.vehicle, dealer: s.dealer }) : undefined,
+    consentActive: consentActive(s.consents[loanId]),
   };
 }
 
@@ -108,7 +113,10 @@ export default function DeliveryCreativeScreen() {
 
       <View style={{ flexDirection: 'row', gap: space.md }}>
         <View style={{ gap: space.xs }}>
-          <DeliveryFrame width={previewW} aspect={format === 'video' ? '9:16' : '4:5'} c={props} printMargin={format === 'banner' && printMargin} />
+          {/* Hero video: the v5 ride template, a still at 3 s (muted); other brands and banners: the class C card. */}
+          {format === 'video' && heroTemplateFor(props, 'video')
+            ? <DeliveryVideoFrame width={previewW} c={props} t={3} />
+            : <DeliveryFrame width={previewW} aspect={format === 'video' ? '9:16' : '4:5'} c={props} printMargin={format === 'banner' && printMargin} />}
           {format === 'banner' ? <Chip compact label="Print margin" icon={printMargin ? 'check' : undefined} on={printMargin} onPress={() => setPrintMargin((v) => !v)} /> : null}
         </View>
         <View style={{ flex: 1, minWidth: 0, gap: space.xs }}>

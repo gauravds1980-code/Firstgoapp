@@ -37,10 +37,12 @@ export default function DeliveryPhotoScreen() {
   const state = useDelivery(session);
   const loanId = route.params?.loanId ?? journey.offer.loanApplicationNumber;
   // Make sure the journey's loan has a delivery file (name and vehicle are read from the loan, never typed).
+  // hero-template-153: also when the loan id is passed in (Disbursal / Home "Make delivery video") and that loan is the
+  // current journey's with no delivery file yet. Another loan's file is never rebuilt from this journey.
   useEffect(() => {
-    if (!route.params?.loanId) {
-      updateDelivery(session, (s) => withFile(s, journeyFile(journey, product, !!s.consents[loanId])));
-    }
+    const isJourneyLoan = loanId === journey.offer.loanApplicationNumber;
+    updateDelivery(session, (s) => (isJourneyLoan && (!route.params?.loanId || !s.files[loanId])
+      ? withFile(s, journeyFile(journey, product, !!s.consents[loanId])) : s));
   }, [loanId]); // eslint-disable-line react-hooks/exhaustive-deps
   const file = state.files[loanId];
   const consent = state.consents[loanId];
