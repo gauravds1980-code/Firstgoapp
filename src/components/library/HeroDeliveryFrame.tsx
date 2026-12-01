@@ -1,11 +1,12 @@
-import React, { useEffect, useMemo } from 'react';
-import { Image, Platform, Text, View, type TextStyle } from 'react-native';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { Animated, Easing, Image, Platform, Text, View, type TextStyle } from 'react-native';
 import { useEvent } from 'expo';
 import { useVideoPlayer, VideoView, type VideoSource } from 'expo-video';
 import { Icon } from '../ui';
 import { fontFamily } from '../../theme/tokens';
 import {
-  HERO_LAYOUT, HERO_RIDE_SEC, heroEndCardKind, heroPhaseAt, heroRideTime, heroRideWebUri, type FracBox, type HeroAspect, type HeroCopy,
+  HERO_LAYOUT, HERO_RIDE_SEC, HERO_SCRIPT_LINE, HERO_TICKER_EM, heroEndCardKind, heroFitScript, heroHeaderFit, heroPhaseAt, heroRideTime,
+  heroRideWebUri, heroShowPoster, type FracBox, type HeroAspect, type HeroCopy,
 } from '../../services/heroDeliveryTemplate';
 import { HERO_RIDE_ASSETS } from './heroRideAssets';
 
@@ -16,6 +17,11 @@ const HERO = { cream: '#FDF4EF', red: '#D61C28', redBright: '#E31C23', redDeep: 
 const CHROME: Record<HeroAspect, number> = {
   '4x5': require('../../../assets/delivery/hero-chrome-4x5.png'),
   '9x16': require('../../../assets/delivery/hero-chrome-9x16.png'),
+};
+/** Ride-window posters (~100 KB JPEGs, the ride at 3.2 s): shown until the clip paints its first frame. Offline on both platforms. */
+const POSTER: Record<HeroAspect, number> = {
+  '4x5': require('../../../assets/delivery/hero-v5-poster-4x5.jpg'),
+  '9x16': require('../../../assets/delivery/hero-v5-poster-9x16.jpg'),
 };
 
 const SCRIPT_FONT = Platform.select({ ios: 'Snell Roundhand', android: 'cursive', default: '"Brush Script MT", "Segoe Script", "Snell Roundhand", cursive' });
@@ -42,6 +48,18 @@ function HeroRide({ aspect, t, playing, muted }: { aspect: HeroAspect; t: number
   }, [aspect]);
   const player = useVideoPlayer(source, (p) => { p.loop = false; p.muted = true; });
   const { status } = useEvent(player, 'statusChange', { status: player.status });
+  const { isPlaying } = useEvent(player, 'playingChange', { isPlaying: player.playing });
+  // Poster until a frame is on screen: onFirstFrameRender (native + web), or ~0.7 s of playback as a fallback so the
+  // poster can never stick over a playing ride. `started` = played at least once (paused at t = 0 before: poster).
+  const [frameReady, setFrameReady] = useState(false);
+  const [started, setStarted] = useState(false);
+  useEffect(() => { setFrameReady(false); setStarted(false); }, [player]);
+  useEffect(() => {
+    if (!isPlaying) return;
+    setStarted(true);
+    const id = setTimeout(() => setFrameReady(true), 700);
+    return () => clearTimeout(id);
+  }, [isPlaying]);
   useEffect(() => { try { player.muted = muted; } catch { /* released */ } }, [player, muted]);
   useEffect(() => {
     const rt = heroRideTime(t);
@@ -56,7 +74,32 @@ function HeroRide({ aspect, t, playing, muted }: { aspect: HeroAspect; t: number
   return (
     <View pointerEvents="none" style={{ position: 'absolute', left: 0, top: 0, right: 0, bottom: 0 }}>
       <VideoView player={player} nativeControls={false} contentFit="cover" allowsPictureInPicture={false} fullscreenOptions={{ enable: false }}
-        accessibilityLabel="Hero delivery ride" style={{ width: '100%', height: '100%' }} />
+        onFirstFrameRender={() => setFrameReady(true)} accessibilityLabel="Hero delivery ride" style={{ width: '100%', height: '100%' }} />
+      {heroShowPoster({ t, frameReady, started }) ? (
+        <Image source={POSTER[aspect]} resizeMode="cover" accessibilityIgnoresInvertColors
+          style={{ position: 'absolute', left: 0, top: 0, width: '100%', height: '100%' }} />
+      ) : null}
+    </View>
+  );
+}
+
+/** Ticker too long even at its minimum size: scroll it right-to-left in a loop (two copies, seamless). */
+function Marquee({ text, size, gap }: { text: string; size: number; gap: number }) {
+  const w = Math.ceil(text.length * size * HERO_TICKER_EM) + gap; // conservative width + gap: one copy's stride
+  const x = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    x.setValue(0);
+    const loop = Animated.loop(Animated.timing(x, { toValue: -w, duration: (w / Math.max(1, size)) * 160, easing: Easing.linear, useNativeDriver: Platform.OS !== 'web' }));
+    loop.start();
+    return () => loop.stop();
+  }, [x, w, size]);
+  const copy = (key: string) => (
+    <Text key={key} allowFontScaling={false} numberOfLines={1}
+      style={{ width: w, paddingRight: gap, color: HERO.white, fontFamily: fontFamily.bold, fontSize: size, lineHeight: size * 1.25 }}>{text}</Text>
+  );
+  return (
+    <View style={{ alignSelf: 'stretch', overflow: 'hidden' }}>
+      <Animated.View style={{ flexDirection: 'row', width: w * 2, transform: [{ translateX: x }] }}>{copy('a')}{copy('b')}</Animated.View>
     </View>
   );
 }
@@ -109,10 +152,11 @@ export function HeroDeliveryFrame({ width, aspect, t, playing = false, muted = t
   const endKind = heroEndCardKind({ consentActive: !!p.consentActive, photoUri: p.photoUri });
 
   const tickerBox = box(L.ticker);
-  const tickerSize = fit(c.ticker, tickerBox.width - 36 * k, 26 * k, 0.58);
+  const scriptBox = box(L.script);
+  // Whole text, never ellipsized: the script shrinks / wraps to two lines, the ticker shrinks then scrolls.
+  const { script: scriptFit, ticker: tickerFit } = heroHeaderFit(c, W, key);
   const dealerBox = box(L.dealerRed);
   const pillBox = box(L.phonePill);
-  const scriptBox = box(L.script);
 
   return (
     <View accessibilityLabel={`Hero delivery video. ${c.script} ${c.ticker}. ${c.dealerName}, ${c.dealerPlace}.`}
@@ -132,11 +176,15 @@ export function HeroDeliveryFrame({ width, aspect, t, playing = false, muted = t
 
       {/* Header script line ("WELCOME TO THE HERO FAMILY" and the Hero marks are in the chrome). */}
       <View style={{ ...scriptBox, alignItems: 'center', justifyContent: 'center' }}>
-        {T({ color: HERO.redDeep, fontFamily: SCRIPT_FONT, fontStyle: 'italic', fontSize: fit(c.script, scriptBox.width, 64 * k, 0.42), textAlign: 'center' }, c.script)}
+        {scriptFit.lines.map((line, i) => (
+          <React.Fragment key={i}>{T({ color: HERO.redDeep, fontFamily: SCRIPT_FONT, fontStyle: 'italic', fontSize: scriptFit.size, lineHeight: scriptFit.size * HERO_SCRIPT_LINE, textAlign: 'center' }, line)}</React.Fragment>
+        ))}
       </View>
       {/* Black ticker. */}
-      <View style={{ ...tickerBox, backgroundColor: HERO.ticker, borderRadius: 6 * k, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 18 * k }}>
-        {T({ color: HERO.white, fontFamily: fontFamily.bold, fontSize: tickerSize, lineHeight: tickerSize * 1.25 }, c.ticker)}
+      <View style={{ ...tickerBox, backgroundColor: HERO.ticker, borderRadius: 6 * k, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 18 * k, overflow: 'hidden' }}>
+        {tickerFit.scroll
+          ? <Marquee text={c.ticker} size={tickerFit.size} gap={60 * k} />
+          : T({ color: HERO.white, fontFamily: fontFamily.bold, fontSize: tickerFit.size, lineHeight: tickerFit.size * 1.25 }, c.ticker)}
       </View>
       {/* Dealer red block: name + place. */}
       <View style={{ ...dealerBox, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 20 * k, gap: 6 * k }}>
@@ -161,16 +209,21 @@ function EndCard({ L, W, H, k, kind, c, photoUri, aspect }: { L: (typeof HERO_LA
   const win = { left: L.win.x * W, top: L.win.y * H, width: L.win.w * W, height: L.win.h * H };
   type Box = { left: number; top: number; width: number; height: number };
   /** Red "Happy riding" card; `compact` = the short 9:16 strip under the photo. */
-  const red = (b: Box, compact: boolean) => (
+  const red = (b: Box, compact: boolean) => {
+    const happy = heroFitScript(c.happyRiding, b.width - 44 * k, (compact ? 60 : 72) * k, { maxLines: compact ? 1 : 2 });
+    return (
     <View style={{ position: 'absolute', ...b, backgroundColor: HERO.redBright, borderRadius: 14 * k, borderWidth: 3 * k, borderColor: HERO.gold, padding: 22 * k, alignItems: 'center', justifyContent: 'center', gap: (compact ? 10 : 18) * k }}>
-      {T({ color: HERO.cream, fontFamily: SCRIPT_FONT, fontStyle: 'italic', fontSize: fit(c.happyRiding, b.width * (compact ? 1 : 1.7), (compact ? 60 : 72) * k, 0.42), textAlign: 'center', lineHeight: (compact ? 68 : 86) * k }, c.happyRiding, compact ? 1 : 2)}
+      {happy.lines.map((line, i) => (
+        <React.Fragment key={i}>{T({ color: HERO.cream, fontFamily: SCRIPT_FONT, fontStyle: 'italic', fontSize: happy.size, textAlign: 'center', lineHeight: happy.size * HERO_SCRIPT_LINE }, line)}</React.Fragment>
+      ))}
       <FamilyPlate k={k * (compact ? 0.8 : 0.85)} w={b.width * (compact ? 0.62 : 0.86)} />
       {!compact ? T({ color: HERO.gold, fontSize: 26 * k, letterSpacing: 6 * k }, '✦ ✦ ✦ ✦ ✦') : null}
       {!compact ? T({ color: HERO.white, fontFamily: fontFamily.semibold, fontSize: 26 * k, textAlign: 'center' }, c.homeLine) : null}
       {kind === 'card' ? T({ color: HERO.white, fontFamily: fontFamily.bold, fontSize: 28 * k, textAlign: 'center' }, c.congratulations) : null}
       {T({ color: HERO.white, fontFamily: fontFamily.semibold, fontSize: fit(c.endPlace, b.width - 44 * k, 24 * k, 0.6), textAlign: 'center' }, c.endPlace)}
     </View>
-  );
+    );
+  };
   const photoCard = (style: Box) => (
     <View style={{ position: 'absolute', ...style, backgroundColor: HERO.white, borderRadius: 14 * k, borderWidth: 3 * k, borderColor: HERO.red, padding: 8 * k, overflow: 'hidden' }}>
       <Image source={{ uri: photoUri }} resizeMode="cover" accessibilityLabel="Customer's live delivery photo" style={{ flex: 1, borderRadius: 8 * k }} />

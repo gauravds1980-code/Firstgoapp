@@ -135,3 +135,87 @@ export const heroEndCardKind = (a: { consentActive: boolean; photoUri?: string |
 
 /** Web streams the same-origin copy (public/delivery); native plays the bundled asset (heroRideAssets.native.ts). */
 export const heroRideWebUri = (aspect: HeroAspect): string => `/delivery/hero-v5-ride-${aspect}.mp4`;
+
+/* ---------------- Text fit (no measuring on RN web, so a conservative per-character em) ---------------- */
+
+/**
+ * Conservative average advance per character, in em. The script line is a system script italic (Snell Roundhand on
+ * iOS, `cursive` on Android, Brush Script / Segoe Script on web) whose real width varies by device: 0.66 em is wider
+ * than any of them, so the whole line always fits (the old 0.42 cut "HF Deluxe!" to "HF Del…"). Inter Bold measures
+ * ≈0.52 em mixed case and ≈0.64 em in capitals (the ticker is all caps), hence 0.64.
+ */
+export const HERO_SCRIPT_EM = 0.66;
+export const HERO_TICKER_EM = 0.64;
+/** Line height of a two-line script, as a multiple of the font size. */
+export const HERO_SCRIPT_LINE = 1.15;
+
+/** Round down to 0.01 dp so size × em × length never creeps past the box through float error. */
+const floor2 = (n: number) => Math.floor(n * 100) / 100;
+
+export interface ScriptFit { size: number; lines: [string] | [string, string] }
+
+/** The space-split of `text` into two lines whose longer line is shortest (ties: the longer first line). null = one word. */
+export function heroSplitTwo(text: string): [string, string] | null {
+  const words = text.trim().split(/\s+/);
+  if (words.length < 2) return null;
+  let best: [string, string] | null = null;
+  let bestLen = Infinity;
+  for (let i = 1; i < words.length; i++) {
+    const a = words.slice(0, i).join(' ');
+    const b = words.slice(i).join(' ');
+    const len = Math.max(a.length, b.length);
+    if (len <= bestLen) { best = [a, b]; bestLen = len; }
+  }
+  return best;
+}
+
+/**
+ * Script line: the largest italic size that shows the WHOLE text in a box `boxW` wide (and `boxH` tall, if given), on
+ * one line or split at a space onto two ("Congratulations on your new" / "HF Deluxe!"). Never ellipsizes: the lines
+ * joined with a space are the text. size × em × longest line ≤ boxW, and lines × size × lineHeight ≤ boxH.
+ */
+export function heroFitScript(text: string, boxW: number, maxSize: number, opts: { boxH?: number; em?: number; lineHeight?: number; maxLines?: 1 | 2 } = {}): ScriptFit {
+  const em = opts.em ?? HERO_SCRIPT_EM;
+  const lh = opts.lineHeight ?? HERO_SCRIPT_LINE;
+  const t = text.trim().replace(/\s+/g, ' ');
+  const sizeFor = (longest: number, n: number) =>
+    floor2(Math.max(0, Math.min(maxSize, boxW / Math.max(1, longest * em), opts.boxH ? opts.boxH / (n * lh) : Infinity)));
+  const one = sizeFor(t.length, 1);
+  const split = (opts.maxLines ?? 2) === 2 ? heroSplitTwo(t) : null;
+  if (!split) return { size: one, lines: [t] };
+  const two = sizeFor(Math.max(split[0].length, split[1].length), 2);
+  return two > one ? { size: two, lines: split } : { size: one, lines: [t] };
+}
+
+export interface TickerFit { size: number; scroll: boolean }
+
+/**
+ * Ticker: one line shrunk to fit `boxW`, capped at `maxSize`. If that would go below `minSize` (unreadable), it stays at
+ * `minSize` and scrolls (marquee) instead — never "HF DEL…".
+ */
+export function heroFitTicker(text: string, boxW: number, maxSize: number, minSize: number, em = HERO_TICKER_EM): TickerFit {
+  const size = floor2(Math.min(maxSize, boxW / Math.max(1, text.length * em)));
+  return size >= minSize ? { size, scroll: false } : { size: floor2(minSize), scroll: true };
+}
+
+/** Ride-window poster (assets/delivery/hero-v5-poster-*.jpg, the ride at 3.2 s): show it while the ride has no frame on screen: before its first frame, or opened and never started at t = 0. Never under the end card. */
+export const heroShowPoster = (a: { t: number; frameReady: boolean; started: boolean }): boolean =>
+  a.t < HERO_RIDE_SEC && (!a.frameReady || (!a.started && a.t <= 0));
+
+/**
+ * The header lines as HeroDeliveryFrame draws them in a frame `frameW` dp wide: the script in layout.script (4 px inset
+ * per side, two lines allowed within its height), the ticker in layout.ticker less its 18 px padding per side, between
+ * 26 px (max) and 18 px (min, then it scrolls). Layout px are of the 1080-wide master.
+ */
+export function heroHeaderFit(c: Pick<HeroCopy, 'script' | 'ticker'>, frameW: number, aspect: HeroAspect) {
+  const L = HERO_LAYOUT[aspect];
+  const k = frameW / 1080;
+  const H = frameW * L.aspect;
+  const scriptW = L.script.w * frameW - 8 * k;
+  const tickerW = L.ticker.w * frameW - 36 * k;
+  return {
+    scriptW, tickerW,
+    script: heroFitScript(c.script, scriptW, 64 * k, { boxH: L.script.h * H }),
+    ticker: heroFitTicker(c.ticker, tickerW, 26 * k, 18 * k),
+  };
+}
