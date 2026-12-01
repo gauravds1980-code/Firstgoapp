@@ -1,11 +1,13 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Image, Pressable, View } from 'react-native';
+import { Image, Pressable, View, type LayoutChangeEvent } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Icon, IconName, Pill, PressableScale, Text } from '../ui';
 import { BrandLockup } from './BrandLockup';
 import { creativeBackground, creativeChrome, creativeFrameTone, darkSurface } from '../../theme/library';
 import { radius, space, touch } from '../../theme/tokens';
-import { GENERAL_LINE, type DeliverySlots, type OemDisplay } from '../../services/deliveryCreatives';
+import { GENERAL_LINE, type DeliverySlots, type DeliveryVehicle, type OemDisplay } from '../../services/deliveryCreatives';
+import { HERO_TOTAL_SEC, usesHeroTemplate, type HeroCopy } from '../../services/heroDeliveryTemplate';
+import { HeroDeliveryFrame } from './HeroDeliveryFrame';
 import type { PillTone } from '../ui';
 
 /** The dealer as the delivery template knows it (deliveryCreatives.ts DeliveryDealer, display fields). */
@@ -29,6 +31,26 @@ export interface CreativeProps {
   slots: DeliverySlots;
   /** End-card line under "Thank you for choosing …" (the customer's name line). */
   nameLine?: string;
+  /** hero-template-153: the delivered vehicle (template choice is per vehicle: usesHeroTemplate). */
+  vehicle?: Pick<DeliveryVehicle, 'make' | 'model'>;
+  /** Hero v5 template lines (set for Hero vehicles only). */
+  hero?: HeroCopy;
+  /** Customer consent agreed and active: gates the live photo on the Hero end card. */
+  consentActive?: boolean;
+}
+
+/** True when this creative's video is drawn with the Hero v5 ride template (Hero vehicle + video + copy present). */
+export const heroTemplateFor = (c: CreativeProps, format: 'video' | 'banner' | 'print'): boolean => !!c.hero && usesHeroTemplate(c.vehicle, format);
+
+/**
+ * The delivery video frame at clock `t`: the Hero v5 ride template for Hero vehicles, else the class C card scenes.
+ * Used by the player and by the Check delivery creative preview (static, muted).
+ */
+export function DeliveryVideoFrame({ width, c, t, playing = false, muted = true, deleted }: { width: number; c: CreativeProps; t: number; playing?: boolean; muted?: boolean; deleted?: boolean }) {
+  if (heroTemplateFor(c, 'video') && !deleted) {
+    return <HeroDeliveryFrame width={width} aspect="9:16" t={t} playing={playing} muted={muted} p={{ hero: c.hero!, photoUri: c.photoUri, consentActive: c.consentActive }} />;
+  }
+  return <DeliveryFrame width={width} aspect="9:16" scene={deliverySceneAt(t)} c={c} deleted={deleted} />;
 }
 
 /** The customer's live photo (creative copy: no stamp, no location), or a plain placeholder when no file is held. */
@@ -128,68 +150,96 @@ export function DeliveryFrame({ width, aspect, scene = 'main', c, deleted, print
 export const VIDEO_SEC = 15;
 export const deliverySceneAt = (t: number): CreativeScene => (t < 2 ? 'intro' : t < 12 ? 'main' : 'end');
 const mmss = (t: number) => `0:${String(Math.floor(t)).padStart(2, '0')}`;
+/** Player clock step (s). */
+const TICK = 0.25;
+
+export interface ConsentChip { tone: 'ok' | 'warning'; label: string; onPress: () => void }
 
 /**
- * Design library §7 `VideoPlayer`: full-screen on ink with inverse labels. Top row close / title / status pill, the
- * frame, play-pause + time + seek + mute (video only), up to three context pills, then the action bar (children) and a
- * caption. No autoplay, no loop, no feed. In the demo the class C video is the template drawn scene by scene
- * (Intro 0–2 s, Main 2–12 s, End card 12–15 s); the voice-over is Piper (`onNarrate`).
+ * Design library §7 `VideoPlayer`, hero-template-153 layout B (Gaurav's pick): full-screen on ink. Header row close /
+ * title / a small shield "Consent" chip (opens the consent sheet) / status pill; the frame fills most of the screen
+ * (fits the width and the height left above the play strip and the action bar, so the controls never fall off a small
+ * phone); a thin play strip (play-pause, time, gold seek, mute: video only); then `banner` (blocked reason) and the
+ * bottom action bar (`actions`) on a raised dark panel. No autoplay, no loop, no feed.
+ * The class C video is the template drawn scene by scene (Intro 0–2 s, Main 2–12 s, End card 12–15 s); the Hero video is
+ * the v5 ride (0–11.6 s) and its end card (to 14.5 s). The voice-over is Piper (`onNarrate`, unmuted past 2 s).
+ * `onBottomLayout` reports the height of the play strip + bar from the window bottom (the voice mic is pinned above it).
  */
-export function VideoPlayer({ title, status, format, c, deleted, pills, onClose, onNarrate, children, caption }: {
+export function VideoPlayer({ title, status, format, c, deleted, consent, onClose, onNarrate, actions, onBottomLayout }: {
   title: string; status: { label: string; tone: PillTone }; format: 'video' | 'banner' | 'print'; c: CreativeProps; deleted?: boolean;
-  pills: { label: string; tone: PillTone }[]; onClose: () => void; onNarrate?: () => void; children?: React.ReactNode; caption?: string;
+  consent?: ConsentChip; onClose: () => void; onNarrate?: () => void; actions?: React.ReactNode; onBottomLayout?: (height: number) => void;
 }) {
   const insets = useSafeAreaInsets();
+  const video = format === 'video';
+  const hero = heroTemplateFor(c, format);
+  const total = hero ? HERO_TOTAL_SEC : VIDEO_SEC;
   const [t, setT] = useState(0);
   const [playing, setPlaying] = useState(false);
   const [muted, setMuted] = useState(false);
   const [w, setW] = useState(0);
   const [areaH, setAreaH] = useState(0);
+  const [seekW, setSeekW] = useState(1);
   const narrated = useRef(false);
   useEffect(() => {
     if (!playing) return undefined;
     const id = setInterval(() => setT((x) => {
-      const n = Math.min(VIDEO_SEC, x + 0.25);
-      if (n >= VIDEO_SEC) setPlaying(false);
+      const n = Math.min(total, x + TICK);
+      if (n >= total) setPlaying(false);
       return n;
-    }), 250);
+    }), TICK * 1000);
     return () => clearInterval(id);
-  }, [playing]);
+  }, [playing, total]);
   useEffect(() => {
     if (playing && !muted && t >= 2 && !narrated.current) { narrated.current = true; onNarrate?.(); }
   }, [playing, muted, t, onNarrate]);
-  const video = format === 'video';
-  // Fits the width and the height left above the controls (small phones: the frame shrinks, the buttons stay visible).
+  // Fits the width (modest side padding) and the height left above the controls.
   const ratio = video ? ASPECT_RATIO['9:16'] : ASPECT_RATIO['4:5'];
-  const frameW = Math.max(0, Math.min(w * (video ? 0.62 : 0.8), 340, areaH > 0 ? (areaH - space.sm * 2) / ratio : Infinity));
-  const toggle = () => { if (deleted) return; if (t >= VIDEO_SEC) { setT(0); narrated.current = false; } setPlaying((p) => !p); };
+  const sidePad = space.lg;
+  const frameW = Math.max(0, Math.min(w - sidePad * 2, areaH > 0 ? (areaH - space.sm * 2) / ratio : Infinity));
+  const toggle = () => { if (deleted) return; if (t >= total) { setT(0); narrated.current = false; } setPlaying((p) => !p); };
+  const bottomLayout = (e: LayoutChangeEvent) => onBottomLayout?.(e.nativeEvent.layout.height);
+  const chipColors = consent?.tone === 'ok'
+    ? { fg: darkSurface.okFg, border: darkSurface.okBorder, bg: darkSurface.okBg, icon: 'shield-check' as IconName }
+    : { fg: darkSurface.warnFg, border: darkSurface.warnBorder, bg: darkSurface.warnBg, icon: 'shield-alert' as IconName };
   return (
-    <View style={{ flex: 1, backgroundColor: darkSurface.bg, paddingTop: insets.top, paddingBottom: Math.max(insets.bottom, space.sm) }} onLayout={(e) => setW(e.nativeEvent.layout.width)}>
+    <View style={{ flex: 1, backgroundColor: darkSurface.bg, paddingTop: insets.top }} onLayout={(e) => setW(e.nativeEvent.layout.width)}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs, paddingHorizontal: space.xs }}>
         <PressableScale onPress={onClose} accessibilityRole="button" accessibilityLabel="Close player" style={{ width: touch.min, height: touch.min, alignItems: 'center', justifyContent: 'center' }}>
           <Icon name="close" size={28} color={darkSurface.fg} />
         </PressableScale>
         <Text variant="h3" color={darkSurface.fg} numberOfLines={2} style={{ flex: 1 }}>{title}</Text>
+        {consent ? (
+          <PressableScale onPress={consent.onPress} accessibilityRole="button" accessibilityLabel={`${consent.label}. Show consent details`}
+            style={{ flexDirection: 'row', alignItems: 'center', gap: space.xxs, minHeight: touch.min, justifyContent: 'center' }}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.xxs, paddingHorizontal: space.xs, paddingVertical: space.xxs, borderRadius: 999, borderWidth: 1, borderColor: chipColors.border, backgroundColor: chipColors.bg }}>
+              <Icon name={chipColors.icon} size={16} color={chipColors.fg} />
+              <Text variant="label" color={chipColors.fg} numberOfLines={1}>{consent.label}</Text>
+            </View>
+          </PressableScale>
+        ) : null}
         <Pill label={status.label} tone={status.tone} />
       </View>
       <View style={{ flex: 1, minHeight: 0, alignItems: 'center', justifyContent: 'center', paddingVertical: space.sm }} onLayout={(e) => setAreaH(e.nativeEvent.layout.height)}>
         {w > 0 && areaH > 0 && (
-          <Pressable onPress={video ? toggle : undefined} accessibilityRole={video ? 'button' : 'image'} accessibilityLabel={video ? (playing ? 'Pause' : 'Play') : title}>
-            <DeliveryFrame width={frameW} aspect={video ? '9:16' : '4:5'} scene={video ? deliverySceneAt(t) : 'main'} c={c} deleted={deleted} />
+          <Pressable onPress={video ? toggle : undefined} accessibilityRole={video ? 'button' : 'image'} accessibilityLabel={video ? (playing ? 'Pause' : 'Play') : title}
+            style={{ borderRadius: radius.lg, overflow: 'hidden' }}>
+            {video ? <DeliveryVideoFrame width={frameW} c={c} t={t} playing={playing} muted={muted} deleted={deleted} />
+              : <DeliveryFrame width={frameW} aspect="4:5" scene="main" c={c} deleted={deleted} />}
           </Pressable>
         )}
       </View>
-      <View style={{ paddingHorizontal: space.md, gap: space.sm }}>
+      <View onLayout={bottomLayout}>
         {video && (
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs, paddingHorizontal: space.md }}>
             <PressableScale onPress={toggle} disabled={deleted} accessibilityRole="button" accessibilityLabel={playing ? 'Pause' : 'Play'} style={{ width: touch.min, height: touch.min, alignItems: 'center', justifyContent: 'center' }}>
               <Icon name={playing ? 'pause' : 'play'} size={30} color={darkSurface.fg} />
             </PressableScale>
-            <Text variant="label" color={darkSurface.fg} style={{ fontVariant: ['tabular-nums'] }}>{mmss(t)} / {mmss(VIDEO_SEC)}</Text>
-            <Pressable style={{ flex: 1, height: touch.min, justifyContent: 'center' }} accessibilityRole="adjustable" accessibilityLabel="Seek"
-              onPress={(e) => { const x = e.nativeEvent.locationX; const bw = Math.max(1, w - 220); setT(Math.max(0, Math.min(VIDEO_SEC, (x / bw) * VIDEO_SEC))); }}>
+            <Text variant="label" color={darkSurface.fg} style={{ fontVariant: ['tabular-nums'] }}>{mmss(t)} / {mmss(total)}</Text>
+            <Pressable style={{ flex: 1, height: touch.min, justifyContent: 'center', marginLeft: space.xs }} accessibilityRole="adjustable" accessibilityLabel="Seek"
+              onLayout={(e) => setSeekW(Math.max(1, e.nativeEvent.layout.width))}
+              onPress={(e) => { const x = e.nativeEvent.locationX; setT(Math.max(0, Math.min(total, (x / seekW) * total))); }}>
               <View style={{ height: 4, borderRadius: 2, backgroundColor: darkSurface.seekTrack }}>
-                <View style={{ width: `${(t / VIDEO_SEC) * 100}%`, height: 4, borderRadius: 2, backgroundColor: darkSurface.seekFill }} />
+                <View style={{ width: `${(t / total) * 100}%`, height: 4, borderRadius: 2, backgroundColor: darkSurface.seekFill }} />
               </View>
             </Pressable>
             <PressableScale onPress={() => setMuted((m) => !m)} accessibilityRole="button" accessibilityLabel={muted ? 'Unmute' : 'Mute'} style={{ width: touch.min, height: touch.min, alignItems: 'center', justifyContent: 'center' }}>
@@ -197,11 +247,10 @@ export function VideoPlayer({ title, status, format, c, deleted, pills, onClose,
             </PressableScale>
           </View>
         )}
-        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.xs, justifyContent: 'center' }}>
-          {pills.map((p) => <Pill key={p.label} label={p.label} tone={p.tone} />)}
+        <View style={{ marginTop: space.xs, backgroundColor: darkSurface.bar, borderTopLeftRadius: radius.lg, borderTopRightRadius: radius.lg,
+          paddingHorizontal: space.sm, paddingTop: space.sm, paddingBottom: Math.max(insets.bottom, space.sm) }}>
+          {actions}
         </View>
-        {children}
-        {caption ? <Text variant="caption" color={darkSurface.fgMuted} style={{ textAlign: 'center' }}>{caption}</Text> : null}
       </View>
     </View>
   );

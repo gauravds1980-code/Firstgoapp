@@ -50,19 +50,30 @@ export default function DisbursalScreen() {
   const utrToast = useToast();
   // v1.5.0 Feature 12: the delivery creative's state for this loan. The journey is never held up by it.
   const delivery = useDelivery(session);
-  const dv = disbursalCard(delivery, journey.offer.loanApplicationNumber);
+  const loanId = journey.offer.loanApplicationNumber;
+  const dv = disbursalCard(delivery, loanId);
+  // hero-template-153: consent on and no video yet → lead the dealer into the video step (photo first if none on file).
+  const makeVideo = dv?.action ? () => (dv.action === 'photo' ? nav.navigate('DeliveryPhoto', { loanId }) : nav.navigate('DeliveryCreative', { loanId })) : undefined;
 
   return (
     <JourneyScreen step="disbursal" assistant="disbursal" showTerms={false} onScroll={sec.onScroll} toast={utrToast.toast?.text} toastTone={utrToast.toast?.tone} footer={
-      <View style={{ gap: space.xs }}>
-        <Button label="Start next loan" icon="qrcode-scan" onPress={() => nav.navigate('Home')} />
-        <Button label="View all applications" variant="ghost" onPress={() => nav.navigate('QuickList', { kind: 'loans' })} />
-      </View>}>
+      makeVideo ? (
+        <View style={{ gap: space.xs }}>
+          <Button label="Make delivery video" icon="movie-open-play" onPress={makeVideo} />
+          <Button label="Start next loan" icon="qrcode-scan" variant="secondary" onPress={() => nav.navigate('Home')} />
+          <Button label="View all applications" variant="ghost" onPress={() => nav.navigate('QuickList', { kind: 'loans' })} />
+        </View>
+      ) : (
+        <View style={{ gap: space.xs }}>
+          <Button label="Start next loan" icon="qrcode-scan" onPress={() => nav.navigate('Home')} />
+          <Button label="View all applications" variant="ghost" onPress={() => nav.navigate('QuickList', { kind: 'loans' })} />
+        </View>
+      )}>
       <DisbursalHero totalSec={totalSec} />
       {dv ? (
         <AlertCard tone={dv.tone} title={dv.title.split('. ')[0]!.replace(/\.$/, '')} caption={dv.title.split('. ').slice(1).join('. ') || undefined} icon={dv.tone === 'warning' ? 'camera-off' : 'movie-open-play'}
           onPress={dv.tone === 'success' && dv.creativeId ? () => nav.navigate('VideoPlayer', { id: dv.creativeId, at: Date.now() })
-            : dv.tone === 'info' && !dv.creativeId ? () => nav.navigate('DeliveryCreative', { loanId: journey.offer.loanApplicationNumber }) : undefined} />
+            : makeVideo} />
       ) : null}
       <Animated.View entering={reduce ? undefined : FadeInUp.delay(500).springify().damping(16)}>
         {/* The time is in the hero timer above, so the sentence does not repeat it. */}

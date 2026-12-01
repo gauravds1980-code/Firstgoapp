@@ -40,7 +40,7 @@ import { LeadRow } from '../components/library';
 import { applyLeadFilter, homeHero, leadsFor, leadTotals, sortLeads, viewOf } from '../services/upgradeLeads';
 import { useLeadsLocal } from '../state/stores';
 import { useDelivery } from '../state/deliveryStore';
-import { readyAlertTitle } from '../services/deliveryCreatives';
+import { pendingDeliveryVideos, readyAlertTitle } from '../services/deliveryCreatives';
 import { mergedCreatives } from '../services/deliveryLibrary';
 import { homeNudge, readyFestivals, nudgeCopy } from '../services/festive';
 import { useFestiveContext } from '../state/useFestive';
@@ -107,6 +107,14 @@ export default function HomeScreen() {
   const openCreative = (id: string) => (festive.local.creatives.some((x) => x.id === id) ? nav.navigate('FestivePlayer', { creativeId: id }) : nav.navigate('VideoPlayer', { id, at: Date.now() }));
   const crToday = React.useMemo(todayIso, []);
   const crSum = React.useMemo(() => creativesSummary(creatives, crToday, crDealer), [creatives, crToday, crDealer]);
+  // hero-template-153: delivered loans with active consent and no video yet → "Make {name}'s delivery video" (photo first
+  // when none is on file). Declined / withdrawn / no consent are never listed.
+  const pendingDv = React.useMemo(() => pendingDeliveryVideos(delivery), [delivery]);
+  const dvNudge = pendingDv[0] ? (
+    <AlertCard tone="info" icon="movie-open-play" title={pendingDv[0].title}
+      caption={pendingDv.length > 1 ? `${pendingDv.length - 1} more ${pendingDv.length === 2 ? 'delivery' : 'deliveries'} waiting for a video` : 'The customer agreed to a delivery video.'}
+      onPress={() => (pendingDv[0]!.step === 'photo' ? nav.navigate('DeliveryPhoto', { loanId: pendingDv[0]!.loanId }) : nav.navigate('DeliveryCreative', { loanId: pendingDv[0]!.loanId }))} />
+  ) : null;
   // v1.4.6 Money in flight (gated: never for new-two-wheeler-only dealers). Where it is on, today's LOAN credits live on
   // its card and the Payouts tile / block show dealer COMMISSION only; where it is off, Home keeps the old Payouts block.
   const mifOn = isMoneyInFlightEnabled(profile);
@@ -341,13 +349,13 @@ export default function HomeScreen() {
         )}
 
         {/* v1.5.0 Creatives — after Today and Money in flight (spec 04 (b)). */}
-        {showCreativesCard && (
+        {(showCreativesCard || !!dvNudge) && (
         <View onLayout={sec.at('creatives')}>
           <HomeSummaryCard overline={FEATURES.creatives ? 'Creatives' : 'Delivery videos'} onPress={() => nav.navigate('MyCreatives', { filter: crSum.readyJobs ? 'ready' : 'all', at: Date.now() })} onViewAll={() => nav.navigate('MyCreatives', { filter: 'all', at: Date.now() })}
             empty={creatives.length ? undefined : FEATURES.creatives ? 'Make your first offer video' : 'No delivery videos yet. Take the delivery photo on the Docs step.'}
             hero={`${crSum.readyJobs} ready to post`}
             lines={crSum.blocked ? [{ text: `${crSum.blocked} blocked`, tone: 'calm' }] : [{ text: FEATURES.creatives ? 'Offer videos, banners and print' : 'Videos, banners and posters', tone: 'calm' }]}
-            alert={crSum.newestReady ? <AlertCard tone="success" icon="movie-check-outline" title={(() => { const dv = delivery.creatives.find((x) => x.id === crSum.newestReady!.id); return dv ? readyAlertTitle(delivery, dv) : `Your ${crSum.newestReady.title} ${crSum.newestReady.format === 'banner' ? 'banner' : 'video'} is ready`; })()} onPress={() => openCreative(crSum.newestReady!.id)} /> : undefined}
+            alert={crSum.newestReady || dvNudge ? <>{dvNudge}{crSum.newestReady ? <AlertCard tone="success" icon="movie-check-outline" title={(() => { const dv = delivery.creatives.find((x) => x.id === crSum.newestReady!.id); return dv ? readyAlertTitle(delivery, dv) : `Your ${crSum.newestReady.title} ${crSum.newestReady.format === 'banner' ? 'banner' : 'video'} is ready`; })()} onPress={() => openCreative(crSum.newestReady!.id)} /> : null}</> : undefined}
             rows={<>
               {/* The ready banner above already names the newest ready creative: the preview rows skip it. */}
               {creatives.filter((c) => c.format !== 'print' && c.id !== crSum.newestReady?.id).slice(0, 2).map((c, i, arr) => {
@@ -360,6 +368,7 @@ export default function HomeScreen() {
             </>} />
           {!creatives.length ? (
             <View style={{ gap: space.xs, marginTop: space.xs }}>
+              {dvNudge}
               {festRows}
               {FEATURES.creatives && <Button label="Make offer video" variant="secondary" icon="plus" onPress={() => nav.navigate('OfferVideo', { at: Date.now() })} />}
               {FEATURES.festive && <Button label="Festive videos" variant="secondary" icon="party-popper" onPress={() => nav.navigate('FestiveVideos')} />}

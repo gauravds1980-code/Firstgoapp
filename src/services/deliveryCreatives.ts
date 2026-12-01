@@ -575,8 +575,19 @@ export function readyAlertTitle(s: DeliveryState, c: DeliveryCreative): string {
   return n ? `${n}'s ${what} is ready` : `Your ${what} is ready`;
 }
 
-/** The Disbursal AlertCard for the current journey's loan. */
-export function disbursalCard(s: DeliveryState, loanId: string): { tone: 'info' | 'success' | 'warning'; title: string; creativeId?: string } | null {
+/** Where "Make delivery video" goes: the live photo first (no photo on file), else the Check delivery creative step. */
+export type MakeVideoStep = 'photo' | 'creative';
+
+/** Video creatives that count as made (or being made): a failed or blocked one does not. */
+const videoDone = (s: DeliveryState, loanId: string) =>
+  s.creatives.some((x) => x.loanId === loanId && x.format === 'video' && (x.status === 'rendering' || x.status === 'ready' || x.status === 'posted'));
+
+/**
+ * The Disbursal AlertCard for the current journey's loan. hero-template-153: with consent active and no video yet the
+ * card says "Make {name}'s delivery video" (no photo → `action: 'photo'`) or "Check {name}'s delivery creative" (photo
+ * on file → `action: 'creative'`), so the dealer is led into the video step. No consent → warning, no action.
+ */
+export function disbursalCard(s: DeliveryState, loanId: string): { tone: 'info' | 'success' | 'warning'; title: string; creativeId?: string; action?: MakeVideoStep } | null {
   const f = s.files[loanId];
   const consent = s.consents[loanId];
   const first = f ? displayName(f.applicant, 'first') : null;
@@ -585,10 +596,25 @@ export function disbursalCard(s: DeliveryState, loanId: string): { tone: 'info' 
     return { tone: 'warning', title: consent?.status === 'withdrawn' ? 'No video for this delivery. The customer withdrew consent.' : 'No video for this delivery. The customer did not agree.' };
   }
   const c = s.creatives.find((x) => x.loanId === loanId && x.format === 'video' && x.status !== 'blocked');
-  if (!c) return f?.photo ? { tone: 'info', title: `Check ${who} delivery creative` } : null;
+  if (!c) return f?.photo ? { tone: 'info', title: `Check ${who} delivery creative`, action: 'creative' } : { tone: 'info', title: `Make ${who} delivery video`, action: 'photo' };
   if (c.status === 'rendering') return { tone: 'info', title: `Making ${who} delivery video`, creativeId: c.id };
   if (c.status === 'failed') return { tone: 'warning', title: 'Could not make video', creativeId: c.id };
   return { tone: 'success', title: `${first ? `${first}'s` : 'The'} delivery video is ready`, creativeId: c.id };
+}
+
+export interface PendingDeliveryVideo { loanId: string; title: string; step: MakeVideoStep }
+/**
+ * Delivered loans still waiting for their video (Home nudge): consent agreed and active, and no video ready, posted or
+ * being made. Declined / withdrawn / no consent (QR journeys) are never listed. Newest consent first.
+ */
+export function pendingDeliveryVideos(s: DeliveryState): PendingDeliveryVideo[] {
+  return Object.values(s.files)
+    .filter((f) => consentActive(s.consents[f.loanId]) && !videoDone(s, f.loanId))
+    .sort((a, b) => s.consents[b.loanId]!.timestamp.localeCompare(s.consents[a.loanId]!.timestamp))
+    .map((f) => {
+      const first = displayName(f.applicant, 'first');
+      return { loanId: f.loanId, title: first ? `Make ${first}'s delivery video` : 'Make the delivery video', step: f.photo ? 'creative' as const : 'photo' as const };
+    });
 }
 
 /* ---------------- Mock data per login ---------------- */
@@ -658,6 +684,11 @@ export function seedDeliveryState(mobile: string, sessionName?: string): Deliver
     { loanId: 'TW-184401', applicant: { name: 'Sanjay More', kind: 'individual' }, vehicle: { make: 'Hero MotoCorp', model: 'Splendor+', condition: 'new' }, source: 'qr', photo: photo({ hash: 'ph-sanjay-1005', capturedAt: at('28', '10:05'), place: 'Andheri East, Mumbai' }) },
     null,
     [blockedNoConsent('DV-SANJAY', at('28', '10:06'))]);
+  // hero-template-153: a delivered Hero loan with consent and no photo or video yet (Home: "Make Deepak's delivery video").
+  // No creative, so the Home counts do not change.
+  s = add(s,
+    { loanId: 'TW-184420', applicant: { name: 'Deepak Naik', kind: 'individual' }, vehicle: { make: 'Hero MotoCorp', model: 'Glamour', condition: 'new' }, source: 'otp' },
+    consent('TW-184420', dealer.dealerId, true, false, at('29', '11:15')));
   return s;
 }
 
