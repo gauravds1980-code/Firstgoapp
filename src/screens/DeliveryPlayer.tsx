@@ -2,7 +2,7 @@ import { FEATURES } from '../config/phases';
 import React, { useEffect, useMemo, useState } from 'react';
 import { View } from 'react-native';
 import { Sheet } from '../components/Sheet';
-import { ZippyAvoid } from '../components/assistant/zippyAvoid';
+import { useZippyHidden, ZippyAvoid } from '../components/assistant/zippyAvoid';
 import { RouteProp, useIsFocused, useNavigation, useRoute } from '@react-navigation/native';
 import { JourneyScreen } from '../components/Screen';
 import { Banner, Button, Icon, Text, type IconName } from '../components/ui';
@@ -53,6 +53,9 @@ export function DeliveryPlayer() {
   const draft = useVoiceDraft();
   const focused = useIsFocused();
   const toast = useToast();
+  // Full-screen player: floating Zippy would sit on the play strip / action bar, so it is hidden on this route while the
+  // player is mounted (restored on unmount; Home and other routes keep it). The voice mic stays.
+  useZippyHidden(true);
 
   // Which creative: route id → spoken name → newest ready.
   const [spokenId, setSpokenId] = useState<string | undefined>();

@@ -4,10 +4,11 @@
  */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import {
-  HERO_LAYOUT, HERO_OPENING, HERO_RIDE_SEC, HERO_TOTAL_SEC, heroCopy, heroEndCardKind, heroModel, heroPhaseAt, heroRideTime, heroRideWebUri,
+  HERO_LAYOUT, HERO_OPENING, HERO_RIDE_SEC, HERO_SCRIPT_EM, HERO_SCRIPT_LINE, HERO_TICKER_EM, HERO_TOTAL_SEC, heroCopy, heroEndCardKind,
+  heroFitScript, heroFitTicker, heroHeaderFit, heroModel, heroPhaseAt, heroRideTime, heroRideWebUri, heroShowPoster, heroSplitTwo,
   isHeroVehicle, usesHeroTemplate,
 } from '../heroDeliveryTemplate';
 import { displayName, seedDeliveryState } from '../deliveryCreatives';
@@ -99,4 +100,92 @@ test('layout mirrors assets/delivery/layout.json; web streams the same-origin cl
   }
   assert.equal(heroRideWebUri('9x16'), '/delivery/hero-v5-ride-9x16.mp4');
   assert.equal(heroRideWebUri('4x5'), '/delivery/hero-v5-ride-4x5.mp4');
+});
+
+/* ---------------- polish: fit long model names, poster before play ---------------- */
+
+const DEALER = { name: 'ABC Motors', place: 'Andheri East, Mumbai', phones: ['022 6789 0123'], branches: [] };
+const MODELS = ['HF Deluxe', 'Splendor+ XTEC', 'Glamour Xtec', 'Super Splendor'] as const;
+const SHOWN: Record<(typeof MODELS)[number], string> = { 'HF Deluxe': 'HF Deluxe', 'Splendor+ XTEC': 'Splendor+', 'Glamour Xtec': 'Glamour', 'Super Splendor': 'Super Splendor' };
+
+/** Whole text, no ellipsis, and size × em × longest line ≤ box width (and the lines fit the box height). */
+function assertScriptFits(text: string, f: { size: number; lines: string[] }, boxW: number, boxH: number | undefined, label: string) {
+  assert.equal(f.lines.join(' '), text.trim(), `${label}: whole text`);
+  assert.ok(f.lines.length === 1 || f.lines.length === 2, label);
+  for (const l of f.lines) assert.ok(!/…|\.\.\./.test(l.replace(/!$/, '')) && l.length > 0, `${label}: no ellipsis / empty line`);
+  const longest = Math.max(...f.lines.map((l) => l.length));
+  assert.ok(f.size * HERO_SCRIPT_EM * longest <= boxW + 1e-9, `${label}: ${f.size} × ${HERO_SCRIPT_EM} × ${longest} ≤ ${boxW}`);
+  if (boxH != null) assert.ok(f.lines.length * f.size * HERO_SCRIPT_LINE <= boxH + 1e-9, `${label}: height`);
+  assert.ok(f.size >= 9, `${label}: readable (${f.size})`);
+}
+
+test('fit: script em is wider than the ticker (Inter bold) em; split at the most balanced space', () => {
+  assert.ok(HERO_SCRIPT_EM > HERO_TICKER_EM);
+  assert.ok(HERO_SCRIPT_EM > 0.42, 'the old 0.42 cut "HF Deluxe!" to "HF Del…"');
+  assert.deepEqual(heroSplitTwo('Congratulations on your new HF Deluxe!'), ['Congratulations on', 'your new HF Deluxe!']);
+  assert.equal(heroSplitTwo('Congratulations!'), null);
+  // Wide box: one line at max size. Narrow, short box: shrink; narrow, taller box: two lines beat one smaller line.
+  assert.deepEqual(heroFitScript('Hi there', 1000, 20), { size: 20, lines: ['Hi there'] });
+  const two = heroFitScript('Congratulations on your new HF Deluxe!', 200, 40, { boxH: 80 });
+  assert.equal(two.lines.length, 2);
+  assertScriptFits('Congratulations on your new HF Deluxe!', two, 200, 80, 'two lines');
+  assert.equal(heroFitScript('Congratulations on your new HF Deluxe!', 200, 40, { boxH: 80, maxLines: 1 }).lines.length, 1);
+});
+
+test('fit: Hero models at 300 dp and 360 dp — full script and ticker (via heroCopy), never "HF Del…"', () => {
+  for (const width of [300, 360]) {
+    for (const aspect of ['9x16', '4x5'] as const) {
+      for (const model of MODELS) {
+        for (const name of ['Vikram R.', null]) {
+          const c = heroCopy({ name, first: name ? 'Vikram' : null, vehicle: { model }, dealer: DEALER });
+          assert.equal(c.script, `Congratulations on your new ${SHOWN[model]}!`);
+          const tail = `CONGRATULATIONS ON YOUR NEW HERO ${SHOWN[model].toUpperCase()}`;
+          assert.equal(c.ticker, name ? `${name} · ${tail}` : tail);
+          const f = heroHeaderFit(c, width, aspect);
+          const L = HERO_LAYOUT[aspect];
+          const label = `${width} ${aspect} ${model} ${name ?? '-'}`;
+          assertScriptFits(c.script, f.script, f.scriptW, L.script.h * width * L.aspect, label);
+          // The ticker fits on one line at a size ≥ its 18 px minimum: no scroll needed for any real model.
+          assert.equal(f.ticker.scroll, false, label);
+          assert.ok(f.ticker.size * HERO_TICKER_EM * c.ticker.length <= f.tickerW + 1e-9, `${label}: ticker width`);
+          assert.ok(f.ticker.size >= (18 * width) / 1080 - 1e-9 && f.ticker.size <= (26 * width) / 1080 + 1e-9, `${label}: ticker size`);
+        }
+      }
+    }
+  }
+  // The reported case: the whole "HF Deluxe!" shows at 300 dp.
+  const hf = heroHeaderFit(heroCopy({ name: 'Vikram R.', first: 'Vikram', vehicle: { model: 'HF Deluxe' }, dealer: DEALER }), 300, '9x16');
+  assert.ok(hf.script.lines.join(' ').endsWith('HF Deluxe!'));
+});
+
+test('fit: untrimmed long phrases would still fit (shrink + wrap the script; shrink, else scroll, the ticker)', () => {
+  for (const width of [300, 360]) {
+    for (const aspect of ['9x16', '4x5'] as const) {
+      const L = HERO_LAYOUT[aspect];
+      for (const text of ['Congratulations on your new Splendor+ XTEC!', 'Congratulations on your new Glamour Xtec!', 'Congratulations on your new Super Splendor!']) {
+        const f = heroHeaderFit({ script: text, ticker: 'X' }, width, aspect);
+        assertScriptFits(text, f.script, f.scriptW, L.script.h * width * L.aspect, `${width} ${aspect} ${text}`);
+      }
+      for (const ticker of ['CONGRATULATIONS ON YOUR NEW HERO SPLENDOR+ XTEC', 'Vikram R. · CONGRATULATIONS ON YOUR NEW HERO GLAMOUR XTEC', 'CONGRATULATIONS ON YOUR NEW HERO SUPER SPLENDOR', 'Vikram R. · CONGRATULATIONS ON YOUR NEW HERO SUPER SPLENDOR']) {
+        const f = heroHeaderFit({ script: 'X', ticker }, width, aspect).ticker;
+        assert.equal(f.scroll, false, `${width} ${aspect} ${ticker}`);
+        assert.ok(f.size * HERO_TICKER_EM * ticker.length <= heroHeaderFit({ script: 'X', ticker }, width, aspect).tickerW + 1e-9, ticker);
+      }
+    }
+  }
+  // Too long even at the minimum size: hold the minimum and scroll, never ellipsize.
+  assert.deepEqual(heroFitTicker('A'.repeat(200), 200, 7.2, 5), { size: 5, scroll: true });
+  assert.deepEqual(heroFitTicker('SHORT', 200, 7.2, 5), { size: 7.2, scroll: false });
+});
+
+test('poster: until the ride paints a frame or before it starts at t = 0; never under the end card', () => {
+  assert.equal(heroShowPoster({ t: 0, frameReady: false, started: false }), true, 'initial open, no frame');
+  assert.equal(heroShowPoster({ t: 0, frameReady: true, started: false }), true, 'opened, paused at 0');
+  assert.equal(heroShowPoster({ t: 0.25, frameReady: false, started: true }), true, 'playing, no frame yet');
+  assert.equal(heroShowPoster({ t: 0.25, frameReady: true, started: true }), false, 'playing with a frame');
+  assert.equal(heroShowPoster({ t: 0, frameReady: true, started: true }), false, 'replay from 0: the real frame');
+  assert.equal(heroShowPoster({ t: 5, frameReady: true, started: false }), false, 'scrubbed while paused, frame ready');
+  assert.equal(heroShowPoster({ t: HERO_RIDE_SEC, frameReady: false, started: false }), false, 'end card covers the window');
+  assert.equal(heroShowPoster({ t: 14, frameReady: false, started: true }), false);
+  for (const a of ['4x5', '9x16']) assert.ok(existsSync(join(process.cwd(), `assets/delivery/hero-v5-poster-${a}.jpg`)), a);
 });

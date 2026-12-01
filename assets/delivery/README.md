@@ -7,6 +7,7 @@ Clean, compressed bases for the in-app Hero delivery video template (no baked de
 | `hero-v5-ride-4x5.mp4` | Inner window ride, 964×696, 11.65 s, H.264 + AAC | 2.3 MB |
 | `hero-v5-ride-9x16.mp4` | Inner window ride, 964×1310, 11.65 s | 3.9 MB |
 | `hero-chrome-4x5.png` / `hero-chrome-9x16.png` | Full-frame chrome with a transparent video hole and variable text cleared | |
+| `hero-v5-poster-4x5.jpg` / `hero-v5-poster-9x16.jpg` | Mid-ride poster (t=3.2 s), shown until playback starts | ~92 / 149 KB |
 | `hero-logo.png` | Hero wordmark (transparent) | |
 | `layout.json` | Pixel and fraction layout for overlays (window, ticker, dealer red, phone pill, opening bars) | |
 
