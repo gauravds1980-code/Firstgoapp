@@ -3,6 +3,7 @@ import { Platform, Switch, View } from 'react-native';
 import { ZippyAvoid } from '../components/assistant/zippyAvoid';
 import { Icon, PressableScale, Text } from '../components/ui';
 import { SHOW_DEV_UI } from '../config/devFlags';
+import { DEMO_HIDE_DEV_PHASE } from '../config/demo';
 import { colors, radius, space, touch } from '../theme/tokens';
 import { voiceRoutes } from './config';
 import { deviceAsrSupport } from './deviceAsr';
@@ -83,7 +84,8 @@ export function VoiceSettingsPanel() {
         <Icon name="microphone-settings" size={22} color={colors.primary} />
         <Text variant="bodyStrong" style={{ flex: 1 }}>Talking to Zippy</Text>
       </View>
-      <VoiceRouteLine />
+      {/* v1.5.6-demo: no server-route / speed-stats tester detail in the demo (talk mode, language and replies stay). */}
+      {!DEMO_HIDE_DEV_PHASE && <VoiceRouteLine />}
       <View style={{ gap: space.xs }}>
         <Text variant="caption" color={colors.textSecondary}>Talk mode</Text>
         <Segmented label="Talk mode" value={s.mode} options={MODES} onChange={(v) => setVoiceSetting('mode', v)} />
@@ -127,12 +129,14 @@ export function VoiceSettingsPanel() {
           </ZippyAvoid>
         </View>
       )}
+      {!DEMO_HIDE_DEV_PHASE && (
       <PressableScale onPress={() => { setShowStats((v) => !v); refresh(); }} accessibilityRole="button" accessibilityState={{ expanded: showStats }} accessibilityLabel="Voice speed stats"
         style={{ minHeight: touch.min, flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
         <Icon name="speedometer" size={20} color={colors.primary} />
         <Text variant="label" style={{ flex: 1 }}>Voice speed stats</Text>
         <ZippyAvoid><Icon name={showStats ? 'chevron-up' : 'chevron-down'} size={22} color={colors.textSecondary} /></ZippyAvoid>
       </PressableScale>
+      )}
       {summary && (
         <View style={{ gap: space.xxs }} accessibilityLabel="Voice speed stats, last 50 turns">
           <Text variant="caption" color={colors.textSecondary}>Last {turns.length} turns · {onDeviceShare}% on the phone’s recognizer · p50 / p95 in ms</Text>

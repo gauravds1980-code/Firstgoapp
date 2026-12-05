@@ -20,6 +20,7 @@ import { useUndoSource } from '../voice/voiceUndo';
 import { useAutoAdvance, useVoiceStep } from '../voice/useAutoAdvance';
 import { ConsentAtOtp } from '../components/library';
 import { recordDeliveryConsent } from '../state/deliveryStore';
+import { DEMO_HIDE_COMING_SOON, DEMO_HIDE_DELIVERY, DEMO_HIDE_SCAN_QR } from '../config/demo';
 import { CONSENT_SAVE_NOTE, CONSENT_TEXT_VERSION, consentText, consentTextHinglish, DELIVERY_CONSENT_ID, FULL_NAME_EXTRA } from '../services/deliveryCreatives';
 import { speak } from '../voice/piper';
 
@@ -192,10 +193,13 @@ export default function SearchMobileScreen() {
           </PressableScale>
         </View>
         <Banner tone="info" icon="lock-outline" title="Privacy safeguard" body="Offers are only shown after the customer confirms with an OTP, so a mobile number alone never reveals their offer." />
+        {/* v1.5.6-demo: the delivery photo / video consent belongs to the hidden delivery-video flow. */}
+        {!DEMO_HIDE_DELIVERY && (<>
         <ConsentAtOtp consentId={DELIVERY_CONSENT_ID} textVersion={CONSENT_TEXT_VERSION} title="Photo and video" text={consentText(dealerName)} required={false}
           checked={dvAgree} onChange={(v) => { setDvAgree(v); if (!v) setDvFull(false); }}
           extra={FULL_NAME_EXTRA} extraChecked={dvFull} onExtraChange={setDvFull} onListen={listen} listening={listening} />
         <Text variant="caption" color={colors.textSecondary}>{CONSENT_SAVE_NOTE}</Text>
+        </>)}
       </JourneyScreen>
     );
   }
@@ -204,11 +208,13 @@ export default function SearchMobileScreen() {
     <JourneyScreen assistant="search" footer={
       <View style={{ gap: space.xs }}>
         <Button label="Send consent OTP" iconRight="arrow-right" onPress={sendTap} loading={loading} disabled={isDealerOwn} accessibilityHint="Sends by itself once the 10-digit number is complete" />
+        {!DEMO_HIDE_SCAN_QR && (
         <PressableScale onPress={() => nav.navigate('ScanQr')} accessibilityRole="button" accessibilityLabel="Scan customer QR instead"
           style={{ minHeight: touch.min, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: space.xs }}>
           <Icon name="qrcode-scan" size={20} color={colors.primary} />
           <Text variant="bodyStrong" color={colors.primary}>Scan Customer QR instead</Text>
         </PressableScale>
+        )}
       </View>}>
       <Illustration icon="cellphone-lock" />
       <View style={{ gap: space.xs }}>
@@ -225,7 +231,7 @@ export default function SearchMobileScreen() {
         <Banner tone="warning" icon="account-alert-outline" title="That's your dealer number"
           body={`${maskMobile(mobile)} is registered to ${session?.name}. Enter the customer's own bank-registered mobile so the consent OTP reaches them.`} />
       )}
-      {!features.selfServeLink ? (
+      {!features.selfServeLink ? (DEMO_HIDE_COMING_SOON ? null :
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs }}>{/* design-151: no 0.6 opacity on text (soft, ~3:1) */}
           <Icon name="link-variant" size={18} color={colors.textSecondary} />
           <Text variant="caption" color={colors.textSecondary}>Send self-serve link to customer · Coming soon</Text>

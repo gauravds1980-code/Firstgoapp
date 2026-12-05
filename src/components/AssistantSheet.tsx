@@ -1,4 +1,5 @@
 import { FEATURES } from '../config/phases';
+import { DEMO_HIDE_COMING_SOON, DEMO_HIDE_HELP, DEMO_HIDE_HOME_EXTRAS, DEMO_HIDE_SCAN_QR, isDemoHiddenRoute } from '../config/demo';
 import React, { useEffect, useState } from 'react';
 import { APP_NAME, ASSISTANT_NAME } from '../config/brand';
 import { ZippyCharacter } from './assistant/ZippyCharacter';
@@ -20,7 +21,7 @@ import { formatShortLength } from '../tutorial/stuckDetector';
 import { setNudgeSuppressed, tutorials } from '../tutorial/tutorialStore';
 
 /** Help & tutorials is a main-stack screen: reachable once signed in. */
-const canOpenHelp = () => navRef.isReady() && ((navRef.getRootState()?.routeNames as string[] | undefined) ?? []).includes('Help');
+const canOpenHelp = () => !isDemoHiddenRoute('Help') && navRef.isReady() && ((navRef.getRootState()?.routeNames as string[] | undefined) ?? []).includes('Help');
 
 /**
  * PLACEHOLDER — assistant (chatbot layer for dealer staff who get stuck).
@@ -68,7 +69,7 @@ const SUGGESTIONS: Record<AssistantContext, { q: string; a: string }[]> = {
     { q: 'Why does POS matter?', a: 'Principal outstanding: what the customer still owes. Lower overdue POS keeps your dealer rating strong.' },
   ],
   cases: [
-    { q: 'A case is missing', a: 'Cases appear after disbursal. Check the date range at the top, or look in Loans on Home.' },
+    { q: 'A case is missing', a: DEMO_HIDE_HOME_EXTRAS ? 'Cases appear after disbursal. Check the date range at the top.' : 'Cases appear after disbursal. Check the date range at the top, or look in Loans on Home.' },
   ],
   rc: [
     { q: 'Wrong number read from the RC', a: 'The field stays editable — just correct it before submitting.' },
@@ -79,7 +80,7 @@ const SUGGESTIONS: Record<AssistantContext, { q: string; a: string }[]> = {
     { q: 'What happens if a due is missed?', a: 'Overdue amounts attract penal interest and can block new drawdowns. Pay before the due date.' },
   ],
   home: [
-    { q: 'How do I start a new loan?', a: 'Tap “Scan Customer QR” (fastest) or “Search by mobile number” if the customer has no QR.' },
+    { q: 'How do I start a new loan?', a: DEMO_HIDE_SCAN_QR ? 'Tap “Search by mobile”. The customer confirms with an OTP and their pre-approved offer opens.' : 'Tap “Scan Customer QR” (fastest) or “Search by mobile number” if the customer has no QR.' },
     { q: 'What do the badges on Actions mean?', a: 'They count items waiting on you — invoices to claim and RCs to share.' },
   ],
   scan: [
@@ -99,7 +100,7 @@ const SUGGESTIONS: Record<AssistantContext, { q: string; a: string }[]> = {
     { q: 'EMI shows above ₹15,000', a: 'UPI AutoPay is capped at ₹15,000 EMI. Increase the tenure or lower the loan amount.' },
   ],
   kyc: [
-    { q: 'Face capture keeps failing', a: 'Ask the customer to remove glasses and cap, move to even light, and hold the phone at eye level. Fingerprint e-KYC is coming soon.' },
+    { q: 'Face capture keeps failing', a: `Ask the customer to remove glasses and cap, move to even light, and hold the phone at eye level.${DEMO_HIDE_COMING_SOON ? '' : ' Fingerprint e-KYC is coming soon.'}` },
     { q: 'What does the customer do on the camera?', a: 'Line their face up inside the oval and blink once when it says “Okay, blink”. The tick shows and the mandate step opens by itself.' },
     { q: 'Camera access is off', a: 'Open Settings → FIRSTgo → Camera, turn it on, then tap Try again. The same camera is used for QR, RC and face e-KYC.' },
     { q: 'Face RD app not installed', a: 'Install “AadhaarFaceRD” from the Play Store, then retry.' },
@@ -159,7 +160,7 @@ export function AssistantSheet({ visible, onClose, context, route, product, dock
   const [thread, setThread] = useState<Msg[]>([greeting]);
   const [speaking, setSpeaking] = useState(false);
   // v1.3.0: this screen's how-to short opens the shorts feed (full screen) at that short.
-  const short = tutorialForScreen(route);
+  const short = DEMO_HIDE_HELP ? null : tutorialForScreen(route);
   const watchHowTo = () => { if (!short) return; onClose(); setTimeout(() => tutorials.openShorts(short.id), 250); };
   const openHelp = () => { onClose(); setTimeout(() => { if (canOpenHelp()) navRef.navigate('Help'); }, 250); };
   useEffect(() => { if (!visible) return; tutorials.dismissNudge(); setNudgeSuppressed('assistant-sheet', true); return () => setNudgeSuppressed('assistant-sheet', false); }, [visible]);
@@ -191,6 +192,7 @@ export function AssistantSheet({ visible, onClose, context, route, product, dock
           </PressableScale>
         </View>
         {/* v1.3.0: how-to videos — this screen's short inline, or the whole Help & tutorials list. */}
+        {(short || canOpenHelp()) && (
         <View style={{ flexDirection: 'row', gap: space.xs }}>
           {short && (
             <PressableScale onPress={watchHowTo} accessibilityRole="button"
@@ -208,6 +210,7 @@ export function AssistantSheet({ visible, onClose, context, route, product, dock
             </PressableScale>
           )}
         </View>
+        )}
         <ScrollView contentContainerStyle={{ gap: space.sm }}>
           {pending.length > 0 && (
             <View style={{ gap: space.xs, padding: space.sm, borderRadius: radius.lg, borderWidth: 1.5, borderColor: colors.cta, backgroundColor: colors.ctaTint }} accessibilityRole="summary">

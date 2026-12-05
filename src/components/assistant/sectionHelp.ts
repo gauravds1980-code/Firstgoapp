@@ -1,4 +1,5 @@
 import type { AssistantContext } from '../../navigation/types';
+import { DEMO_HIDE_COMING_SOON } from '../../config/demo';
 
 export type Faq = { q: string; a: string };
 
@@ -36,7 +37,8 @@ export const SECTION_HELP: Partial<Record<AssistantContext, Record<string, { lab
     ] },
   },
   kyc: {
-    method: { label: 'KYC method', faqs: [{ q: 'Fingerprint is greyed out', a: 'Fingerprint e-KYC with an RD device is coming soon. Use face e-KYC today.' }] },
+    // v1.5.6-demo: the fingerprint card is not shown, so its FAQ is not either.
+    method: { label: 'KYC method', faqs: DEMO_HIDE_COMING_SOON ? [{ q: 'Which KYC method do I use?', a: 'Aadhaar face e-KYC: the customer lines up in the oval and blinks once.' }] : [{ q: 'Fingerprint is greyed out', a: 'Fingerprint e-KYC with an RD device is coming soon. Use face e-KYC today.' }] },
     capture: { label: 'face capture', faqs: [{ q: 'Liveness keeps failing', a: 'Even light, no cap or mask, phone at eye level, about an arm’s length away. Face inside the oval, then one clear blink.' }] },
   },
   mandate: {

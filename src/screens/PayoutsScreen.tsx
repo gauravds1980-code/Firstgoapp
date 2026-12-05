@@ -29,6 +29,7 @@ import { delay } from '../services/mock';
 import { colors, radius, space, touch } from '../theme/tokens';
 import { inr } from '../utils/finance';
 import { haptic } from '../utils/haptics';
+import { DEMO_HIDE_SCAN_QR } from '../config/demo';
 
 const ROUTE = 'Payouts';
 const fmtDm = (d: Date) => fmtDate(d).slice(0, 6);
@@ -164,7 +165,7 @@ export default function PayoutsScreen() {
             {inPeriod.length === 0 ? (
               <EmptyState icon="receipt-text-clock-outline" title="No payouts in this period."
                 body="Invoices are raised weekly from your disbursed loans. Try last month, or say “pichhle mahine ka payout”."
-                action={range.preset === 'thisMonth' ? { label: 'Show last month', icon: 'calendar-arrow-left', onPress: () => setRange(presetRange('lastMonth')) } : { label: 'Start a new loan', icon: 'qrcode-scan', onPress: () => nav.navigate('ScanQr') }} />
+                action={range.preset === 'thisMonth' ? { label: 'Show last month', icon: 'calendar-arrow-left', onPress: () => setRange(presetRange('lastMonth')) } : (DEMO_HIDE_SCAN_QR ? { label: 'Start a new loan', icon: 'cellphone-text', onPress: () => nav.navigate('SearchMobile', { stage: 'enter' }) } : { label: 'Start a new loan', icon: 'qrcode-scan', onPress: () => nav.navigate('ScanQr') })} />
             ) : (
               <EmptyState icon="filter-variant-remove" title={`Nothing ${STATEMENT_FILTERS.find((f) => f.id === filter)!.label.toLowerCase()} in this period`}
                 body={filter === 'short' ? 'No short payments: every posted payment matches its expected amount.' : 'Switch the filter to see the rest of the statement.'}

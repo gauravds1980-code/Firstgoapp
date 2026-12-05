@@ -10,6 +10,7 @@ import { replyModeFor } from './voiceCues';
 import { getVoiceSettings } from './voiceSettings';
 import { clearVoiceStep, setVoiceStep } from './voiceStep';
 import type { StatusFile } from '../services/loanStatus';
+import { DEMO_HIDE_MONEY_IN_FLIGHT } from '../config/demo';
 
 /** How long a stay-put VoiceAnswerCard stays up (the spoken answer is longer than a toast). */
 const CARD_MS = 10000;
@@ -76,7 +77,7 @@ export function StatusVoiceLayer({ route, top, toastUp }: { route?: string; top:
   return (
     <FileStatusSheet visible file={f} question={s.question} answer={s.say} tone={s.tone} reminded={!!reminded[f.lan]}
       onRemind={() => remind(f)}
-      onOpenMif={f.inMif ? () => { statusUi.clear(s.id); if (navRef.isReady()) navRef.navigate('MoneyInFlight', { lan: f.lan, at: Date.now() }); } : undefined}
+      onOpenMif={f.inMif && !DEMO_HIDE_MONEY_IN_FLIGHT ? () => { statusUi.clear(s.id); if (navRef.isReady()) navRef.navigate('MoneyInFlight', { lan: f.lan, at: Date.now() }); } : undefined}
       onClose={() => statusUi.clear(s.id)} />
   );
 }

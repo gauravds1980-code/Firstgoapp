@@ -1,4 +1,5 @@
 import { FEATURES } from '../../config/phases';
+import { DEMO_HIDE_SCAN_QR } from '../../config/demo';
 import { useEffect } from 'react';
 import { useRoute } from '@react-navigation/native';
 import type { AssistantContext } from '../../navigation/types';
@@ -16,7 +17,7 @@ export const ROUTE_CONTEXT: Record<string, AssistantContext> = {
 /** One short tip per screen — upbeat and confident, still dealer-floor professional. */
 export const TIPS: Record<AssistantContext, string> = {
   login: "Your registered dealer mobile is the key. I'll hold the door.",
-  home: 'Ready when you are. Scan QR below is the express lane to a new loan.',
+  home: DEMO_HIDE_SCAN_QR ? 'Ready when you are. Search by mobile starts a new loan in seconds.' : 'Ready when you are. Scan QR below is the express lane to a new loan.',
   profile: 'Your dealership, at a glance. Changes go through your RM.',
   scan: '15–20 cm away, screen brightness up. QR codes love a well-lit stage.',
   search: "Customer reads out the OTP; six digits in and I'll verify it on the spot.",

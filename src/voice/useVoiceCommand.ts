@@ -49,6 +49,7 @@ import { getVoiceSettings, subscribeVoiceSettings } from './voiceSettings';
 import { captureUndo, runUndo, type UndoRecord } from './voiceUndo';
 import { cueKindFor, replyMode, replyModeFor, type VoiceCueKind } from './voiceCues';
 import { hiddenFeatureFor, hiddenFeatureLocalCommand, parseHiddenFeatureQuery, COMING_SOON_REPLY } from './hiddenFeatures';
+import { DEMO_UNAVAILABLE_REPLY, demoBlockedFeature, demoRewriteCommand } from '../config/demo';
 import { logDelivered, logTurnEnd, logTurnOutcome, noteDeviceText, turnExtras } from './voiceTurnLogApp';
 
 /**
@@ -410,6 +411,22 @@ export function useVoiceCommand({ readOut }: {
       voiceMetrics.tag(t.metric, { path: how.path, matcher: how.matcher, note });
       voiceMetrics.mark(t.metric, 'action');
     };
+    // v1.5.6-demo (config/demo.ts): a phone / server / Whisper command for anything the demo hides (Money in flight,
+    // alerts, leads, delivery videos, TA / INF, Scan QR, help…) is answered "That isn't available in this demo." on
+    // screen and aloud, and never navigates. No-op when DEMO_MODE is false.
+    if (!t.otp) {
+      command = demoRewriteCommand(command, t.ctx.screen);
+      const hidden = demoBlockedFeature(command, t.ctx.screen);
+      if (hidden) {
+        takeTurn(`demo-hidden:${hidden}`);
+        t.stage = 'nothing';
+        setInfo(DEMO_UNAVAILABLE_REPLY);
+        voiceRespond({ text: DEMO_UNAVAILABLE_REPLY, cue: cueKindFor({ kind: 'assistant' }), metric: t.metric });
+        voiceMetrics.end(t.metric, { outcome: 'retry' });
+        logDelivered(t, command, how.path, false);
+        return;
+      }
+    }
     // 29 Nov 2026: a phone or server command for a switched-off feature (Offer creatives, Festive videos) is answered
     // "coming soon" and never navigates. Everything else (delivery videos included) carries on below.
     if (!t.otp) {
@@ -715,6 +732,9 @@ export function useVoiceCommand({ readOut }: {
     if (device.intent === 'SHOW_FILE_STATUS' && statusUi.get()?.kind === 'file') return; // a ClarifySheet pick already answered
     const r = reconcile(device, server, stage);
     if (r.kind === 'keep') return;
+    // v1.5.6-demo: Whisper's reading of a hidden feature is never offered as "Did you mean …?" (use_server still answers
+    // "not in this demo" through deliver). No-op when DEMO_MODE is false.
+    if ((r.kind === 'did_you_mean' || r.kind === 'offer_undo') && demoBlockedFeature(server, t.ctx.screen)) return;
     voiceMetrics.tag(t.metric, { note: `whisper:${r.kind}` });
     if (r.kind === 'use_server') { deliver(id, server, { path: 'server', matcher: 'server' }); return; }
     if (r.kind === 'did_you_mean') {
@@ -1389,6 +1409,11 @@ export function useVoiceCommand({ readOut }: {
     const clean = text.trim();
     if (!p || !clean) return;
     setPreview(null);
+    runTyped(clean);
+  }, [setPreview]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  /** A typed command as a fresh turn (same rules as a corrected transcript; destructive still needs Confirm). */
+  const runTyped = useCallback((clean: string) => {
     const id = ++req.current;
     const metric = voiceMetrics.start({ mode: getVoiceSettings().mode, path: 'device+text', note: 'typed' });
     const ctx = currentCommandContext();
@@ -1402,7 +1427,10 @@ export function useVoiceCommand({ readOut }: {
     voiceMetrics.mark(metric, 'finalText');
     setLive({ text: otp ? otpMaskFor(clean) : clean, final: true, checking: false, source: 'typed', turn: id });
     void handleText(id, clean, 1, 'typed');
-  }, [handleText, setPreview]);
+  }, [handleText]);
+
+  /** v1.5.6-demo, web only (VoiceHost `?say=`): run a typed command through the real voice router. */
+  const typeCommand = useCallback((text: string) => { const clean = text.trim(); if (clean) runTyped(clean); }, [runTyped]);
 
   /** "Type it instead": put a typed value into field `index` (-1 = new row). Confirm is still required. */
   const editField = useCallback((index: number, type: NormalizedField['type'], text: string) => {
@@ -1430,6 +1458,6 @@ export function useVoiceCommand({ readOut }: {
 
   return {
     phase, live, error, info, preview, toast, undo, chooseAlt, dismissToast, pressIn, pressOut, tap, confirm, cancel, choose, editField, editTranscript, sayAgain,
-    abort, discard, stagePreview,
+    abort, discard, stagePreview, typeCommand,
   };
 }

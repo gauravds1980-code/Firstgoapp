@@ -3,6 +3,7 @@ import type { RootStackParamList } from '../navigation/types';
 import { voiceDraft } from './voiceDraft';
 import { hiddenFeatureOf } from '../config/phases';
 import { COMING_SOON_REPLY } from './hiddenFeatures';
+import { DEMO_UNAVAILABLE_REPLY, isDemoHiddenRoute } from '../config/demo';
 import type { AssistantActionName, CommandResponse, NormalizedField, VoiceSlots } from './types';
 import { maskOtp, planTarget, safeTranscript, sheetSlotsFor, slotsForSelect, slotsFromFields, validFields } from './voiceLogic';
 
@@ -21,7 +22,7 @@ export const hasSlots = (s?: VoiceSlots): s is VoiceSlots => !!s && Object.value
 
 /** Can this route be opened right now? (Known route, navigator ready, route mounted — i.e. signed in.) */
 export function canNavigate(route: string): route is NavigableRoute {
-  if (!isNavigable(route) || !navRef.isReady()) return false;
+  if (!isNavigable(route) || isDemoHiddenRoute(route) || !navRef.isReady()) return false;
   const names = navRef.getRootState()?.routeNames as string[] | undefined;
   return !names || names.includes(route);
 }
@@ -45,6 +46,8 @@ export function planCommand(cmd: CommandResponse): ApplyOutcome {
   if (t.kind === 'assistant') return cmd.action.type === 'assistant' ? { kind: 'assistant', action: cmd.action.action } : { kind: 'none' };
   if (t.kind === 'fill') return { kind: 'filled', fields: t.fields };
   if (t.kind === 'select') return { kind: 'selected', optionKind: t.optionKind, id: t.id, label: t.label, ...(t.value !== undefined ? { value: t.value } : {}) };
+  // v1.5.6-demo: a hidden route is never a Confirm target.
+  if (isDemoHiddenRoute(t.route)) return { kind: 'blocked', reason: DEMO_UNAVAILABLE_REPLY };
   const off = hiddenFeatureOf(t.route);
   if (off) return { kind: 'blocked', reason: COMING_SOON_REPLY[off] };
   if (!isNavigable(t.route)) return { kind: 'blocked', reason: 'That screen isn’t available from voice yet.' };

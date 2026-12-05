@@ -15,6 +15,7 @@ import { Condition, CONDITION_LABEL, PRODUCTS, ProductId } from '../config/produ
 import { dealerTagline, fetchDealerHome, initials, RecentApp } from '../services/dealer';
 import { useApp } from '../state/AppState';
 import { creativeKindVisible, FEATURES, USED_VEHICLES_ENABLED } from '../config/phases';
+import { DEMO_HIDE_ALERTS, DEMO_HIDE_DELIVERY, DEMO_HIDE_HELP, DEMO_HIDE_HOME_EXTRAS, DEMO_HIDE_MONEY_IN_FLIGHT, DEMO_HIDE_QUICK_LIST, DEMO_HIDE_SCAN_QR, DEMO_HIDE_TAINF, DEMO_HIDE_UPGRADE_LEADS } from '../config/demo';
 import { colors, elevation, fontScaleCap, gutter, headerBtn, radius, space, touch } from '../theme/tokens';
 import { inr } from '../utils/finance';
 import { haptic } from '../utils/haptics';
@@ -103,14 +104,15 @@ export default function HomeScreen() {
   // 29 Nov 2026 FEATURES: offer / festive rows only while their flag is on (delivery always shows).
   const creatives = React.useMemo(() => mergedCreatives(libraryCreatives, delivery, { creatives: festive.local.creatives, dealer: festive.dealer }).filter((c) => creativeKindVisible(c.kind)),
     [libraryCreatives, delivery, festive.local.creatives, festive.dealer]);
-  const showCreativesCard = FEATURES.creatives || FEATURES.festive || creatives.length > 0;
+  // v1.5.6-demo: no creatives / delivery-video card at all (DEMO_HIDE_DELIVERY).
+  const showCreativesCard = !DEMO_HIDE_DELIVERY && (FEATURES.creatives || FEATURES.festive || creatives.length > 0);
   const openCreative = (id: string) => (festive.local.creatives.some((x) => x.id === id) ? nav.navigate('FestivePlayer', { creativeId: id }) : nav.navigate('VideoPlayer', { id, at: Date.now() }));
   const crToday = React.useMemo(todayIso, []);
   const crSum = React.useMemo(() => creativesSummary(creatives, crToday, crDealer), [creatives, crToday, crDealer]);
   // hero-template-153: delivered loans with active consent and no video yet → "Make {name}'s delivery video" (photo first
   // when none is on file). Declined / withdrawn / no consent are never listed.
   const pendingDv = React.useMemo(() => pendingDeliveryVideos(delivery), [delivery]);
-  const dvNudge = pendingDv[0] ? (
+  const dvNudge = pendingDv[0] && !DEMO_HIDE_DELIVERY ? (
     <AlertCard tone="info" icon="movie-open-play" title={pendingDv[0].title}
       caption={pendingDv.length > 1 ? `${pendingDv.length - 1} more ${pendingDv.length === 2 ? 'delivery' : 'deliveries'} waiting for a video` : 'The customer agreed to a delivery video.'}
       onPress={() => (pendingDv[0]!.step === 'photo' ? nav.navigate('DeliveryPhoto', { loanId: pendingDv[0]!.loanId }) : nav.navigate('DeliveryCreative', { loanId: pendingDv[0]!.loanId }))} />
@@ -118,6 +120,8 @@ export default function HomeScreen() {
   // v1.4.6 Money in flight (gated: never for new-two-wheeler-only dealers). Where it is on, today's LOAN credits live on
   // its card and the Payouts tile / block show dealer COMMISSION only; where it is off, Home keeps the old Payouts block.
   const mifOn = isMoneyInFlightEnabled(profile);
+  // v1.5.6-demo: the Money in flight card and its Zippy nudges are not rendered (the Payouts tile keeps its v1.4.6 wording).
+  const mifCardOn = mifOn && !DEMO_HIDE_MONEY_IN_FLIGHT;
   const mifFiles = React.useMemo(() => mifFilesFor(session?.mobile, profile), [session?.mobile, profile]);
   const mifLocal = useMifLocal(dealerId);
   const mif = React.useMemo(() => mifTotals(mifFiles), [mifFiles]);
@@ -150,10 +154,10 @@ export default function HomeScreen() {
   // never inside quiet hours (IST, from the clock, not the phone's timezone).
   const alerts = useAlerts();
   const unreadAlerts = React.useMemo(() => unreadOf(alerts.events, alerts.inbox), [alerts.events, alerts.inbox]);
-  const alertNudge = unreadAlerts.length && readoutAllowed(Date.now(), alerts.prefs.quiet)
+  const alertNudge = !DEMO_HIDE_ALERTS && unreadAlerts.length && readoutAllowed(Date.now(), alerts.prefs.quiet)
     ? [{ id: 'alerts-unread', label: `${unreadAlerts.length} new alert${unreadAlerts.length === 1 ? '' : 's'}`, detail: unreadAlerts[0]!.title, actionLabel: 'Open alerts', onAction: () => nav.navigate('Alerts', { at: Date.now() }) }]
     : [];
-  useZippyPending([...alertNudge, ...(mifOn ? mifEvents.map((e) => ({ id: e.id, label: e.title, detail: e.caption, actionLabel: e.tone === 'success' ? 'Open credit' : 'Show overdue', onAction: () => openMoney(e.tone === 'success' ? { lan: e.lan } : { filter: 'overdue' }) })) : [])]);
+  useZippyPending([...alertNudge, ...(mifCardOn ? mifEvents.map((e) => ({ id: e.id, label: e.title, detail: e.caption, actionLabel: e.tone === 'success' ? 'Open credit' : 'Show overdue', onAction: () => openMoney(e.tone === 'success' ? { lan: e.lan } : { filter: 'overdue' }) })) : [])]);
   // Only this dealer's products (a CV-only dealer never sees two-wheeler rows).
   // v1.4.9: today's applications / approvals / disbursals come from the SAME per-dealer list the voice status answers
   // use (services/loanStatus.ts), so "aaj kitne approve hue" always says what the Today tiles show.
@@ -189,6 +193,8 @@ export default function HomeScreen() {
       { route: 'RcPendency', label: 'RC pendency', icon: 'rc', color: colors.tileMaroon, count: 0,
         hero: String(rc.filter((c) => c.status === 'Pending').length), heroNote: 'pending' },
     ];
+    // v1.5.6-demo: exactly the 4 tiles above (no Trade Advance / Inventory Funding / Get working capital tile).
+    if (DEMO_HIDE_TAINF) return t;
     if (profile?.hasTaInf && facility !== null) {
       const inf = profile.facilityType === 'INF';
       t.push({ route: 'TaInf', label: inf ? 'Inventory Funding' : 'Trade Advance', icon: inf ? 'inventoryFunding' : 'tradeAdvance', color: colors.primaryDark,
@@ -253,7 +259,8 @@ export default function HomeScreen() {
         <BrandLockup markSize={36} style={{ flex: 1, marginRight: space.xxs }} />
         <HeaderDockSlot />
         {/* v1.4.7: live unread count from the alerts inbox (was a static 2); opens the inbox. */}
-        <BellBadge count={alerts.unread} onPress={() => nav.navigate('Alerts', { at: Date.now() })} />
+        {/* v1.5.6-demo: no bell (Alerts inbox is not part of the demo; see NOTES-156.md). */}
+        {!DEMO_HIDE_ALERTS && <BellBadge count={alerts.unread} onPress={() => nav.navigate('Alerts', { at: Date.now() })} />}
         <PressableScale accessibilityRole="button" accessibilityLabel={`Profile and settings, ${session?.name ?? 'Dealer'}`} onPress={() => nav.navigate('Profile')} hitSlop={headerBtn.hitSlop} style={iconBtn}>
           <View style={{ width: headerBtn.disc, height: headerBtn.disc, borderRadius: headerBtn.disc / 2, backgroundColor: colors.primarySoft, alignItems: 'center', justifyContent: 'center', borderWidth: 1.5, borderColor: colors.primary }}>
             <Text variant="label" color={colors.primary} maxFontSizeMultiplier={fontScaleCap.control}>{initials(session?.name ?? 'Dealer')}</Text>
@@ -304,14 +311,22 @@ export default function HomeScreen() {
             <ButtonLabel color={colors.text}>Search by mobile</ButtonLabel>
           </PressableScale>
           </ZippyAvoid>
-          <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: space.xs }}>
-            <Icon name="qrcode-scan" size={16} color="rgba(255,255,255,0.85)" />
-            <Text variant="caption" color="rgba(255,255,255,0.85)" numberOfLines={1} maxFontSizeMultiplier={fontScaleCap.compact} style={{ flexShrink: 1 }}>or tap <Text variant="label" color={colors.onPrimary}>Scan QR</Text> below · fastest</Text>
-          </View>
+          {DEMO_HIDE_SCAN_QR ? (
+            <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: space.xs }}>
+              <Icon name="shield-lock-outline" size={16} color="rgba(255,255,255,0.85)" />
+              <Text variant="caption" color="rgba(255,255,255,0.85)" numberOfLines={1} maxFontSizeMultiplier={fontScaleCap.compact} style={{ flexShrink: 1 }}>Customer OTP consent · offer in seconds</Text>
+            </View>
+          ) : (
+            <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: space.xs }}>
+              <Icon name="qrcode-scan" size={16} color="rgba(255,255,255,0.85)" />
+              <Text variant="caption" color="rgba(255,255,255,0.85)" numberOfLines={1} maxFontSizeMultiplier={fontScaleCap.compact} style={{ flexShrink: 1 }}>or tap <Text variant="label" color={colors.onPrimary}>Scan QR</Text> below · fastest</Text>
+            </View>
+          )}
         </LinearGradient>
         </View>
 
-        {/* Today */}
+        {/* Today (v1.5.6-demo: not one of the 4 tiles → not rendered, so the 2x2 grid sits fully above the fold) */}
+        {!DEMO_HIDE_HOME_EXTRAS && (
         <Section title="Today" onLayout={sec.at('today')}>
           {error ? <Card><ErrorState title="Couldn't load today's numbers" body="Pull down to refresh or try again." onRetry={load} /></Card> : (
             <ZippyAvoid style={{ flexDirection: 'row', gap: space.sm }}>
@@ -326,9 +341,10 @@ export default function HomeScreen() {
             </ZippyAvoid>
           )}
         </Section>
+        )}
 
         {/* v1.4.6 Money in flight — after Today, before Loans (mockup 01-money-in-flight-home.png). Gated. */}
-        {mifOn && (
+        {mifCardOn && (
           <View onLayout={sec.at('money')}>
             <HomeSummaryCard overline="Money in flight" loading={!data}
               onPress={() => openMoney({ filter: mif.overdueCount ? 'overdue' : 'all' })} onViewAll={() => openMoney({ filter: 'all' })}
@@ -377,7 +393,7 @@ export default function HomeScreen() {
         </View>
         )}
         {/* v1.5.0 Feature 8 Upgrade leads — after Money in flight when shown, else after Today (spec 08 §b). */}
-        {session && (
+        {session && !DEMO_HIDE_UPGRADE_LEADS && (
           <View onLayout={sec.at('leads')}>
             <HomeSummaryCard overline="Upgrade leads" loading={!data}
               onPress={() => openLeads({ filter: 'all' })} onViewAll={() => openLeads({ filter: 'all' })}
@@ -390,8 +406,9 @@ export default function HomeScreen() {
               ))} />
           </View>
         )}
-        {/* Loans */}
-        <Section title="Loans" link="View all" onLink={() => nav.navigate('QuickList', { kind: 'loans' })}
+        {/* Loans (v1.5.6-demo: not one of the 4 tiles, and its View all is the Quick list → not rendered) */}
+        {!DEMO_HIDE_HOME_EXTRAS && (
+        <Section title="Loans" link={DEMO_HIDE_QUICK_LIST ? undefined : 'View all'} onLink={() => nav.navigate('QuickList', { kind: 'loans' })}
           onLayout={(e) => { sec.at('loans')(e); const y = e.nativeEvent.layout.y; setLoansAt((a) => (a.section === y ? a : { ...a, section: y })); }}>
           <View onLayout={(e) => { const y = e.nativeEvent.layout.y; setLoansAt((a) => (a.card === y ? a : { ...a, card: y })); }}>
           <Card style={{ padding: 0 }}>
@@ -403,6 +420,7 @@ export default function HomeScreen() {
           </Card>
           </View>
         </Section>
+        )}
 
         {/* Actions — 2x2 coloured tiles with count badges */}
         <Section title="Actions" onLayout={sec.at('actions')}>
@@ -410,11 +428,12 @@ export default function HomeScreen() {
             {(data ? tiles : [null, null, null, null]).map((a, i) => <ActionTile key={a?.route ?? i} action={a} onPress={() => a && nav.navigate(a.route as never)} />)}
           </ZippyAvoid>
           {/* v1.3.0: Help & tutorials — a slim row under the tiles (the 2x2 grid stays intact on a 360dp phone). */}
-          <HelpRow onPress={() => nav.navigate('Help')} />
+          {!DEMO_HIDE_HELP && <HelpRow onPress={() => nav.navigate('Help')} />}
           {SHOW_DEV_UI && <Text variant="caption" color={colors.textSecondary}>Example data in Actions screens</Text>}
         </Section>
 
-        {/* Payouts / disbursals (formerly the Pay tab) */}
+        {/* Payouts / disbursals (formerly the Pay tab). v1.5.6-demo: the Payouts tile above is the entry; no second block. */}
+        {!DEMO_HIDE_HOME_EXTRAS && (
         <Section title="Payouts" link="View all" onLink={() => nav.navigate('Payouts')} onLayout={sec.at('payouts')}>
           <Card style={{ gap: space.sm }}>
             {/* Fixed part of the card (amount + advance row + empty note), measured to fit the credit rows above the FAB. */}
@@ -473,10 +492,12 @@ export default function HomeScreen() {
             ))}
           </Card>
         </Section>
+        )}
 
       </ScrollView>
 
-      <LinearGradient pointerEvents="none" colors={['rgba(253,244,239,0)', colors.bg]} style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: fabBottom + FAB_H }} />
+      {/* Fade behind the Scan QR FAB (v1.5.6-demo: no FAB → no fade over the tiles). */}
+      {!DEMO_HIDE_SCAN_QR && <LinearGradient pointerEvents="none" colors={['rgba(253,244,239,0)', colors.bg]} style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: fabBottom + FAB_H }} />}
 
       {/* Zippy's tip: anchored just above the Scan QR FAB, auto-dismisses. */}
       <ZippyTipSlot style={{ position: 'absolute', left: 0, right: 0, bottom: fabBottom + FAB_H + space.xs }} />
@@ -484,7 +505,8 @@ export default function HomeScreen() {
       {/* UTR copy toast: same dark style as JourneyScreen's toast, sitting above the Scan QR FAB. */}
       {utrToast.toast ? <ToastView text={utrToast.toast.text} tone={utrToast.toast.tone} side={gutter.screen} bottom={fabBottom + FAB_H + space.sm} /> : null}
 
-      {/* Fixed bottom-centre SCAN QR FAB (PhonePe/UPI mental model) — the dominant one-tap start */}
+      {/* Fixed bottom-centre SCAN QR FAB (PhonePe/UPI mental model) — the dominant one-tap start. v1.5.6-demo: not rendered. */}
+      {!DEMO_HIDE_SCAN_QR && (
       <View pointerEvents="box-none" style={{ position: 'absolute', left: 0, right: 0, bottom: fabBottom, alignItems: 'center' }}>
         <PressableScale onPress={() => { haptic.success(); nav.navigate('ScanQr'); }} haptics={false}
           accessibilityRole="button" accessibilityLabel={`Scan QR. Scan the customer's QR to start a ${p.label} loan`}
@@ -497,6 +519,7 @@ export default function HomeScreen() {
           </View>
         </PressableScale>
       </View>
+      )}
 
     </View>
   );

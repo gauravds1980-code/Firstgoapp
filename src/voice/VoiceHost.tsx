@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
-import { BackHandler, Modal, Pressable, StyleSheet, View, useWindowDimensions } from 'react-native';
+import { BackHandler, Modal, Platform, Pressable, StyleSheet, View, useWindowDimensions } from 'react-native';
+import { DEMO_MODE } from '../config/demo';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { TIPS, ROUTE_CONTEXT } from '../components/assistant/tips';
 import { useRouteHelp } from '../components/assistant/zippySection';
@@ -141,6 +142,19 @@ export function VoiceHost({ route }: { route?: string }) {
   const stageRef = useRef(voice.stagePreview);
   stageRef.current = voice.stagePreview;
   useEffect(() => (__DEV__ ? installVoiceDemo((p) => stageRef.current(p)) : undefined), []);
+  // v1.5.6-demo, web only: `?say=<command>` types one command into the real voice router once the dealer is signed in
+  // (demo screenshots of the "not in this demo" reply; the web build has no microphone). Not installed when DEMO_MODE is false.
+  const typeRef = useRef(voice.typeCommand);
+  typeRef.current = voice.typeCommand;
+  const said = useRef(false);
+  useEffect(() => {
+    if (!DEMO_MODE || Platform.OS !== 'web' || said.current || !route || route === 'DealerLogin' || route === 'DealerOtp') return;
+    const q = (globalThis as { location?: { search?: string } }).location?.search ?? '';
+    const say = new URLSearchParams(q).get('say');
+    if (!say) return;
+    said.current = true;
+    setTimeout(() => typeRef.current(say), 1200);
+  }, [route]);
   useEffect(() => {
     voiceSession.publish({ phase: voice.phase, error: voice.error, preview: voice.preview, live: voice.live });
   }, [voice.phase, voice.error, voice.preview, voice.live]);

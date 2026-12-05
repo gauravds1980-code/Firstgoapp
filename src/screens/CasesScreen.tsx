@@ -14,6 +14,7 @@ import { useApp } from '../state/AppState';
 import { inRange, presetRange, useDateRange } from '../state/stores';
 import { colors, space } from '../theme/tokens';
 import { inr } from '../utils/finance';
+import { DEMO_HIDE_SCAN_QR } from '../config/demo';
 
 /** Cases done = loans disbursed in the selected range (example data). */
 export default function CasesScreen() {
@@ -43,7 +44,7 @@ export default function CasesScreen() {
         {cases.length === 0 && (
           <EmptyState icon="file-check-outline" title="No cases disbursed in this range"
             body={range.preset === 'thisMonth' ? 'Your first disbursal this month shows up here. Check last month, or start a new loan.' : 'Try a wider date range, or start a new loan.'}
-            action={range.preset === 'thisMonth' ? { label: 'Show last month', icon: 'calendar-arrow-left', onPress: () => setRange(presetRange('lastMonth')) } : { label: 'Start a new loan', icon: 'qrcode-scan', onPress: () => nav.navigate('ScanQr') }} />
+            action={range.preset === 'thisMonth' ? { label: 'Show last month', icon: 'calendar-arrow-left', onPress: () => setRange(presetRange('lastMonth')) } : (DEMO_HIDE_SCAN_QR ? { label: 'Start a new loan', icon: 'cellphone-text', onPress: () => nav.navigate('SearchMobile', { stage: 'enter' }) } : { label: 'Start a new loan', icon: 'qrcode-scan', onPress: () => nav.navigate('ScanQr') })} />
         )}
         {cases.map((c, i) => (
           <PressableScale key={c.lan} onPress={() => rows.openLan(c.lan)} accessibilityRole="button" accessibilityLabel={`${c.customer}, ${c.vehicle}, ${inr(c.amount)}. Open loan`}

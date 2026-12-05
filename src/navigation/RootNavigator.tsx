@@ -57,6 +57,7 @@ import PrivacyTermsScreen from '../screens/PrivacyTermsScreen';
 import ComingSoonScreen from '../screens/ComingSoonScreen';
 import { navRef } from './navRef';
 import { FEATURES } from '../config/phases';
+import { DEMO_MODE, demoGuardAction, isDemoHiddenRoute } from '../config/demo';
 import { FeatureOff } from '../components/FeatureOff';
 import { ZippyBubble } from '../components/assistant/ZippyBubble';
 import { VoiceHost } from '../voice/VoiceHost';
@@ -79,10 +80,7 @@ const SCAN_OPTIONS = Platform.OS === 'ios'
 export { navRef };
 
 /** Deep links (also give each screen a URL on web, used for screenshots). */
-const linking: LinkingOptions<RootStackParamList> = {
-  prefixes: ['boom://'],
-  config: {
-    screens: {
+const ALL_SCREEN_PATHS = {
       DealerLogin: 'login',
       DealerOtp: 'login/otp',
       Home: '',
@@ -120,9 +118,28 @@ const linking: LinkingOptions<RootStackParamList> = {
       FestiveCustomise: 'videos/festive/:festivalId',
       Help: 'help',
       ShortsFeed: 'shorts/:startId?',
-    },
+} as const;
+/** v1.5.6-demo: hidden routes get no deep link (DEMO_MODE false → every path, as before). */
+const linking: LinkingOptions<RootStackParamList> = {
+  prefixes: ['boom://'],
+  config: {
+    screens: Object.fromEntries(Object.entries(ALL_SCREEN_PATHS).filter(([name]) => !isDemoHiddenRoute(name))) as typeof ALL_SCREEN_PATHS,
   },
 };
+
+/**
+ * v1.5.6-demo central guard: the stack's router rewrites any navigate / push / replace / reset to a hidden route into
+ * Home (config/demo.ts demoGuardAction), whoever sends it (screens, navRef, voice, deep links). Not installed when
+ * DEMO_MODE is false.
+ */
+type AnyRouter = { getStateForAction: (state: never, action: never, options: never) => unknown };
+const demoRouter = DEMO_MODE
+  ? (original: AnyRouter) => ({
+    getStateForAction: (state: never, action: never, options: never) => original.getStateForAction(state, demoGuardAction(action as { type: string }) as never, options),
+  })
+  : undefined;
+/** Hidden routes are not registered in the demo. */
+const shown = (route: keyof RootStackParamList) => !isDemoHiddenRoute(route);
 
 /**
  * Auth gate. One native stack whose screen set depends on the dealer session:
@@ -182,7 +199,7 @@ export default function RootNavigator() {
     // Any touch anywhere restarts the nudge idle clock (capture phase, never claims the responder).
     <View style={{ flex: 1 }} onTouchStart={reportActivity} onStartShouldSetResponderCapture={() => { reportActivity(); return false; }}>
     <NavigationContainer linking={linking} ref={navRef} onReady={sync} onStateChange={sync}>
-      <Stack.Navigator screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.bg }, animation: 'slide_from_right' }}>
+      <Stack.Navigator UNSTABLE_router={demoRouter as never} screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.bg }, animation: 'slide_from_right' }}>
         {!session ? (
           <Stack.Group key="auth" screenOptions={{ animationTypeForReplace: 'pop' }}>
             <Stack.Screen name="DealerLogin" component={DealerLoginScreen} />
@@ -192,11 +209,11 @@ export default function RootNavigator() {
           <Stack.Group key="main">
             <Stack.Screen name="Home" component={HomeScreen} />
             <Stack.Screen name="Profile" component={ProfileScreen} />
-            <Stack.Screen name="HelpSupport" component={HelpSupportScreen} />
-            <Stack.Screen name="PrivacyTerms" component={PrivacyTermsScreen} />
-            <Stack.Screen name="ComingSoon" component={ComingSoonScreen} />
-            <Stack.Screen name="QuickList" component={QuickListScreen} />
-            <Stack.Screen name="ScanQr" component={ScanQrScreen} options={SCAN_OPTIONS} />
+            {shown('HelpSupport') && <Stack.Screen name="HelpSupport" component={HelpSupportScreen} />}
+            {shown('PrivacyTerms') && <Stack.Screen name="PrivacyTerms" component={PrivacyTermsScreen} />}
+            {shown('ComingSoon') && <Stack.Screen name="ComingSoon" component={ComingSoonScreen} />}
+            {shown('QuickList') && <Stack.Screen name="QuickList" component={QuickListScreen} />}
+            {shown('ScanQr') && <Stack.Screen name="ScanQr" component={ScanQrScreen} options={SCAN_OPTIONS} />}
             <Stack.Screen name="SearchMobile" component={SearchMobileScreen} />
             <Stack.Screen name="Offer" component={OfferScreen} />
             <Stack.Screen name="OfferReveal" component={OfferRevealScreen} options={{ animation: 'fade', gestureEnabled: false }} />
@@ -210,28 +227,28 @@ export default function RootNavigator() {
             <Stack.Screen name="Portfolio" component={PortfolioScreen} />
             <Stack.Screen name="Cases" component={CasesScreen} />
             <Stack.Screen name="RcPendency" component={RcPendencyScreen} />
-            <Stack.Screen name="TaInf" component={TaInfScreen} />
-            <Stack.Screen name="MoneyInFlight" component={MoneyInFlightScreen} />
-            <Stack.Screen name="UpgradeLeads" component={UpgradeLeadsScreen} />
-            <Stack.Screen name="Alerts" component={AlertsScreen} />
-            <Stack.Screen name="AlertSettings" component={AlertSettingsScreen} />
+            {shown('TaInf') && <Stack.Screen name="TaInf" component={TaInfScreen} />}
+            {shown('MoneyInFlight') && <Stack.Screen name="MoneyInFlight" component={MoneyInFlightScreen} />}
+            {shown('UpgradeLeads') && <Stack.Screen name="UpgradeLeads" component={UpgradeLeadsScreen} />}
+            {shown('Alerts') && <Stack.Screen name="Alerts" component={AlertsScreen} />}
+            {shown('AlertSettings') && <Stack.Screen name="AlertSettings" component={AlertSettingsScreen} />}
             {/* 29 Nov 2026 FEATURES: a switched-off feature keeps its route (deep links resolve) but renders FeatureOff. */}
-            <Stack.Screen name="OfferVideo" component={FEATURES.creatives ? OfferVideoScreen : FeatureOff} />
-            <Stack.Screen name="MyCreatives" component={MyCreativesScreen} />
-            <Stack.Screen name="VideoPlayer" component={VideoPlayerScreen} options={{ animation: 'fade', contentStyle: { backgroundColor: colors.text } }} />
-            <Stack.Screen name="DealerBranding" component={DealerBrandingScreen} />
-            <Stack.Screen name="DeliveryPhoto" component={DeliveryPhotoScreen} options={{ animation: 'slide_from_bottom', gestureEnabled: false, contentStyle: { backgroundColor: colors.text } }} />
-            <Stack.Screen name="DeliveryCreative" component={DeliveryCreativeScreen} />
-            <Stack.Screen name="FestiveVideos" component={FEATURES.festive ? FestiveVideosScreen : FeatureOff} />
-            <Stack.Screen name="FestiveCustomise" component={FEATURES.festive ? FestiveCustomiseScreen : FeatureOff} />
-            <Stack.Screen name="FestivePlayer" component={FEATURES.festive ? FestivePlayerScreen : FeatureOff} options={{ gestureEnabled: false }} />
-            <Stack.Screen name="Help" component={HelpScreen} />
+            {shown('OfferVideo') && <Stack.Screen name="OfferVideo" component={FEATURES.creatives ? OfferVideoScreen : FeatureOff} />}
+            {shown('MyCreatives') && <Stack.Screen name="MyCreatives" component={MyCreativesScreen} />}
+            {shown('VideoPlayer') && <Stack.Screen name="VideoPlayer" component={VideoPlayerScreen} options={{ animation: 'fade', contentStyle: { backgroundColor: colors.text } }} />}
+            {shown('DealerBranding') && <Stack.Screen name="DealerBranding" component={DealerBrandingScreen} />}
+            {shown('DeliveryPhoto') && <Stack.Screen name="DeliveryPhoto" component={DeliveryPhotoScreen} options={{ animation: 'slide_from_bottom', gestureEnabled: false, contentStyle: { backgroundColor: colors.text } }} />}
+            {shown('DeliveryCreative') && <Stack.Screen name="DeliveryCreative" component={DeliveryCreativeScreen} />}
+            {shown('FestiveVideos') && <Stack.Screen name="FestiveVideos" component={FEATURES.festive ? FestiveVideosScreen : FeatureOff} />}
+            {shown('FestiveCustomise') && <Stack.Screen name="FestiveCustomise" component={FEATURES.festive ? FestiveCustomiseScreen : FeatureOff} />}
+            {shown('FestivePlayer') && <Stack.Screen name="FestivePlayer" component={FEATURES.festive ? FestivePlayerScreen : FeatureOff} options={{ gestureEnabled: false }} />}
+            {shown('Help') && <Stack.Screen name="Help" component={HelpScreen} />}
           </Stack.Group>
         )}
         {/* Reels-style shorts feed: available signed in or out (Zippy can offer the sign-in short). */}
         <Stack.Group key="shared">
-          <Stack.Screen name="ShortsFeed" component={ShortsFeed}
-            options={{ presentation: 'fullScreenModal', animation: 'fade', gestureEnabled: false, contentStyle: { backgroundColor: '#000' } }} />
+          {shown('ShortsFeed') && <Stack.Screen name="ShortsFeed" component={ShortsFeed}
+            options={{ presentation: 'fullScreenModal', animation: 'fade', gestureEnabled: false, contentStyle: { backgroundColor: '#000' } }} />}
         </Stack.Group>
       </Stack.Navigator>
       <ZippyBubble route={route} />

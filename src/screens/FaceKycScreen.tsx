@@ -17,6 +17,7 @@ import { useApp } from '../state/AppState';
 import { colors, radius, space } from '../theme/tokens';
 import { haptic } from '../utils/haptics';
 import { reportValidationError } from '../tutorial/tutorialStore';
+import { DEMO_HIDE_COMING_SOON } from '../config/demo';
 
 /** idle = consent + method cards; capturing = front camera, waiting for a blink; verifying = blink seen, success beat + UIDAI fetch. */
 type Stage = 'idle' | 'capturing' | 'verifying' | 'done' | 'error';
@@ -108,8 +109,11 @@ export default function FaceKycScreen() {
       <ZippyAvoid>
       <View style={{ flexDirection: 'row', gap: space.sm }} onLayout={sec.at('method')}>
         <MethodCard on={method === 'face'} icon="face-recognition" title="Face" sub="UIDAI Face RD" onPress={() => setMethod('face')} />
+        {/* v1.5.6-demo: no "Coming soon" fingerprint card (face is the only method in MVP 1). */}
+        {(features.fingerprintKyc || !DEMO_HIDE_COMING_SOON) && (
         <MethodCard on={method === 'finger'} icon="fingerprint" title="Fingerprint" sub={features.fingerprintKyc ? 'RD device' : 'Coming soon'}
           disabled={!features.fingerprintKyc} onPress={() => setMethod('finger')} />
+        )}
       </View>
       </ZippyAvoid>
 

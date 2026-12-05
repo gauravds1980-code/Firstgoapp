@@ -15,6 +15,7 @@ import { charges, fmtDuration, inr } from '../utils/finance';
 import { AlertCard } from '../components/library';
 import { useDelivery } from '../state/deliveryStore';
 import { disbursalCard } from '../services/deliveryCreatives';
+import { DEMO_HIDE_DELIVERY, DEMO_HIDE_QUICK_LIST, DEMO_HIDE_SCAN_QR } from '../config/demo';
 
 const STEPS: { key: Milestone; label: string; icon: IconName }[] = [
   { key: 'offer', label: 'Offer', icon: 'tag-check-outline' },
@@ -51,7 +52,8 @@ export default function DisbursalScreen() {
   // v1.5.0 Feature 12: the delivery creative's state for this loan. The journey is never held up by it.
   const delivery = useDelivery(session);
   const loanId = journey.offer.loanApplicationNumber;
-  const dv = disbursalCard(delivery, loanId);
+  // v1.5.6-demo: no delivery-video card or CTA; the screen ends with the summary + Start next loan.
+  const dv = DEMO_HIDE_DELIVERY ? null : disbursalCard(delivery, loanId);
   // hero-template-153: consent on and no video yet → lead the dealer into the video step (photo first if none on file).
   const makeVideo = dv?.action ? () => (dv.action === 'photo' ? nav.navigate('DeliveryPhoto', { loanId }) : nav.navigate('DeliveryCreative', { loanId })) : undefined;
 
@@ -65,8 +67,11 @@ export default function DisbursalScreen() {
         </View>
       ) : (
         <View style={{ gap: space.xs }}>
-          <Button label="Start next loan" icon="qrcode-scan" onPress={() => nav.navigate('Home')} />
-          <Button label="View all applications" variant="ghost" onPress={() => nav.navigate('QuickList', { kind: 'loans' })} />
+          <Button label="Start next loan" icon={DEMO_HIDE_SCAN_QR ? 'plus' : 'qrcode-scan'} onPress={() => nav.navigate('Home')} />
+          {/* v1.5.6-demo: the Quick list is hidden; Cases done (one of the 4 Home tiles) lists the disbursed loans. */}
+          {DEMO_HIDE_QUICK_LIST
+            ? <Button label="View cases done" variant="ghost" onPress={() => nav.navigate('Cases')} />
+            : <Button label="View all applications" variant="ghost" onPress={() => nav.navigate('QuickList', { kind: 'loans' })} />}
         </View>
       )}>
       <DisbursalHero totalSec={totalSec} />

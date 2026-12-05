@@ -13,6 +13,16 @@
  * `DEFAULT_PHASE` is the build-time default; the dev toggle in More → Developer
  * overrides it at runtime (see src/state/AppState.tsx).
  */
+/**
+ * Senior-management demo build: only loan journey + 4 dealer Home tiles. Set false for the full app.
+ *
+ * ONE switch (build-time constant). Every demo decision reads it through src/config/demo.ts
+ * (named DEMO_HIDE_* booleans, `demoHidden(feature)`, `isDemoHiddenRoute(route)`), whose helpers also take the
+ * flag as a parameter so both states are unit-tested. With `false` every screen, route, nudge and voice intent
+ * behaves exactly as in v1.5.4. See NOTES-156.md.
+ */
+export const DEMO_MODE = true;
+
 export type Phase = 1 | 2 | 3 | 4 | 5;
 
 export const DEFAULT_PHASE: Phase = 1;

@@ -1,4 +1,5 @@
 import { FEATURES } from '../config/phases';
+import { DEMO_HIDE_ALERTS, DEMO_HIDE_BRANDING, DEMO_HIDE_COMING_SOON, DEMO_HIDE_CONNECTED_ACCOUNTS, DEMO_HIDE_DELIVERY, DEMO_HIDE_DEV_PHASE, DEMO_HIDE_HELP, DEMO_HIDE_SUPPORT } from '../config/demo';
 import React, { useState } from 'react';
 import { logout } from '../services/auth';
 import { Switch, View } from 'react-native';
@@ -31,16 +32,17 @@ export default function ProfileScreen() {
   const { nudgesEnabled } = useTutorialState();
   const crDealer = useCreativeDealer(session?.mobile, session?.dealerId ?? 'anon');
   // Every row with a chevron opens a real screen (tutorials, FAQs, Privacy) or an honest coming-soon screen.
-  const rows: { icon: IconName; label: string; go: () => void }[] = [
-    { icon: 'account-group-outline', label: 'Manage staff logins', go: () => nav.navigate('ComingSoon', { kind: 'staff' }) },
-    { icon: 'bell-outline', label: 'Notification settings', go: () => nav.navigate('AlertSettings') },
+  // v1.5.6-demo: every row opens a hidden feature, so the demo renders none of them (and no empty card).
+  const rows: { icon: IconName; label: string; go: () => void; hide?: boolean }[] = ([
+    { icon: 'account-group-outline', label: 'Manage staff logins', go: () => nav.navigate('ComingSoon', { kind: 'staff' }), hide: DEMO_HIDE_COMING_SOON },
+    { icon: 'bell-outline', label: 'Notification settings', go: () => nav.navigate('AlertSettings'), hide: DEMO_HIDE_ALERTS },
     // v1.5.0 Feature 4: creatives and the dealership branding used on them.
-    { icon: 'filmstrip-box-multiple', label: FEATURES.creatives ? 'My creatives' : 'Delivery videos', go: () => nav.navigate('MyCreatives') },
-    { icon: 'storefront-outline', label: 'Dealership branding', go: () => nav.navigate('DealerBranding') },
-    { icon: 'play-box-multiple-outline', label: 'Help & tutorials', go: () => nav.navigate('Help') },
-    { icon: 'lifebuoy', label: 'FAQs & support', go: () => nav.navigate('HelpSupport') },
-    { icon: 'shield-lock-outline', label: 'Privacy & terms', go: () => nav.navigate('PrivacyTerms') },
-  ];
+    { icon: 'filmstrip-box-multiple', label: FEATURES.creatives ? 'My creatives' : 'Delivery videos', go: () => nav.navigate('MyCreatives'), hide: DEMO_HIDE_DELIVERY },
+    { icon: 'storefront-outline', label: 'Dealership branding', go: () => nav.navigate('DealerBranding'), hide: DEMO_HIDE_BRANDING },
+    { icon: 'play-box-multiple-outline', label: 'Help & tutorials', go: () => nav.navigate('Help'), hide: DEMO_HIDE_HELP },
+    { icon: 'lifebuoy', label: 'FAQs & support', go: () => nav.navigate('HelpSupport'), hide: DEMO_HIDE_SUPPORT },
+    { icon: 'shield-lock-outline', label: 'Privacy & terms', go: () => nav.navigate('PrivacyTerms'), hide: DEMO_HIDE_SUPPORT },
+  ] as { icon: IconName; label: string; go: () => void; hide?: boolean }[]).filter((r) => !r.hide);
   return (
     <JourneyScreen title="Profile" assistant="profile" showTerms={false} footer={<Button label="Log out" variant="secondary" icon="logout" onPress={doLogout} loading={out} />}>
       <Card style={{ flexDirection: 'row', alignItems: 'center', gap: space.md }}>
@@ -99,7 +101,8 @@ export default function ProfileScreen() {
       </View>
       {/* v1.4.0: talk mode, language, the phone's recognizer and voice speed stats. */}
       <VoiceSettingsPanel />
-      {/* v1.3.0: Zippy offers a screen's how-to short on the first visit and when the dealer seems stuck. */}
+      {/* v1.3.0: Zippy offers a screen's how-to short on the first visit and when the dealer seems stuck. v1.5.6-demo: no tutorials. */}
+      {!DEMO_HIDE_HELP && (
       <View style={{ minHeight: 72, flexDirection: 'row', alignItems: 'center', gap: space.sm, paddingHorizontal: space.md, paddingVertical: space.sm, backgroundColor: colors.surface, borderRadius: radius.lg, borderWidth: 1, borderColor: colors.border }}>
         <Icon name="play-circle-outline" size={22} color={colors.primary} />
         <View style={{ flex: 1, gap: 2 }}>
@@ -112,7 +115,9 @@ export default function ProfileScreen() {
             trackColor={{ false: colors.borderStrong, true: colors.primary }} thumbColor={colors.surface} ios_backgroundColor={colors.borderStrong} />
         </ZippyAvoid>
       </View>
+      )}
       {/* design-151: one grouped list with dividers (was seven separate one-row cards). */}
+      {rows.length > 0 && (
       <Card style={{ padding: 0 }}>
         {rows.map((r, i) => (
           <PressableScale key={r.label} onPress={r.go} accessibilityRole="button" accessibilityLabel={r.label} style={{ minHeight: 56, flexDirection: 'row', alignItems: 'center', gap: space.sm, paddingHorizontal: space.md, ...(i ? { borderTopWidth: 1, borderTopColor: colors.border } : {}) }}>
@@ -123,12 +128,15 @@ export default function ProfileScreen() {
           </PressableScale>
         ))}
       </Card>
+      )}
       {/* v1.5.0 Connected accounts: Instagram for posting creatives (simulated in the demo). */}
+      {!DEMO_HIDE_CONNECTED_ACCOUNTS && (
       <View style={{ gap: space.xs }}>
         <Text variant="label" color={colors.textSecondary}>CONNECTED ACCOUNTS</Text>
         <InstagramConnectRow state={crDealer.instagram.state} handle={crDealer.instagram.handle} onChange={(st) => setIgState(session?.dealerId ?? 'anon', st)} />
       </View>
-      {SHOW_DEV_UI && (
+      )}
+      {SHOW_DEV_UI && !DEMO_HIDE_DEV_PHASE && (
       <Card style={{ gap: space.sm, borderStyle: 'dashed', borderColor: colors.borderStrong }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs }}>
           <Icon name="flask-outline" size={20} color={colors.primary} />

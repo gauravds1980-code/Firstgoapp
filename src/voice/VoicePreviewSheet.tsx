@@ -5,6 +5,7 @@ import { colors, radius, space, touch } from '../theme/tokens';
 import { Button, Field, Icon, Pill, Text } from '../components/ui';
 import { KeyboardRevealProvider, useKeyboardForm } from '../components/keyboard';
 import { hasSlots, ROUTE_LABEL, slotDetailRows, VOICE_EXAMPLES, type ApplyOutcome } from './applyCommand';
+import { demoVisibleCandidates } from '../config/demo';
 import type { CommandResponse, IntentCandidate, NormalizedField, VoiceExpect, VoiceSlots } from './types';
 import { candidateLabel, displayFields, FIELD_TYPE_FOR_EXPECT, fillLabel, hideFieldForSelect, isDestructiveCommand, isOtpCommand, safeTranscript, typedField } from './voiceLogic';
 
@@ -88,7 +89,8 @@ export function VoicePreviewSheet({ command, plan, expect, onConfirm, onCancel, 
   if (!command || !plan) return null;
   const status = command.status ?? 'ok';
   // Clarify: "Did you mean <top>?" + up to two alternatives. Retry: the same picks, offered under "Say again".
-  const candidates = status === 'clarify' || status === 'retry' ? (command.candidates ?? []).filter((c) => c.intent !== 'UNKNOWN').slice(0, 3) : [];
+  // v1.5.6-demo: never offer a hidden feature as a pick (no-op when DEMO_MODE is false).
+  const candidates = status === 'clarify' || status === 'retry' ? demoVisibleCandidates((command.candidates ?? []).filter((c) => c.intent !== 'UNKNOWN')).slice(0, 3) : [];
   const clarify = status === 'clarify' && candidates.length >= 1;
   const top = candidates[0];
   const canFix = !!onEditTranscript && !isOtpCommand(command) && !!command.transcript.trim() && command.transcript !== '[otp utterance]';
