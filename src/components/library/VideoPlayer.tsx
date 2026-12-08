@@ -8,6 +8,8 @@ import { radius, space, touch } from '../../theme/tokens';
 import { GENERAL_LINE, type DeliverySlots, type DeliveryVehicle, type OemDisplay } from '../../services/deliveryCreatives';
 import { HERO_TOTAL_SEC, usesHeroTemplate, type HeroCopy } from '../../services/heroDeliveryTemplate';
 import { HeroDeliveryFrame } from './HeroDeliveryFrame';
+import { PrerenderedVideoFrame } from './PrerenderedVideoFrame';
+import type { PrerenderedVideo } from '../../services/elishaVideo';
 import type { PillTone } from '../ui';
 
 /** The dealer as the delivery template knows it (deliveryCreatives.ts DeliveryDealer, display fields). */
@@ -37,6 +39,11 @@ export interface CreativeProps {
   hero?: HeroCopy;
   /** Customer consent agreed and active: gates the live photo on the Hero end card. */
   consentActive?: boolean;
+  /**
+   * v1.5.8-demo: the video is this fixed pre-rendered file (the Elisha Honda Activa video, Honda demo dealer), played
+   * as-is full-frame. Wins over the Hero template and the class C scenes for the VIDEO (banners / print stay on the card).
+   */
+  prerendered?: PrerenderedVideo;
 }
 
 /** True when this creative's video is drawn with the Hero v5 ride template (Hero vehicle + video + copy present). */
@@ -47,6 +54,9 @@ export const heroTemplateFor = (c: CreativeProps, format: 'video' | 'banner' | '
  * Used by the player and by the Check delivery creative preview (static, muted).
  */
 export function DeliveryVideoFrame({ width, c, t, playing = false, muted = true, deleted }: { width: number; c: CreativeProps; t: number; playing?: boolean; muted?: boolean; deleted?: boolean }) {
+  if (c.prerendered && !deleted) {
+    return <PrerenderedVideoFrame width={width} video={c.prerendered} t={t} playing={playing} muted={muted} />;
+  }
   if (heroTemplateFor(c, 'video') && !deleted) {
     return <HeroDeliveryFrame width={width} aspect="9:16" t={t} playing={playing} muted={muted} p={{ hero: c.hero!, photoUri: c.photoUri, consentActive: c.consentActive }} />;
   }
@@ -149,7 +159,7 @@ export function DeliveryFrame({ width, aspect, scene = 'main', c, deleted, print
 
 export const VIDEO_SEC = 15;
 export const deliverySceneAt = (t: number): CreativeScene => (t < 2 ? 'intro' : t < 12 ? 'main' : 'end');
-const mmss = (t: number) => `0:${String(Math.floor(t)).padStart(2, '0')}`;
+const mmss = (t: number) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
 /** Player clock step (s). */
 const TICK = 0.25;
 
@@ -172,7 +182,9 @@ export function VideoPlayer({ title, status, format, c, deleted, consent, onClos
   const insets = useSafeAreaInsets();
   const video = format === 'video';
   const hero = heroTemplateFor(c, format);
-  const total = hero ? HERO_TOTAL_SEC : VIDEO_SEC;
+  // v1.5.8-demo: a pre-rendered video (Elisha) runs for its own length and carries its own audio (no voice-over).
+  const pre = video && c.prerendered ? c.prerendered : null;
+  const total = pre ? pre.durationSec : hero ? HERO_TOTAL_SEC : VIDEO_SEC;
   const [t, setT] = useState(0);
   const [playing, setPlaying] = useState(false);
   const [muted, setMuted] = useState(false);
@@ -190,8 +202,9 @@ export function VideoPlayer({ title, status, format, c, deleted, consent, onClos
     return () => clearInterval(id);
   }, [playing, total]);
   useEffect(() => {
+    if (pre) return;
     if (playing && !muted && t >= 2 && !narrated.current) { narrated.current = true; onNarrate?.(); }
-  }, [playing, muted, t, onNarrate]);
+  }, [playing, muted, t, onNarrate, pre]);
   // Fits the width (modest side padding) and the height left above the controls.
   const ratio = video ? ASPECT_RATIO['9:16'] : ASPECT_RATIO['4:5'];
   const sidePad = space.lg;
@@ -237,7 +250,7 @@ export function VideoPlayer({ title, status, format, c, deleted, consent, onClos
             <Text variant="label" color={darkSurface.fg} style={{ fontVariant: ['tabular-nums'] }}>{mmss(t)} / {mmss(total)}</Text>
             <Pressable style={{ flex: 1, height: touch.min, justifyContent: 'center', marginLeft: space.xs }} accessibilityRole="adjustable" accessibilityLabel="Seek"
               onLayout={(e) => setSeekW(Math.max(1, e.nativeEvent.layout.width))}
-              onPress={(e) => { const x = e.nativeEvent.locationX; setT(Math.max(0, Math.min(total, (x / seekW) * total))); }}>
+              onPress={(e) => { const x = e.nativeEvent.locationX; if (Number.isFinite(x)) setT(Math.max(0, Math.min(total, (x / seekW) * total))); }}>
               <View style={{ height: 4, borderRadius: 2, backgroundColor: darkSurface.seekTrack }}>
                 <View style={{ width: `${(t / total) * 100}%`, height: 4, borderRadius: 2, backgroundColor: darkSurface.seekFill }} />
               </View>

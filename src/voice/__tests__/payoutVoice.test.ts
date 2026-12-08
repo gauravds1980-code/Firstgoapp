@@ -12,7 +12,7 @@ import { parseMoneyQuery } from '../moneyVoice';
 import { parseAlertsQuery } from '../alertsVoice';
 import { resolveAdvance } from '../voiceStep';
 
-const L1 = '9800001111', HERO = '9800004444';
+const L1 = '9800001111', HERO = '9800004567';
 const inv = (m: string) => statementInvoicesFor(m, mockDealerProfile(m).profile);
 
 test('statement phrases → SHOW_PAYOUT_STATEMENT with the right period', () => {

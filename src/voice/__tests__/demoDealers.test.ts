@@ -1,7 +1,7 @@
 /**
  * v1.5.7-demo — "Product can only be either new CV, new cars and new TW per dealer", the delivery video ("insta feature")
  * per product, and "no suggestion on its own Zippy should give". Pure Node; both flag states:
- *  - demo ON: three demo dealers, exactly one product each, every journey default inside the UPI cap, per-dealer data
+ *  - demo ON: four demo dealers (v1.5.8: + Honda, see hondaDealer.test.ts), exactly one product each, every journey default inside the UPI cap, per-dealer data
  *    holds only that product, voice answers "<Dealer> deals in new <product> loans only." for another product, and the
  *    tip / nudge / idle clock / celebration logic produces nothing by itself.
  *  - demo OFF (the full app): the dealer master, catalogue, statements, hashtags and Zippy behave as in v1.5.4.
@@ -32,9 +32,9 @@ const NOT_TW_WORDS = /\bbike|\bride\b|riding|helmet|scooter|two[- ]?wheeler|#New
 
 /* ---------------- One product per dealer ---------------- */
 
-test('demo: exactly three demo dealers, one product each (new TW, new car, new CV)', () => {
-  assert.equal(DEMO_DEALERS.length, 3);
-  assert.deepEqual(DEMO_DEALERS.map((d) => d.product).sort(), ['car', 'cv', 'twoWheeler']);
+test('demo: four demo dealers, one product each (new TW, new car, new CV, v1.5.8: Honda new TW)', () => {
+  assert.equal(DEMO_DEALERS.length, 4);
+  assert.deepEqual(DEMO_DEALERS.map((d) => d.product).sort(), ['car', 'cv', 'twoWheeler', 'twoWheeler']);
   for (const d of DEMO_DEALERS) {
     const m = dealerMasterFor(d.mobile, ON);
     assert.deepEqual(m.profile.products, [d.dealerProduct], d.key);
@@ -48,8 +48,8 @@ test('demo: exactly three demo dealers, one product each (new TW, new car, new C
   }
   assert.equal(DEMO_DEALERS[0]!.name, 'Shree Auto Mall');
   assert.equal(DEMO_DEALERS[0]!.branch, 'Baner, Pune');
-  assert.equal(new Set(DEMO_DEALERS.map((d) => d.dealerId)).size, 3);
-  assert.equal(new Set(DEMO_DEALERS.map((d) => d.mobile.slice(-4))).size, 3);
+  assert.equal(new Set(DEMO_DEALERS.map((d) => d.dealerId)).size, 4);
+  assert.equal(new Set(DEMO_DEALERS.map((d) => d.mobile.slice(-4))).size, 4);
 });
 
 test('demo: the login mobile picks the dealer (any number ending 1111 / 2222 / 3333)', () => {
@@ -113,7 +113,7 @@ test('demo: payouts, cases and status answers hold only the dealer\'s product', 
 
 /* ---------------- Delivery video ("insta feature") per product ---------------- */
 
-test('demo: delivery data per dealer is that product only; Hero v5 ride for the TW dealer, the class C card for car / CV', () => {
+test('demo: delivery data per dealer is that product only; Hero v5 ride for the TW dealer, the class C card for car / CV, Elisha video for Honda', () => {
   for (const d of DEMO_DEALERS) {
     const s = seedDemoDeliveryState(d, d.name);
     assert.equal(s.dealer.name, d.name);
@@ -124,7 +124,8 @@ test('demo: delivery data per dealer is that product only; Hero v5 ride for the 
     for (const f of files) {
       assert.equal(fileCategory(f), d.product, d.key);
       assert.equal(f.vehicle.condition, 'new');
-      assert.equal(usesHeroTemplate(f.vehicle, 'video'), d.product === 'twoWheeler', d.key);
+      // v1.5.8: the Honda dealer's vehicle is a Honda (its video is the pre-rendered Elisha video, never the Hero ride).
+      assert.equal(usesHeroTemplate(f.vehicle, 'video'), d.key === 'tw', d.key);
       const cap = instagramCaption({ name: 'Priya D.', vehicle: f.vehicle, dealer: s.dealer, oem: oemFor(f.vehicle, s.dealer), category: fileCategory(f) }, ON);
       const text = [cap.opening, cap.hashtags, ...cap.locked].join(' ');
       if (d.product !== 'twoWheeler') assert.doesNotMatch(text, NOT_TW_WORDS, `${d.key}: ${text}`);

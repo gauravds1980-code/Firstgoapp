@@ -43,6 +43,7 @@ export { ConsentRequestSheet } from './ConsentRequestSheet';
    VideoActionBar, InstagramPublishSheet and PrintExportSheet (above). */
 export { DeliveryFrame, DeliveryVideoFrame, VideoPlayer, deliverySceneAt, heroTemplateFor, VIDEO_SEC, type ConsentChip, type CreativeProps, type CreativeAspect, type CreativeScene, type LockupDealer } from './VideoPlayer';
 export { HeroDeliveryFrame, type HeroFrameProps } from './HeroDeliveryFrame';
+export { PrerenderedVideoFrame } from './PrerenderedVideoFrame';
 export { ConsentAtOtp } from './ConsentAtOtp';
 export { CustomerNameControl } from './CustomerNameControl';
 export { LivePhotoCapture, type CapturedPhoto, type CaptureVoice } from './LivePhotoCapture';

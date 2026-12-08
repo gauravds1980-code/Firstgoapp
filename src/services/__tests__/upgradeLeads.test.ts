@@ -85,7 +85,7 @@ test('spoken lines (Hinglish, spec §e)', () => {
 });
 
 test('other logins: Hero 2 TW top-ups (1 ready, 1 awaiting, no car), 2222 car, 3333 CV; 0000 / 9999 none', () => {
-  const hero = login('9000004444');
+  const hero = login('9000004567');
   assert.deepEqual(leadFilterCounts(hero), { all: 2, ready: 1, awaiting: 1, contacted: 0, blocked: 0 });
   assert.ok(hero.every((l) => l.offer === 'twTopUp'));
   assert.ok(login('9000002222').every((l) => l.offer === 'carTopUp' || l.offer === 'carUpgrade'));

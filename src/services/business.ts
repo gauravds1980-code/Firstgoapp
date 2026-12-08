@@ -13,6 +13,8 @@ const MODELS: Record<string, Record<ProductId, string[]>> = {
   'Hero MotoCorp': { twoWheeler: ['Hero Splendor+', 'Hero Xtreme 125R', 'Hero Vida V2'], car: [], cv: [] },
   'Maruti Suzuki': { twoWheeler: [], car: ['Maruti Swift', 'Maruti Baleno', 'Maruti Brezza'], cv: [] },
   'Tata Motors': { twoWheeler: [], car: ['Tata Nexon'], cv: ['Tata Ace Gold', 'Tata Intra V30', 'Tata Yodha 2.0', 'Tata 407 Gold SFC', 'Tata Ultra T.7'] },
+  // v1.5.8-demo: the Honda demo dealer (only a demo dealer has OEM 'Honda'): Honda two-wheelers only.
+  Honda: { twoWheeler: ['Honda Activa 6G', 'Honda Shine 125', 'Honda Dio', 'Honda SP 125', 'Honda Activa 125', 'Honda Unicorn'], car: [], cv: [] },
   all: { twoWheeler: ['Honda Activa 6G', 'TVS Apache RTR 160', 'Bajaj Pulsar N250', 'Hero Splendor+', 'Ather 450X'], car: ['Tata Nexon', 'Hyundai Creta', 'Maruti Swift'], cv: ['Tata Ace Gold', 'Tata Intra V30', 'Tata Yodha 2.0'] },
 };
 /** Per-product mock data shape: LAN prefix, example ticket size and example dealer payout rate. */
@@ -36,23 +38,37 @@ export interface Case {
   pos: number; dpd: number; status: 'Active' | 'Closed';
 }
 
+/**
+ * v1.5.8-demo: the Honda demo dealer's (Bengaluru) customers (generated cases), and its disbursed demo case: Elisha's Honda Activa 6G
+ * (the customer of the Elisha delivery video), the newest case. Used only for a dealer whose OEM is Honda (demo only).
+ */
+const HONDA_CUSTOMERS = ['Kavya Reddy', 'Arjun Gowda', 'Lakshmi Iyer', 'Rohan Shetty', 'Divya Rao', 'Karthik Nair', 'Ananya Hegde', 'Suresh Kumar',
+  'Meghana Prasad', 'Vinay Bhat', 'Pooja Menon', 'Naveen Reddy', 'Shruti Kamath', 'Manjunath S', 'Aisha Khan', 'Prakash Murthy', 'Nisha Pai'];
+export const HONDA_DEMO_CASE = { lan: 'TW-284392', customer: 'Elisha', vehicle: 'Honda Activa 6G', amount: 88000, daysAgo: 4 } as const;
+
 /** ~70 cases across the last ~100 days, filtered to the dealer's products and OEM. */
 export function casesFor(profile: DealerProfile | null): Case[] {
   const enabled = profile ? enabledCategories(profile) : [];
   const cats: ProductId[] = enabled.length ? enabled : ['twoWheeler'];
   const pool = profile && profile.type !== 'multiBrand' && profile.oem ? MODELS[profile.oem] ?? MODELS.all! : MODELS.all!;
+  const honda = !!profile && profile.type !== 'multiBrand' && profile.oem === 'Honda';
   const out: Case[] = [];
-  for (let i = 0; i < 72; i++) {
+  if (honda) {
+    const c = HONDA_DEMO_CASE;
+    out.push({ lan: c.lan, customer: c.customer, vehicle: c.vehicle, product: 'twoWheeler', amount: c.amount, disbursedOn: dayOffset(c.daysAgo), pos: c.amount, dpd: 0, status: 'Active' });
+  }
+  for (let i = honda ? 1 : 0; i < 72; i++) {
     const product = cats[i % cats.length]!;
     const models = pool[product].length ? pool[product] : MODELS.all![product];
     const shape = CASE_SHAPE[product];
     const amount = shape.base + Math.round(rnd(i, 2) * shape.steps) * shape.step;
-    const days = Math.floor(rnd(i, 3) * 100);
+    // v1.5.8-demo: Elisha's Activa 6G (4 days ago) stays the Honda dealer's newest case.
+    const days = honda ? HONDA_DEMO_CASE.daysAgo + 1 + Math.floor(rnd(i, 3) * 95) : Math.floor(rnd(i, 3) * 100);
     const paid = Math.min(0.9, days / 900 + rnd(i, 4) * 0.05);
     const dpdRoll = rnd(i, 5);
     const dpd = days < 35 ? 0 : dpdRoll > 0.93 ? 75 + Math.floor(rnd(i, 6) * 40) : dpdRoll > 0.86 ? 35 + Math.floor(rnd(i, 6) * 25) : dpdRoll > 0.75 ? 3 + Math.floor(rnd(i, 6) * 26) : 0;
     out.push({
-      lan: `${shape.prefix}-${(184000 + i * 7).toString()}`, customer: CUSTOMERS[i % CUSTOMERS.length]!,
+      lan: `${shape.prefix}-${((honda ? 284000 : 184000) + i * 7).toString()}`, customer: (honda ? HONDA_CUSTOMERS : CUSTOMERS)[i % (honda ? HONDA_CUSTOMERS : CUSTOMERS).length]!,
       vehicle: models[i % models.length]!, product, amount, disbursedOn: dayOffset(days), pos: Math.round(amount * (1 - paid)), dpd, status: 'Active',
     });
   }

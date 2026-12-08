@@ -14,6 +14,7 @@ import {
   type DeliverySlots, type DeliveryState, type NameLevel,
 } from '../services/deliveryCreatives';
 import { heroCopy, isHeroVehicle } from '../services/heroDeliveryTemplate';
+import { prerenderedVideoFor } from '../services/elishaVideo';
 import { CATEGORY_ICON } from './DeliveryPhotoScreen';
 import { colors, space } from '../theme/tokens';
 import { haptic } from '../utils/haptics';
@@ -28,6 +29,7 @@ export function creativePropsFor(s: DeliveryState, loanId: string, nameLevel: Na
   if (!f) return null;
   const name = displayName(f.applicant, nameLevel);
   const live = creativePhoto(s, loanId);
+  const pre = prerenderedVideoFor(s.dealer);
   return {
     photoUri: live.photoUri,
     vehicleIcon: CATEGORY_ICON[fileCategory(f)],
@@ -40,8 +42,10 @@ export function creativePropsFor(s: DeliveryState, loanId: string, nameLevel: Na
     nameLine: name ? `Congratulations ${name}` : undefined,
     vehicle: f.vehicle,
     // hero-template-153: Hero vehicles get the v5 ride template for the video (banners / print stay on the card).
-    hero: isHeroVehicle(f.vehicle) ? heroCopy({ name, first: displayName(f.applicant, 'first'), vehicle: f.vehicle, dealer: s.dealer }) : undefined,
+    // v1.5.8-demo: a dealer with a pre-rendered video (Honda demo dealer: the Elisha video) never gets the Hero template.
+    hero: !pre && isHeroVehicle(f.vehicle) ? heroCopy({ name, first: displayName(f.applicant, 'first'), vehicle: f.vehicle, dealer: s.dealer }) : undefined,
     consentActive: live.consentActive,
+    ...(pre ? { prerendered: pre } : {}),
   };
 }
 
@@ -101,6 +105,8 @@ export default function DeliveryCreativeScreen() {
     );
   }
   const previewW = Math.min(150, (width - 40) * 0.42);
+  // v1.5.8-demo: the Honda demo dealer's video is the fixed Elisha video (no name / slot choices apply to it).
+  const fixedVideo = format === 'video' ? props.prerendered ?? null : null;
   return (
     <JourneyScreen title="Delivery creative" assistant="docs" footer={<Button label={label} icon={format === 'video' ? 'movie-open-play' : 'image'} onPress={make} disabled={!gate.ok} />}>
       <View style={{ gap: space.xs }}>
@@ -116,7 +122,10 @@ export default function DeliveryCreativeScreen() {
       <View style={{ flexDirection: 'row', gap: space.md }}>
         <View style={{ gap: space.xs }}>
           {/* Hero video: the v5 ride template, a still at 3 s (muted); other brands and banners: the class C card. */}
-          {format === 'video' && heroTemplateFor(props, 'video')
+          {/* v1.5.8-demo: a pre-rendered video (Honda dealer: the Elisha video) previews a still of the video itself. */}
+          {format === 'video' && props.prerendered
+            ? <DeliveryVideoFrame width={previewW} c={props} t={props.prerendered.billboardSec} />
+            : format === 'video' && heroTemplateFor(props, 'video')
             ? <DeliveryVideoFrame width={previewW} c={props} t={3} />
             : <DeliveryFrame width={previewW} aspect={format === 'video' ? '9:16' : '4:5'} c={props} printMargin={format === 'banner' && printMargin} />}
           {format === 'banner' ? <Chip compact label="Print margin" icon={printMargin ? 'check' : undefined} on={printMargin} onPress={() => setPrintMargin((v) => !v)} /> : null}
@@ -142,7 +151,9 @@ export default function DeliveryCreativeScreen() {
         </View>
       </View>
 
-      {business ? (
+      {fixedVideo ? (
+        <Banner tone="info" title="Ready-made delivery video" body={`Your delivery video is the ready-made ${fixedVideo.vehicle.make} ${fixedVideo.vehicle.model.replace(/\s*6G$/, '')} welcome video, played exactly as it is. Name, background and foreground do not change it.`} />
+      ) : business ? (
         <Banner tone="info" title="No personal name" body={`A business applicant has no name line: "${props.headline}"`} />
       ) : (
         <>
@@ -153,7 +164,7 @@ export default function DeliveryCreativeScreen() {
         </>
       )}
 
-      <View style={{ gap: space.xs }}>
+      {fixedVideo ? null : <View style={{ gap: space.xs }}>
         <Text variant="overline" color={colors.textSecondary}>BACKGROUND</Text>
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.xs }}>
           {BACKGROUND_OPTIONS.map((o) => <Chip key={o.id} label={o.label} on={slots.background === o.id} onPress={() => setSlots((s) => ({ ...s, background: o.id }))} />)}
@@ -168,7 +179,7 @@ export default function DeliveryCreativeScreen() {
             <Text variant="caption" color={colors.textSecondary}>{f.label} · fixed</Text>
           </View>
         ))}
-      </View>
+      </View>}
       <DisclosureStrip text={GENERAL_LINE} />
       <Text variant="caption" color={colors.textSecondary}>No loan amount, EMI, rate or loan number is ever shown. The poster is made from the banner with Print… in the player.</Text>
     </JourneyScreen>

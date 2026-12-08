@@ -8,6 +8,8 @@
  * In production every one of these is decided on the server; the app's checks are the instant pre-check only.
  */
 import { PRODUCTS, type ProductId } from '../config/products';
+import { DEMO_MODE } from '../config/phases';
+import { HONDA_DEMO_DEALER_IDENTITY, isHondaDemoMobile } from '../config/demoDealers';
 import { emi, inr } from '../utils/finance';
 import type { VideoBlockedReason, VideoStatus } from '../theme/libraryTones';
 
@@ -89,9 +91,13 @@ export interface CreativeDealer {
   instagram: { state: IgState; handle?: string; renewsOn?: string };
 }
 /** Mock dealer master by login (same endings as services/dealer.ts). */
-export function creativeDealerFor(mobile: string | undefined, opts: { noName?: boolean } = {}): CreativeDealer {
+export function creativeDealerFor(mobile: string | undefined, opts: { noName?: boolean } = {}, demo: boolean = DEMO_MODE): CreativeDealer {
   const m = mobile ?? '';
-  const base: CreativeDealer = m.endsWith('1111')
+  // v1.5.8-demo: the Honda demo dealer (ends 4444): Honda only, its (fictional) identity, Instagram connected (simulated).
+  const honda = isHondaDemoMobile(m, demo);
+  const base: CreativeDealer = honda
+    ? { name: HONDA_DEMO_DEALER_IDENTITY.name, place: HONDA_DEMO_DEALER_IDENTITY.branch, phones: [HONDA_DEMO_DEALER_IDENTITY.phone], logo: 'none', authorisedBrands: ['HONDA'], instagram: { state: 'connected', handle: HONDA_DEMO_DEALER_IDENTITY.instagramHandle, renewsOn: '2027-01-20' } }
+    : m.endsWith('1111')
     ? { name: 'Shree Auto Mall', place: 'Baner, Pune', localName: 'श्री ऑटो मॉल', phones: ['98220 11111'], logo: 'none', authorisedBrands: ['HONDA', 'HERO', 'MARUTI'], instagram: { state: 'connected', handle: 'shreeautomall.pune', renewsOn: '2027-01-20' } }
     : m.endsWith('2222')
       ? { name: 'Sai Motors', place: 'Thane West', phones: ['98200 22222'], logo: 'none', authorisedBrands: ['MARUTI'], instagram: { state: 'none' } }
@@ -463,8 +469,10 @@ export const FORMAT_LABEL: Record<CreativeFormat, string> = { video: 'Video', ba
 export const KIND_LABEL: Record<CreativeKind, string> = { offer: 'Offer', festive: 'Festive', delivery: 'Delivery' };
 
 /** Mock My creatives per login (newest first). `today` anchors relative dates. */
-export function seedCreativesFor(mobile: string | undefined, today: string): Creative[] {
+export function seedCreativesFor(mobile: string | undefined, today: string, demo: boolean = DEMO_MODE): Creative[] {
   const m = mobile ?? '';
+  // v1.5.8-demo: the Honda demo dealer has no seeded library creatives (its one delivery video is the Elisha video).
+  if (isHondaDemoMobile(m, demo)) return [];
   const d = creativeDealerFor(m);
   const base = { dealerName: d.name ?? '', dealerPlace: d.place, voice: 'hinglish' as const, showEmi: true, badges: [] as Badge[] };
   if (m.endsWith('1111')) {

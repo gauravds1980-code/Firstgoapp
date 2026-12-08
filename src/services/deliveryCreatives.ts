@@ -19,6 +19,7 @@
  */
 import { DEMO_MODE } from '../config/phases';
 import type { DemoDealer } from '../config/demoDealers';
+import { ELISHA_HASHTAGS, prerenderedVideoFor } from './elishaVideo';
 
 /* ---------------- Consent text (DV-1) ---------------- */
 
@@ -224,6 +225,11 @@ export interface DeliveryDealer {
   phones: string[];
   branches: string[];
   instagram: { status: 'connected' | 'needsReconnect' | 'notConnected'; handle?: string };
+  /**
+   * v1.5.8-demo: every delivery video of this dealer is this fixed pre-rendered file (services/elishaVideo.ts), played
+   * as-is: no composition, no photo overlay. Only the Honda demo dealer has it.
+   */
+  prerenderedVideo?: 'elisha';
 }
 
 export const DEALER_NAME_MISSING = 'Your dealership name is missing from your profile. Contact IDFC to fix it.';
@@ -277,6 +283,17 @@ export function brandLine(d: DeliveryDealer, oem: OemDisplay): string {
 export function instagramCaption(a: { name: string | null; vehicle: DeliveryVehicle; dealer: DeliveryDealer; oem: OemDisplay; category?: 'twoWheeler' | 'car' | 'cv' }, demo: boolean = DEMO_MODE) {
   const v = vehicleLabel(a.vehicle);
   const tag = (s: string) => `#${s.replace(/[^A-Za-z0-9]/g, '')}`;
+  // v1.5.8-demo: the Honda dealer posts the pre-rendered Elisha video, so the caption names what the video shows
+  // (Elisha's new Honda Activa) with Honda hashtags; the locked brand / bank lines are the usual ones.
+  const pre = prerenderedVideoFor(a.dealer);
+  if (pre) {
+    const pv: DeliveryVehicle = { make: pre.vehicle.make, model: pre.vehicle.model, condition: 'new' };
+    return {
+      opening: `Congratulations ${pre.customer} on your new ${vehicleLabel(pv)}! Welcome to the family.`,
+      hashtags: [...ELISHA_HASHTAGS, tag(a.dealer.name)].join(' '),
+      locked: [brandLine(a.dealer, a.oem), GENERAL_LINE],
+    };
+  }
   return {
     opening: a.name ? `Congratulations ${a.name} on your new ${v}!` : `Congratulations on your new ${v}!`,
     hashtags: [newVehicleTag(a.category, demo), tag(a.dealer.name), ...(a.oem.kind === 'blocked' ? [] : [tag(brandShort(a.oem.brand))])].join(' '),
@@ -709,13 +726,14 @@ export function seedDeliveryState(mobile: string, sessionName?: string): Deliver
   return s;
 }
 
-/* ---------------- v1.5.7-demo: delivery data for the three one-product demo dealers ---------------- */
+/* ---------------- v1.5.7-demo: delivery data for the one-product demo dealers (v1.5.8: four) ---------------- */
 
 /** Delivery dealer master for a demo dealer (Instagram connected: posting is simulated, no call to Meta). */
 export function demoDeliveryDealer(d: DemoDealer, sessionName?: string): DeliveryDealer {
   return {
     dealerId: d.dealerId, name: sessionName ?? d.name, place: d.branch, authorisedBrands: [...d.delivery.authorisedBrands], stockBrands: [...d.delivery.authorisedBrands],
     phones: [...d.delivery.phones], branches: [...d.delivery.branches], instagram: { status: 'connected', handle: `@${d.delivery.instagramHandle}` },
+    ...(d.delivery.video ? { prerenderedVideo: d.delivery.video } : {}),
   };
 }
 
@@ -741,6 +759,11 @@ export function seedDemoDeliveryState(d: DemoDealer, sessionName?: string): Deli
   if (d.product === 'cv') {
     return one({ loanId: 'CV-30218', applicant: { name: 'Manoj Verma', kind: 'individual' }, vehicle: { make: 'Tata Motors', model: 'Ace Gold', condition: 'new' }, source: 'otp', category: 'cv',
       photo: photo({ hash: 'ph-manoj-0958', capturedAt: at('28', '09:58'), place, distanceM: 60 }) }, 'DV-MANOJ', at('27', '11:30'), at('28', '10:02'));
+  }
+  if (d.key === 'honda') {
+    // v1.5.8-demo: the disbursed demo case is Elisha's Honda Activa 6G (Bengaluru); its ready video is the Elisha video.
+    return one({ loanId: 'TW-284392', applicant: { name: 'Elisha', kind: 'individual' }, vehicle: { make: 'Honda', model: 'Activa 6G', condition: 'new' }, source: 'otp', category: 'twoWheeler',
+      photo: photo({ hash: 'ph-elisha-0418', place }) }, 'DV-ELISHA', at('24', '10:42'), at('28', '16:18'));
   }
   return one({ loanId: 'TW-184392', applicant: { name: 'Ramesh Kulkarni', kind: 'individual' }, vehicle: { make: 'Hero MotoCorp', model: 'Splendor+ XTEC 2.0', condition: 'new' }, source: 'otp', category: 'twoWheeler',
     photo: photo({ hash: 'ph-ramesh-0418', place }) }, 'DV-RAMESH', at('24', '10:42'), at('28', '16:18'));

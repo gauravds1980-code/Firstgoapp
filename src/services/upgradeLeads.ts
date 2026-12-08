@@ -16,6 +16,8 @@ import type { ProductId } from '../config/products';
 import { inr } from '../utils/finance';
 import { TODAY } from './business';
 import type { DealerProfile } from './dealer';
+import { DEMO_MODE } from '../config/phases';
+import { isHondaDemoMobile } from '../config/demoDealers';
 
 /* ---------------- States ---------------- */
 
@@ -112,16 +114,18 @@ const SEEDS: Record<'1111' | '2222' | '3333' | 'hero', Seed[]> = {
   ],
 };
 
-export function leadsKeyFor(mobile: string | null | undefined): keyof typeof SEEDS | null {
+export function leadsKeyFor(mobile: string | null | undefined, demo: boolean = DEMO_MODE): keyof typeof SEEDS | null {
   const m = mobile ?? '';
   if (!m || m.endsWith('0000') || m.endsWith('9999')) return null;
+  // v1.5.8-demo: the Honda demo dealer has no upgrade leads (hidden in the demo; never the Hero dealer's seed).
+  if (isHondaDemoMobile(m, demo)) return null;
   return m.endsWith('1111') ? '1111' : m.endsWith('2222') ? '2222' : m.endsWith('3333') ? '3333' : 'hero';
 }
 
 /** The mock feed for this dealer (every product dealer gets leads; no dealer → none). */
-export function leadsFor(mobile: string | null | undefined, profile: DealerProfile | null | undefined): UpgradeLead[] {
+export function leadsFor(mobile: string | null | undefined, profile: DealerProfile | null | undefined, demo: boolean = DEMO_MODE): UpgradeLead[] {
   if (!profile) return [];
-  const key = leadsKeyFor(mobile);
+  const key = leadsKeyFor(mobile, demo);
   return key ? SEEDS[key].map((s) => ({ ...s, ...(s.feedState === 'blocked' ? {} : { fee: s.fee ?? feeFor(s.offer) }) })) : [];
 }
 

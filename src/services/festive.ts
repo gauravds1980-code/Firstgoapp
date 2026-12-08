@@ -9,6 +9,8 @@
  * Dates are examples, to be confirmed by IDFC Marketing; `lunar: true` marks a lunar / moon-sighted date.
  */
 import type { DealerProfile } from './dealer';
+import { DEMO_MODE } from '../config/phases';
+import { HONDA_DEMO_DEALER_IDENTITY, isHondaDemoMobile } from '../config/demoDealers';
 import { DEFAULT_QUIET, istDayKey, istInstant, pushReleaseAt, type QuietHours } from './alerts';
 import { emi, inr } from '../utils/finance';
 
@@ -376,13 +378,15 @@ export function heroModels(b: FestBrand): VehicleModel[] {
  * `authorisedBrands` only: 1111 Honda · Hero · Maruti Suzuki, 2222 Maruti Suzuki, 3333 Tata Motors (no approved images
  * yet), default ABC Motors Hero (local name एबीसी मोटर्स). Every mock dealer is in Maharashtra.
  */
-export function festiveDealerFor(mobile: string | undefined, name: string | undefined, profile: DealerProfile | null | undefined): FestiveDealer {
+export function festiveDealerFor(mobile: string | undefined, name: string | undefined, profile: DealerProfile | null | undefined, demo: boolean = DEMO_MODE): FestiveDealer {
   const m = mobile ?? '';
   // Branches already naming their city keep it; the Mumbai branches (Andheri East) get the city added.
   const place = !profile?.branch ? '' : /,|thane/i.test(profile.branch) ? profile.branch : `${profile.branch}, Mumbai`;
   const stateCode = profile?.stateCode ?? (profile ? 'MH' : undefined);
   const trades = profile?.products.includes('newCv') ? ['cv'] : [];
   const base = { name: (name ?? '').trim(), place, stateCode, trades };
+  // v1.5.8-demo: the Honda demo dealer (ends 4444, demo build only): Honda only (festive is hidden in the demo anyway).
+  if (isHondaDemoMobile(m, demo)) return { ...base, stateCode: 'KA', phones: [HONDA_DEMO_DEALER_IDENTITY.phone], brands: [HONDA], instagram: { status: 'connected', handle: `@${HONDA_DEMO_DEALER_IDENTITY.instagramHandle}` } };
   if (m.endsWith('1111')) return { ...base, phones: ['020 4000 1111'], brands: [HONDA, HERO, MARUTI], instagram: { status: 'connected', handle: '@shreeautomall.pune' } };
   if (m.endsWith('2222')) return { ...base, phones: ['022 4000 2222'], brands: [MARUTI], instagram: { status: 'none' } };
   if (m.endsWith('3333')) return { ...base, phones: ['020 4000 3333'], brands: [TATA_CV], instagram: { status: 'none' } };

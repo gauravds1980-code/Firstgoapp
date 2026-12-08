@@ -18,11 +18,13 @@ const STEPS = ['Uploading', 'Processing', 'Publishing'];
  * Needs reconnect, Connected, Posting (three steps; not dismissable), Posted, Failed. DEMO: publishing is simulated, no
  * call to Meta.
  */
-export function InstagramPublishSheet({ visible, creative, dealer, acked, onAck, onClose, onPosted, onShareInstead, onConnect, caption: captionOverride }: {
+export function InstagramPublishSheet({ visible, creative, dealer, acked, onAck, onClose, onPosted, onShareInstead, onConnect, caption: captionOverride, reelLength }: {
   visible: boolean; creative: Creative; dealer: CreativeDealer; acked: boolean; onAck: () => void; onClose: () => void;
   onPosted: (url: string) => void; onShareInstead: () => void; onConnect: () => void;
   /** Feature 12: a caption built by the creative's own template (delivery), instead of buildCaption. */
   caption?: { editable: string; locked: string[] };
+  /** v1.5.8-demo: the reel's real length ("0:58" for the pre-rendered Elisha video); default 0:20. */
+  reelLength?: string;
 }) {
   const cap = dealer.name ? (captionOverride ?? buildCaption(creative, dealer)) : null;
   const [caption, setCaption] = useState(cap?.editable ?? '');
@@ -44,7 +46,7 @@ export function InstagramPublishSheet({ visible, creative, dealer, acked, onAck,
   };
   const items: TimelineItem[] = STEPS.map((t, i) => ({ key: t, title: t, state: phase === 'posted' || i < step ? 'done' : i === step ? 'current' : 'future' }));
   const lockedTotal = cap ? cap.locked.join('\n').length + 2 : 0;
-  const kindWord = creative.format === 'video' ? 'Reel · 0:20' : 'Image post (JPEG)';
+  const kindWord = creative.format === 'video' ? `Reel · ${reelLength ?? '0:20'}` : 'Image post (JPEG)';
 
   let footer: React.ReactNode;
   if (!dealer.name) footer = <Button label="Post to Instagram" disabled onPress={() => undefined} />;

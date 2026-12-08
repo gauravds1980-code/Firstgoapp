@@ -210,6 +210,7 @@ export function DeliveryPlayer() {
       {sheet === 'post' && cap && asLibrary ? (
         <InstagramPublishSheet visible creative={asLibrary} dealer={igDealer} acked={ackOnFile} onAck={giveAck} onClose={() => setSheet(null)}
           caption={{ editable: `${cap.opening}\n\n${cap.hashtags}`, locked: cap.locked }}
+          reelLength={props.prerendered ? `${Math.floor(props.prerendered.durationSec / 60)}:${String(Math.floor(props.prerendered.durationSec % 60)).padStart(2, '0')}` : undefined}
           onConnect={() => { setIgState(dealerId, 'connected'); toast.show('Instagram connected (demo).'); }}
           onShareInstead={() => { setSheet(null); shareOrDownload('share'); }}
           onPosted={() => { if (act('post', `${igDealer.instagram.handle ?? ''}`)) haptic.success(); else { haptic.error(); setSheet(null); } }} />

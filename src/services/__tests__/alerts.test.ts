@@ -18,7 +18,7 @@ import {
 const Q: QuietHours = { enabled: true, startHour: 21, endHour: 8 };
 const ist = (d: number, hh: number, mm: number) => istInstant(2026, 10, d, hh, mm); // November 2026, IST wall clock
 const login = (m: string) => { const d = mockDealerProfile(m); return { ...d, mobile: m, seeds: seedAlertsFor(m, d.profile) }; };
-const L1 = '9800001111', L2 = '9800002222', L3 = '9800003333', HERO = '9800004444';
+const L1 = '9800001111', L2 = '9800002222', L3 = '9800003333', HERO = '9800004567';
 
 /* ---------------- Quiet hours ---------------- */
 

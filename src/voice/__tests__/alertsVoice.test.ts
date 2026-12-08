@@ -65,7 +65,7 @@ test('answers: show → inbox with the count; read → Piper readout (Hinglish);
   const set = answerAlertsQuery({ kind: 'settings', intent: 'OPEN_ALERT_SETTINGS' }, c);
   assert.equal(set.route, 'AlertSettings');
   // Hero: commission only.
-  const hero = answerAlertsQuery({ kind: 'read', intent: 'READ_ALERTS' }, ctx('9800004444'));
+  const hero = answerAlertsQuery({ kind: 'read', intent: 'READ_ALERTS' }, ctx('9800004567'));
   assert.ok(hero.say.startsWith('Ek naya alert.'), hero.say);
   assert.ok(hero.say.includes('payout claim ke liye ready hai'), hero.say);
   // All read → today's alerts.

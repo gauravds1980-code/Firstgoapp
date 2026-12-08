@@ -25,6 +25,8 @@
  * commission rows from the Payouts invoice mock (same invoice id, amount, line).
  */
 import type { DealerProfile } from './dealer';
+import { DEMO_MODE } from '../config/phases';
+import { isHondaDemoMobile } from '../config/demoDealers';
 import type { Invoice } from './business';
 import { findLine, lineFigures, statementInvoicesFor } from './payoutStatement';
 import {
@@ -285,8 +287,9 @@ export function buildEvent(i: EventInput, seedRead?: boolean): AlertEvent {
 
 export type AlertsKey = '1111' | '2222' | '3333' | 'default';
 /** Which mock inbox: the three demo logins, else the default (Hero, new TW) dealer. No profile → none. */
-export const alertsKeyFor = (mobile: string | null | undefined, profile: DealerProfile | null | undefined): AlertsKey | null =>
-  (!profile ? null : mifKeyFor(mobile) ?? 'default');
+export const alertsKeyFor = (mobile: string | null | undefined, profile: DealerProfile | null | undefined, demo: boolean = DEMO_MODE): AlertsKey | null =>
+  // v1.5.8-demo: the Honda demo dealer has no seeded inbox (alerts are hidden in the demo; never the Hero dealer's alerts).
+  (!profile || isHondaDemoMobile(mobile, demo) ? null : mifKeyFor(mobile) ?? 'default');
 
 /** Local wall-clock on the demo calendar (same convention as the Money-in-flight mock). */
 const at = (daysAgo: number, hh: number, mm: number, today: Date = MIF_NOW) => new Date(today.getFullYear(), today.getMonth(), today.getDate() - daysAgo, hh, mm);

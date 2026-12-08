@@ -1,5 +1,6 @@
 /**
  * v1.5.7-demo — "Product can only be either new CV, new cars and new TW per dealer" (Gaurav, senior-management demo).
+ * v1.5.8-demo — a 4th dealer: "Demo Honda Dealer" (ends 4444), Honda two-wheelers only, delivery video = the exact Elisha video.
  *
  * Three demo dealers, each originating EXACTLY ONE product (new vehicles only). The dealer login screen offers them as
  * three "Demo dealer" shortcuts that fill the dealer's mobile; the normal OTP (123456) then signs in as that dealer.
@@ -13,13 +14,34 @@
 import { DEMO_MODE } from './phases';
 import type { DealerProduct, ProductId } from './products';
 
-export type DemoDealerKey = 'tw' | 'car' | 'cv';
+export type DemoDealerKey = 'tw' | 'car' | 'cv' | 'honda';
+
+/**
+ * v1.5.8-demo: identity of the 4th demo dealer (Honda two-wheelers only, the dealer of Elisha's Honda Activa delivery
+ * video). placeholder — the Elisha video shows no dealer name; swap here when the real dealer name is known.
+ * CLEARLY FICTIONAL: name, branch, dealer id, Instagram handle and phone are placeholders, not a real business.
+ * Every Honda-dealer surface (login tile, Home, profile, delivery video, Instagram sheet, voice) reads these fields.
+ */
+export const HONDA_DEMO_DEALER_IDENTITY = {
+  name: 'Demo Honda Dealer',
+  branch: 'Bengaluru',
+  /** Fictional dealer code (DLR-<city>-<n> style). */
+  dealerId: 'DLR-BLR-0000',
+  /** Fictional Instagram handle (posting is simulated in the demo; no call to Meta). */
+  instagramHandle: 'demohondadealer.blr',
+  /** Fictional phone (shown nowhere on the video: the Elisha video is pre-rendered and carries no dealer block). */
+  phone: '080 0000 0000',
+} as const;
+/** "Demo Honda Dealer · Bengaluru" (one-line labels). */
+export const HONDA_DEMO_DEALER_LABEL = `${HONDA_DEMO_DEALER_IDENTITY.name} · ${HONDA_DEMO_DEALER_IDENTITY.branch}`;
+/** "Demo Honda Dealer, Bengaluru" (sentences). */
+export const HONDA_DEMO_DEALER_SENTENCE = `${HONDA_DEMO_DEALER_IDENTITY.name}, ${HONDA_DEMO_DEALER_IDENTITY.branch}`;
 
 export interface DemoDealer {
   key: DemoDealerKey;
   /** Demo login number (any 10-digit dealer mobile ending in `suffix` signs in as this dealer). */
   mobile: string;
-  suffix: '1111' | '2222' | '3333';
+  suffix: '1111' | '2222' | '3333' | '4444';
   /** Login shortcut label. */
   chip: string;
   /** The ONE product this dealer originates. */
@@ -38,8 +60,14 @@ export interface DemoDealer {
   branch: string;
   type: 'dealer' | 'multiBrand';
   oem?: string;
-  /** Delivery-video dealer master: brands the dealer may show, phone, branches, Instagram (mock connect / publish). */
-  delivery: { authorisedBrands: string[]; phones: string[]; branches: string[]; instagramHandle: string };
+  /** RTO state of the dealership (default MH: the Pune dealers). v1.5.8: the Honda dealer is in Bengaluru (KA). */
+  stateCode?: string;
+  /**
+   * Delivery-video dealer master: brands the dealer may show, phone, branches, Instagram (mock connect / publish).
+   * v1.5.8 `video`: a fixed pre-rendered delivery video for every delivery of this dealer ('elisha' = the exact Elisha
+   * Honda Activa video, services/elishaVideo.ts), instead of a composed template.
+   */
+  delivery: { authorisedBrands: string[]; phones: string[]; branches: string[]; instagramHandle: string; video?: 'elisha' };
 }
 
 export const DEMO_DEALERS: readonly DemoDealer[] = [
@@ -64,7 +92,26 @@ export const DEMO_DEALERS: readonly DemoDealer[] = [
     dealerId: 'DLR-PUN-3307', name: 'Deccan Commercial Vehicles', branch: 'Chakan, Pune', type: 'dealer', oem: 'Tata Motors',
     delivery: { authorisedBrands: ['Tata Motors'], phones: ['02135 661 200'], branches: ['Chakan'], instagramHandle: 'deccancv.chakan' },
   },
+  {
+    // v1.5.8-demo: Honda two-wheelers only; its delivery video is the exact Elisha Honda Activa video (as-is).
+    key: 'honda', mobile: '9876504444', suffix: '4444', chip: 'Honda two-wheeler dealer',
+    product: 'twoWheeler', dealerProduct: 'newTw', segment: 'NEW_TW',
+    loanTitle: 'New two-wheeler loan', productNoun: 'two-wheeler', vehicleNoun: 'two-wheeler',
+    dealerId: HONDA_DEMO_DEALER_IDENTITY.dealerId, name: HONDA_DEMO_DEALER_IDENTITY.name, branch: HONDA_DEMO_DEALER_IDENTITY.branch,
+    type: 'dealer', oem: 'Honda', stateCode: 'KA',
+    delivery: { authorisedBrands: ['Honda'], phones: [HONDA_DEMO_DEALER_IDENTITY.phone], branches: [HONDA_DEMO_DEALER_IDENTITY.branch],
+      instagramHandle: HONDA_DEMO_DEALER_IDENTITY.instagramHandle, video: 'elisha' },
+  },
 ];
+
+/**
+ * v1.5.8-demo: the journey's customer for a demo dealer (offer, e-KYC). The Honda dealer's disbursed demo case is
+ * Elisha (Bengaluru), the customer of the Elisha video; the other demo dealers keep the app's mock customer.
+ */
+export interface DemoCustomer { name: string; addressLine: string }
+export function demoCustomerFor(d: DemoDealer | null | undefined): DemoCustomer | null {
+  return d?.key === 'honda' ? { name: 'Elisha', addressLine: 'Koramangala, Bengaluru 560034' } : null;
+}
 
 /** The demo dealer a login mobile signs in as (by its last 4 digits), or null (not a demo dealer / flag off). */
 export function demoDealerFor(mobile: string | null | undefined, demo: boolean = DEMO_MODE): DemoDealer | null {
@@ -72,13 +119,17 @@ export function demoDealerFor(mobile: string | null | undefined, demo: boolean =
   return DEMO_DEALERS.find((d) => mobile.endsWith(d.suffix)) ?? null;
 }
 
+/** v1.5.8-demo: is this login the Honda demo dealer (ends 4444, demo build only)? Shared mocks that default to the Hero
+ * dealer for an unknown login resolve to Honda-only data (or nothing) for it. */
+export const isHondaDemoMobile = (mobile: string | null | undefined, demo: boolean = DEMO_MODE): boolean => demoDealerFor(mobile, demo)?.key === 'honda';
+
 /**
  * Dealer master row for a demo dealer: one product line, one (new) segment, no TA / INF facility yet, so the 5th Home
- * tile is "Get working capital" (compare Trade Advance vs INF and apply; the module names no vehicle, so it fits all three).
+ * tile is "Get working capital" (compare Trade Advance vs INF and apply; the module names no vehicle, so it fits all four).
  */
 export function demoDealerProfile(d: DemoDealer) {
   return {
-    type: d.type, ...(d.oem ? { oem: d.oem } : {}), products: [d.dealerProduct], branch: d.branch, stateCode: 'MH',
+    type: d.type, ...(d.oem ? { oem: d.oem } : {}), products: [d.dealerProduct], branch: d.branch, stateCode: d.stateCode ?? 'MH',
     hasTaInf: false, facilityType: null, segments: [d.segment],
   } as const;
 }

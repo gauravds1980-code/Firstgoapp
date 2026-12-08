@@ -1,4 +1,5 @@
 import React, { useRef, useState } from 'react';
+import { demoCustomerFor, demoSession } from '../config/demoDealers';
 import { View } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import { useSwipeBack } from '../navigation/useSwipeBack';
@@ -69,7 +70,7 @@ export default function FaceKycScreen() {
     const finish = () => {
       if (advanced.current) return; advanced.current = true;
       update({
-        ekyc: { txn: rid('BKR'), uidToken: rid('UIDT', 16), name: journey.offer.customerName, dob: '14-08-1991', gender: 'M', addressLine: 'Andheri East, Mumbai 400069', fromBankRecords: true },
+        ekyc: { txn: rid('BKR'), uidToken: rid('UIDT', 16), name: journey.offer.customerName, dob: '14-08-1991', gender: 'M', addressLine: demoCustomerFor(demoSession.dealer)?.addressLine ?? 'Andheri East, Mumbai 400069', fromBankRecords: true },
         ...(both && mdt ? { mandate: { umn: mdt.umn, status: 'ACTIVE' as const, payerVpa: mdt.payerVpa, mode: 'upi' as const, existing: true } } : {}),
       });
       nav.navigate(both ? 'Esign' : 'Mandate');

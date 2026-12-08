@@ -20,6 +20,7 @@
  */
 import { delay, rid } from './mock';
 import type { EkycResponse, FaceCaptureResult, Result } from './types';
+import { demoCustomerFor, demoSession } from '../config/demoDealers';
 
 /** Stub for Face RD capture intent. */
 export async function captureFaceViaRdIntent(txnId: string): Promise<Result<FaceCaptureResult>> {
@@ -31,9 +32,13 @@ export async function captureFaceViaRdIntent(txnId: string): Promise<Result<Face
 export async function performEkyc25(pid: FaceCaptureResult, consent: boolean): Promise<Result<EkycResponse>> {
   await delay(1200);
   if (!consent) return { ok: false, code: 'NO_CONSENT', message: 'Customer consent is required for Aadhaar e-KYC.' };
+  // v1.5.8-demo: the Honda demo dealer's customer is Elisha, Bengaluru (the Elisha video); else the mock customer.
+  const demo = demoCustomerFor(demoSession.dealer);
   return {
     ok: true,
-    data: { txn: rid('UKC'), uidToken: rid('UIDT', 16), name: 'Rahul Sharma', dob: '14-08-1991', gender: 'M', addressLine: 'Andheri East, Mumbai 400069' },
+    data: demo
+      ? { txn: rid('UKC'), uidToken: rid('UIDT', 16), name: demo.name, dob: '14-08-1996', gender: 'F', addressLine: demo.addressLine }
+      : { txn: rid('UKC'), uidToken: rid('UIDT', 16), name: 'Rahul Sharma', dob: '14-08-1991', gender: 'M', addressLine: 'Andheri East, Mumbai 400069' },
   };
 }
 

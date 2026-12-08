@@ -16,7 +16,7 @@ import {
   queryIsPrimary, SHORT_PAY_MIN, shortPayLine, shortPaysIn, statementInvoicesFor, statementLine, statementSummary,
 } from '../payoutStatement';
 
-const L1 = '9800001111', L2 = '9800002222', L3 = '9800003333', HERO = '9800004444';
+const L1 = '9800001111', L2 = '9800002222', L3 = '9800003333', HERO = '9800004567';
 const stmt = (m: string) => statementInvoicesFor(m, mockDealerProfile(m).profile);
 const NOV = presetRange('thisMonth');
 const OCT = presetRange('lastMonth');

@@ -204,11 +204,14 @@ export const lineKey = (invoice: string, lan: string) => `${invoice}#${lan}`;
 
 /* ---------------- Mock data per login ---------------- */
 
-export type StatementKey = '1111' | '2222' | '3333' | 'default';
-/** Demo login → statement. Commission is for every dealer (new-TW-only Hero included). */
-export function statementKeyFor(mobile: string | null | undefined): StatementKey {
+export type StatementKey = '1111' | '2222' | '3333' | '4444' | 'default';
+/**
+ * Demo login → statement. Commission is for every dealer (new-TW-only Hero included). v1.5.8-demo: 4444 is the Honda
+ * demo dealer's statement in the demo build only (flag off: 4444 is the default dealer, as before).
+ */
+export function statementKeyFor(mobile: string | null | undefined, demo: boolean = DEMO_MODE): StatementKey {
   const m = mobile ?? '';
-  return m.endsWith('1111') ? '1111' : m.endsWith('2222') ? '2222' : m.endsWith('3333') ? '3333' : 'default';
+  return m.endsWith('1111') ? '1111' : m.endsWith('2222') ? '2222' : m.endsWith('3333') ? '3333' : demo && m.endsWith('4444') ? '4444' : 'default';
 }
 
 type Row = { lan: string; customer: string; vehicle: string; product: ProductId; loan: number; ratePct: number; gross: number; ded?: [string, number][]; paid?: number; reason?: string };
@@ -257,6 +260,19 @@ const EXPLICIT: Record<StatementKey, Inv[]> = {
       cv('CV-30190', 'Deepak Yadav', 'Tata Intra V30', 820000, 4920, { ded: [['Clawback (early foreclosure)', 1230]] }),
       cv('CV-30193', 'Anil Thorat', 'Tata Ace Gold', 600000, 3600)] },
     { id: 'INV/26-27/1158', date: [9, 8], status: 'Claimed', rows: [cv('CV-30170', 'Mohan Kale', 'Tata Yodha 2.0', 940000, 5640)] },
+  ],
+  // v1.5.8-demo: Demo Honda Dealer, Bengaluru (Honda two-wheelers only). TW-284392 is Elisha's Activa 6G (the Elisha video).
+  '4444': [
+    { id: 'INV/26-27/1201', date: [10, 21], status: 'Not claimed', rows: [
+      tw('TW-284392', 'Elisha', 'Honda Activa 6G', 88000, 1320), tw('TW-284395', 'Kavya Reddy', 'Honda Shine 125', 82000, 1230),
+      tw('TW-284398', 'Arjun Gowda', 'Honda Dio', 72000, 1080)] },
+    { id: 'INV/26-27/1193', date: [10, 12], status: 'Paid', utr: 'IDFBR81726289005193', paidOn: [10, 20], rows: [
+      tw('TW-284361', 'Lakshmi Iyer', 'Honda SP 125', 90000, 1350), tw('TW-284364', 'Rohan Shetty', 'Honda Activa 125', 92000, 1380),
+      tw('TW-284367', 'Divya Rao', 'Honda Activa 6G', 86000, 1290)] },
+    { id: 'INV/26-27/1180', date: [9, 25], status: 'Paid', utr: 'IDFBR81726289005180', paidOn: [10, 1], rows: [
+      tw('TW-284330', 'Karthik Nair', 'Honda Unicorn', 110000, 1650, { paid: 1610, reason: 'TDS rounding' }),
+      tw('TW-284333', 'Ananya Hegde', 'Honda Dio', 70000, 1050)] },
+    { id: 'INV/26-27/1166', date: [9, 11], status: 'Claimed', rows: [tw('TW-284310', 'Suresh Kumar', 'Honda Shine 125', 80000, 1200)] },
   ],
   default: [
     { id: 'INV/26-27/1199', date: [10, 21], status: 'Not claimed', rows: [
@@ -313,7 +329,7 @@ function olderInvoices(profile: DealerProfile | null | undefined, today: Date): 
  * The seed for Payouts, the Home Payouts card, the Advance payout limit and the commission alerts.
  */
 export function statementInvoicesFor(mobile: string | null | undefined, profile: DealerProfile | null | undefined, today: Date = TODAY, demo: boolean = DEMO_MODE): Invoice[] {
-  const explicit = EXPLICIT[statementKeyFor(mobile)].map((i) => build(i, today));
+  const explicit = EXPLICIT[statementKeyFor(mobile, demo)].map((i) => build(i, today));
   const all = [...explicit, ...olderInvoices(profile, today)].sort((a, b) => b.date.getTime() - a.date.getTime());
   return demo ? onlyDealerProducts(all, profile) : all;
 }

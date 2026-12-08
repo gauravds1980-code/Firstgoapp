@@ -15,6 +15,7 @@
 import { Condition, PRODUCTS, ProductId } from '../config/products';
 import { delay, rid } from './mock';
 import type { ConsentOtpSession, PreQualifiedOffer, Result } from './types';
+import { demoCustomerFor, demoSession } from '../config/demoDealers';
 
 const OFFER_AMOUNT: Record<ProductId, Record<Condition, number>> = {
   twoWheeler: { new: 150000, used: 100000 },
@@ -36,7 +37,8 @@ function waiversFor(mobile: string): PreQualifiedOffer['waivers'] {
 export function mockOffer(product: ProductId, mobile = '9912345677', condition: Condition = 'new'): PreQualifiedOffer {
   return {
     offerId: rid('OFR', 8),
-    customerName: 'Rahul Sharma',
+    // v1.5.8-demo: the Honda demo dealer's journey customer is Elisha (the Elisha video); else the mock customer.
+    customerName: demoCustomerFor(demoSession.dealer)?.name ?? 'Rahul Sharma',
     registeredMobile: mobile,
     loanApplicationNumber: '90039765432',
     product,

@@ -13,7 +13,7 @@ import {
 } from '../creatives';
 
 const TODAY = '2026-11-28';
-const L1 = '9800001111', L2 = '9800002222', L3 = '9800003333', HERO = '9800004444';
+const L1 = '9800001111', L2 = '9800002222', L3 = '9800003333', HERO = '9800004567';
 const M = (id: string) => modelById(id) as VehicleModel;
 const TW = schemeById('TW-STD')!, FEST = schemeById('TW-FEST')!, CAR = schemeById('CAR-STD')!;
 

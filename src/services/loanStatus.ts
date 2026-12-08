@@ -66,7 +66,7 @@ interface AppSeed {
   step: AppStep; applied: When; approved?: When; disbursed?: When; credited?: number;
 }
 
-export type StatusKey = '1111' | '2222' | '3333' | 'default';
+export type StatusKey = '1111' | '2222' | '3333' | '4444' | 'default';
 const APP_SEEDS: Record<StatusKey, AppSeed[]> = {
   // Shree Auto Mall: two new-TW approvals today (Priya, Sneha) + Ramesh Kale (clarify pair for "Ramesh").
   '1111': [
@@ -82,6 +82,14 @@ const APP_SEEDS: Record<StatusKey, AppSeed[]> = {
   '3333': [
     { customer: 'Prakash Shinde', mobile: '9822013341', lan: 'CV-30230', product: 'cv', vehicle: 'Tata Intra V30', amount: 690000, step: 'kyc', applied: [0, 10, 48] },
   ],
+  // v1.5.8-demo: Demo Honda Dealer, Bengaluru (Honda new TW only). Elisha's Activa 6G is the disbursed demo case
+  // (credited; the Elisha delivery video); two Honda approvals today and one KYC pending.
+  '4444': [
+    { customer: 'Kavya Reddy', mobile: '9845044401', lan: 'TW-284401', product: 'twoWheeler', vehicle: 'Honda Shine 125', amount: 82000, step: 'esign', applied: [0, 9, 40], approved: [0, 9, 55] },
+    { customer: 'Arjun Gowda', mobile: '9845044402', lan: 'TW-284412', product: 'twoWheeler', vehicle: 'Honda Dio', amount: 72000, step: 'mandate', applied: [0, 10, 12], approved: [0, 10, 26] },
+    { customer: 'Lakshmi Iyer', mobile: '9845044403', lan: 'TW-284420', product: 'twoWheeler', vehicle: 'Honda SP 125', amount: 90000, step: 'kyc', applied: [0, 11, 2] },
+    { customer: 'Elisha', mobile: '9845044404', lan: 'TW-284392', product: 'twoWheeler', vehicle: 'Honda Activa 6G', amount: 88000, step: 'credited', applied: [4, 11, 0], approved: [4, 11, 18], disbursed: [4, 15, 30], credited: 86200 },
+  ],
   // ABC Motors (Hero, new TW only — Money in flight hidden): every file lives here.
   default: [
     { customer: 'Rakesh More', mobile: '9822014401', lan: 'TW-185021', product: 'twoWheeler', vehicle: 'Hero Splendor+', amount: 74000, step: 'esign', applied: [0, 9, 35], approved: [0, 9, 48] },
@@ -91,9 +99,10 @@ const APP_SEEDS: Record<StatusKey, AppSeed[]> = {
   ],
 };
 
-export function statusKeyFor(mobile: string | null | undefined): StatusKey {
+/** v1.5.8-demo: 4444 is the Honda demo dealer in the demo build only (flag off: the default dealer, as before). */
+export function statusKeyFor(mobile: string | null | undefined, demo: boolean = DEMO_MODE): StatusKey {
   const m = mobile ?? '';
-  return m.endsWith('1111') ? '1111' : m.endsWith('2222') ? '2222' : m.endsWith('3333') ? '3333' : 'default';
+  return m.endsWith('1111') ? '1111' : m.endsWith('2222') ? '2222' : m.endsWith('3333') ? '3333' : demo && m.endsWith('4444') ? '4444' : 'default';
 }
 
 const at = ([d, h, m]: When, today: Date = TODAY) => new Date(today.getFullYear(), today.getMonth(), today.getDate() - d, h, m);
@@ -188,7 +197,7 @@ export function statusFilesFor(mobile: string | null | undefined, profile: Deale
   // v1.5.7-demo: a one-product (new only) demo dealer is never told about another segment's file (e.g. a used car).
   // The full-app mock dealers' Money-in-flight files are all inside their segments, so this filter changes nothing there.
   const mif = isMoneyInFlightEnabled(profile) ? visibleFiles(mifFilesFor(mobile, profile), now).map(fromMif).filter((f) => !demo || segs.includes(f.segment)) : [];
-  const apps = APP_SEEDS[statusKeyFor(mobile)].map(buildApp).filter((f) => segs.includes(f.segment));
+  const apps = APP_SEEDS[statusKeyFor(mobile, demo)].map(buildApp).filter((f) => segs.includes(f.segment));
   return [...mif, ...apps];
 }
 

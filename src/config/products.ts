@@ -119,6 +119,25 @@ export const DEMO_CATALOGUE_EXTRAS: Record<ProductId, Asset[]> = {
   ],
   cv: [],
 };
+/**
+ * v1.5.8-demo: the Honda demo dealer's shelf (Honda two-wheelers only). Used only when the demo dealer's OEM is Honda
+ * (no other dealer has OEM Honda), so the multi-brand two-wheeler dealer (1111) keeps its v1.5.4 shelf unchanged.
+ * The first model is the journey default: Activa 6G ₹98,000 → loan ₹88,200 → EMI ≈ ₹4,340 / 24 m, under the UPI cap.
+ * EXAMPLE on-road prices for the prototype only.
+ */
+export const DEMO_OEM_CATALOGUE: Readonly<Record<string, { product: ProductId; assets: Asset[] }>> = {
+  Honda: { product: 'twoWheeler', assets: [
+    { id: 'honda-activa', brand: 'Honda', model: 'Activa 6G', variant: 'DLX', onRoadPrice: 98000 },
+    { id: 'honda-activa-125', brand: 'Honda', model: 'Activa 125', variant: 'H-Smart', onRoadPrice: 108000 },
+    { id: 'honda-dio', brand: 'Honda', model: 'Dio', variant: 'STD', onRoadPrice: 86000 },
+    { id: 'honda-shine-100', brand: 'Honda', model: 'Shine 100', variant: 'OBD2B', onRoadPrice: 78000 },
+    { id: 'honda-shine', brand: 'Honda', model: 'Shine 125', variant: 'Disc', onRoadPrice: 96000 },
+    { id: 'honda-sp125', brand: 'Honda', model: 'SP 125', variant: 'Disc', onRoadPrice: 105000 },
+    { id: 'honda-unicorn', brand: 'Honda', model: 'Unicorn', variant: 'Standard', onRoadPrice: 128000 },
+    { id: 'honda-hornet', brand: 'Honda', model: 'Hornet 2.0', variant: 'Standard', onRoadPrice: 168000 },
+  ] },
+};
+
 /** Demo shelf: the product's catalogue, with each demo extra placed after the last model of its brand. */
 export function demoCatalogue(product: ProductId): Asset[] {
   const out = [...PRODUCTS[product].catalogue];
@@ -171,7 +190,9 @@ export function termsFor(product: ProductId, condition: Condition = 'new'): { lt
  * all brands for multi-brand dealers. Used vehicles are the same models at a used valuation.
  */
 export function catalogueFor(product: ProductId, condition: Condition, oem?: string, demo: boolean = DEMO_MODE): Asset[] {
-  const all = demo ? demoCatalogue(product) : PRODUCTS[product].catalogue;
+  // v1.5.8-demo: an OEM with its own demo shelf (Honda) gets exactly that shelf for its product.
+  const oemShelf = demo && oem ? DEMO_OEM_CATALOGUE[oem] : undefined;
+  const all = oemShelf && oemShelf.product === product ? oemShelf.assets : demo ? demoCatalogue(product) : PRODUCTS[product].catalogue;
   const base = all.filter((a) => !oem || a.brand === oem);
   const list = base.length ? base : all;
   if (condition === 'new') return list;
