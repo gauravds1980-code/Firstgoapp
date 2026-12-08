@@ -20,6 +20,7 @@ import { haptic } from '../utils/haptics';
 import { useVoiceDraft, voiceDraft } from '../voice/voiceDraft';
 import { useVoiceStep } from '../voice/useAutoAdvance';
 import { voiceSay } from '../voice/voiceAsk';
+import { DEMO_HIDE_CREATIVES } from '../config/demo';
 
 /** Template props for a loan's delivery creative (the same props make the video, banner and poster). */
 export function creativePropsFor(s: DeliveryState, loanId: string, nameLevel: NameLevel, slots: DeliverySlots): CreativeProps | null {
@@ -87,7 +88,7 @@ export default function DeliveryCreativeScreen() {
     const r = startCreative(session, { loanId, format, nameLevel, slots });
     if (!r.gate.ok) { haptic.error(); return; }
     haptic.success();
-    if (nav.canGoBack()) nav.goBack(); else nav.navigate('MyCreatives');
+    if (nav.canGoBack()) nav.goBack(); else if (DEMO_HIDE_CREATIVES) nav.navigate('Home'); else nav.navigate('MyCreatives');
   };
   const label = format === 'video' ? 'Make video' : 'Make banner';
   useVoiceStep(focused ? { route: 'DeliveryCreative', cta: { id: 'make', label, destructive: false, enabled: gate.ok, hint: gate.ok ? undefined : GATE_MESSAGE[gate.reason], press: make } } : null);

@@ -4,7 +4,8 @@ import { secureStorage } from '../utils/secureStorage';
 import { hydrateDealerStores } from './stores';
 import { DEFAULT_PHASE, FeatureFlags, Phase, featuresFor, USED_VEHICLES_ENABLED } from '../config/phases';
 import { Asset, catalogueFor, Condition, PRODUCT_IDS, ProductId } from '../config/products';
-import { DealerProfile, enabledCategories, enabledConditions, mockDealerProfile } from '../services/dealer';
+import { DealerProfile, dealerMasterFor, enabledCategories, enabledConditions, mockDealerProfile } from '../services/dealer';
+import { demoDealerFor } from '../config/demoDealers';
 import { mockOffer } from '../services/offers';
 import type { DisbursalDocType, DisbursalResult, EkycResponse, MandateResponse, PreQualifiedOffer } from '../services/types';
 import { maxLoan, PRODUCTS_DEFAULT_TENURE } from '../utils/finance';
@@ -60,6 +61,9 @@ const oemOf = (p: DealerProfile | null | undefined) => (p && p.type !== 'multiBr
  * before v1.3.0 have no `facilityType` — backfill it (and keep `hasTaInf` in sync with it).
  */
 function withProfile(s: DealerSession): DealerSession {
+  // v1.5.7-demo: a demo dealer always signs in as its one-product master row (also a session saved by v1.5.6-demo,
+  // when 1111 was a two-wheeler + car dealer). No-op with the flag off.
+  if (demoDealerFor(s.mobile)) { const d = dealerMasterFor(s.mobile); return { ...s, dealerId: d.dealerId, name: d.name, profile: d.profile }; }
   if (!s.profile || !('hasTaInf' in s.profile)) return { ...s, profile: mockDealerProfile(s.mobile).profile };
   let profile: DealerProfile = s.profile;
   // v1.4.6: sessions saved before Money in flight have no dealer segments.

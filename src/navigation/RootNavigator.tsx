@@ -58,6 +58,7 @@ import ComingSoonScreen from '../screens/ComingSoonScreen';
 import { navRef } from './navRef';
 import { FEATURES } from '../config/phases';
 import { DEMO_MODE, demoGuardAction, isDemoHiddenRoute } from '../config/demo';
+import { demoSession } from '../config/demoDealers';
 import { FeatureOff } from '../components/FeatureOff';
 import { ZippyBubble } from '../components/assistant/ZippyBubble';
 import { VoiceHost } from '../voice/VoiceHost';
@@ -191,6 +192,8 @@ export default function RootNavigator() {
   }, [session]);
   // v1.5.0 Feature 12: delivery-creative phrases act only when signed in.
   React.useEffect(() => { setDeliveryVoiceSource(() => !!session); }, [session]);
+  // v1.5.7-demo: the signed-in demo dealer's one product, for the voice product guard (null with the flag off).
+  React.useEffect(() => { demoSession.set(session?.mobile); }, [session]);
   const sync = () => { setRoute(navRef.getCurrentRoute()?.name); onNavState(navRef.getRootState()); };
   if (!sessionRestored) {
     return <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.bg }}><ActivityIndicator color={colors.primary} /></View>;

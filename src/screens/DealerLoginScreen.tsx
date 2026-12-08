@@ -11,6 +11,11 @@ import { reportValidationError } from '../tutorial/tutorialStore';
 import { SHOW_DEV_UI } from '../config/devFlags';
 import { useAutoAdvance, useVoiceStep } from '../voice/useAutoAdvance';
 import { useVoiceDraft, voiceDraft } from '../voice/voiceDraft';
+import { DEMO_MODE } from '../config/phases';
+import { DEMO_DEALERS, demoDealerFor, type DemoDealer } from '../config/demoDealers';
+import { PRODUCTS } from '../config/products';
+import { PressableScale } from '../components/ui';
+import { radius, touch } from '../theme/tokens';
 
 export default function DealerLoginScreen() {
   const nav = useNavigation();
@@ -56,19 +61,55 @@ export default function DealerLoginScreen() {
       </>}>
       <Field
         label="Dealer mobile" prefix="+91" placeholder="10-digit registered mobile" keyboardType="number-pad" inputMode="numeric" maxLength={10}
-        textContentType="telephoneNumber" autoComplete="tel" autoFocus
+        textContentType="telephoneNumber" autoComplete="tel" autoFocus={!DEMO_MODE}
         value={mobile} onChangeText={(t) => { const d = t.replace(/\D/g, ''); setMobile(d); setErr(null); autoSend.typed(DEALER_MOBILE_REGEX.test(d)); }} onSubmitEditing={tap}
         error={fieldErr} hint="We'll send a 6-digit OTP to this number."
         right={valid ? <Icon name="check-circle" size={22} color={colors.successBright} style={{ marginRight: space.md }} /> : undefined}
       />
       {err && <Banner tone="danger" title="Couldn't send OTP" body={err} />}
+      {/* v1.5.7-demo: one tap fills a demo dealer's number (one product each); Get OTP then sends as usual. */}
+      {DEMO_MODE && (
+        <DemoDealerPicker selected={demoDealerFor(mobile)?.key} onPick={(d) => { setMobile(d.mobile); setErr(null); setTouched(false); autoSend.typed(true); }} />
+      )}
       <View style={{ flexDirection: 'row', gap: space.sm, alignItems: 'flex-start' }}>
         <Icon name="shield-lock-outline" size={20} color={colors.primary} />
         <Text variant="caption" color={colors.textSecondary} style={{ flex: 1 }}>
           For authorised dealer staff only. Your login is separate from your customers' details — never use a customer's number here.
         </Text>
       </View>
-      {SHOW_DEV_UI && <Text variant="caption" color={colors.textMuted}>Demo: OTP 123456 · any other number Hero, TA · ends 1111 multi-brand, TA · 2222 Maruti sub-dealer, no TA/INF (apply) · 3333 Tata CV dealer, INF · 0000 not a dealer · 9999 network error</Text>}
+      {SHOW_DEV_UI && !DEMO_MODE && <Text variant="caption" color={colors.textMuted}>Demo: OTP 123456 · any other number Hero, TA · ends 1111 multi-brand, TA · 2222 Maruti sub-dealer, no TA/INF (apply) · 3333 Tata CV dealer, INF · 0000 not a dealer · 9999 network error</Text>}
     </AuthScaffold>
+  );
+}
+
+/**
+ * Demo build only: the three demo dealers as one row of tiles (product icon, product, dealership). Tapping one fills
+ * that dealer's registered mobile; the normal OTP step then signs in as that dealer. Log out (More) to switch.
+ */
+function DemoDealerPicker({ selected, onPick }: { selected?: string; onPick: (d: DemoDealer) => void }) {
+  return (
+    <View style={{ gap: space.xs }}>
+      <View style={{ flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between' }}>
+        <Text variant="label" color={colors.textSecondary}>DEMO DEALERS</Text>
+        <Text variant="caption" color={colors.textMuted}>One product each · OTP 123456</Text>
+      </View>
+      <View style={{ flexDirection: 'row', gap: space.xs }} accessibilityRole="radiogroup" accessibilityLabel="Demo dealer">
+        {DEMO_DEALERS.map((d) => {
+          const on = selected === d.key;
+          return (
+            <PressableScale key={d.key} onPress={() => onPick(d)} accessibilityRole="radio" accessibilityState={{ selected: on }}
+              accessibilityLabel={`${d.chip}: ${d.name}, ${d.branch}. New ${d.productNoun} loans only`}
+              style={{ flex: 1, minHeight: touch.min * 2, borderRadius: radius.lg, borderWidth: on ? 2 : 1, borderColor: on ? colors.primary : colors.border,
+                backgroundColor: on ? colors.primaryTint : colors.surface, paddingHorizontal: space.xs, paddingVertical: space.sm, alignItems: 'center', gap: 4 }}>
+              <View style={{ width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center', backgroundColor: on ? colors.primary : colors.primarySoft }}>
+                <Icon name={PRODUCTS[d.product].icon} size={20} color={on ? colors.onPrimary : colors.primary} />
+              </View>
+              <Text variant="label" color={on ? colors.primary : colors.text} numberOfLines={1} style={{ textAlign: 'center' }}>{d.chip.replace(' dealer', '')}</Text>
+              <Text variant="caption" color={colors.textSecondary} numberOfLines={3} style={{ textAlign: 'center' }}>{d.name}</Text>
+            </PressableScale>
+          );
+        })}
+      </View>
+    </View>
   );
 }

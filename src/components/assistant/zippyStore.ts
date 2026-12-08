@@ -3,6 +3,7 @@ import { Platform } from 'react-native';
 import { useRoute } from '@react-navigation/native';
 import { secureStorage } from '../../utils/secureStorage';
 import { routeDockDecision } from './zippyDockDefault';
+import { DEMO_NO_PROACTIVE_ZIPPY, routeMood } from '../../config/demo';
 
 /**
  * Tiny shared store for Zippy (no provider needed): dock state shared by the floating overlay
@@ -32,6 +33,11 @@ type Measurer = (cb: (r: WindowRect | null) => void) => void;
  * `firstgo.zippy.float` / `firstgo.zippy.docked` said): 'docked' | 'floating'; missing = floating.
  */
 export const DOCK_STORAGE_KEY = 'firstgo.zippy.dock.v129';
+/**
+ * v1.5.7-demo: Zippy rests docked in the header (a quiet face; tap it, or the mic, to ask) until the dealer floats it.
+ * Full app: floating by default, as since v1.2.9. A stored choice always wins.
+ */
+const DEFAULT_DOCK_PREF: DockPref = DEMO_NO_PROACTIVE_ZIPPY ? 'docked' : 'floating';
 export type DockPref = 'docked' | 'floating';
 
 /**
@@ -85,8 +91,8 @@ export const zippyDock = {
     const forced = webForcedPhase();
     if (forced) { routeDock.forced = true; routeDock.globalPref = forced; emit({ phase: forced }); return; }
     secureStorage.get(DOCK_STORAGE_KEY)
-      .then((v) => { routeDock.globalPref = v === 'docked' ? 'docked' : 'floating'; if (snap.phase === 'hydrating') emit({ phase: routeDock.globalPref }); })
-      .catch(() => { if (snap.phase === 'hydrating') emit({ phase: 'floating' }); });
+      .then((v) => { routeDock.globalPref = v === 'docked' || v === 'floating' ? v : DEFAULT_DOCK_PREF; if (snap.phase === 'hydrating') emit({ phase: routeDock.globalPref }); })
+      .catch(() => { if (snap.phase === 'hydrating') emit({ phase: DEFAULT_DOCK_PREF }); });
   },
   /** The dealer chose docked / floating (drag, long-press, sheet menu): the global preference. */
   persist(docked: boolean) {
@@ -161,7 +167,9 @@ const moodOverrides = new Map<string, ZippyMood>();
 
 export function moodForRoute(route?: string): ZippyMood {
   if (!route) return 'idle';
-  return moodOverrides.get(route) ?? ROUTE_MOOD[route] ?? 'idle';
+  // v1.5.7-demo: no route-level celebration (Disbursal's cheer hops and sparkles on a loop); in-screen moods
+  // (e.g. 'thinking' while a check runs) still show, as they answer what the dealer just did.
+  return moodOverrides.get(route) ?? routeMood(ROUTE_MOOD[route]) ?? 'idle';
 }
 
 /** Current mood for a route; re-renders when any screen changes its override. */

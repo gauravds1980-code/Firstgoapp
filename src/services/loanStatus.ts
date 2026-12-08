@@ -20,6 +20,7 @@
 import type { ProductId } from '../config/products';
 import { MONTHS, TODAY, type Invoice } from './business';
 import type { DealerProfile } from './dealer';
+import { DEMO_MODE } from '../config/phases';
 import {
   BLOCKERS, isMoneyInFlightEnabled, mifFilesFor, MIF_NOW, segmentsOf, spokenAmount, STAGE_LABEL, visibleFiles,
   type DealerSegment, type MifFile,
@@ -181,10 +182,12 @@ export function fromMif(f: MifFile): StatusFile {
 }
 
 /** Every file a status question may name, for the signed-in dealer (Money-in-flight files first). */
-export function statusFilesFor(mobile: string | null | undefined, profile: DealerProfile | null | undefined, now: Date = MIF_NOW): StatusFile[] {
+export function statusFilesFor(mobile: string | null | undefined, profile: DealerProfile | null | undefined, now: Date = MIF_NOW, demo: boolean = DEMO_MODE): StatusFile[] {
   if (!profile) return [];
-  const mif = isMoneyInFlightEnabled(profile) ? visibleFiles(mifFilesFor(mobile, profile), now).map(fromMif) : [];
   const segs = segmentsOf(profile);
+  // v1.5.7-demo: a one-product (new only) demo dealer is never told about another segment's file (e.g. a used car).
+  // The full-app mock dealers' Money-in-flight files are all inside their segments, so this filter changes nothing there.
+  const mif = isMoneyInFlightEnabled(profile) ? visibleFiles(mifFilesFor(mobile, profile), now).map(fromMif).filter((f) => !demo || segs.includes(f.segment)) : [];
   const apps = APP_SEEDS[statusKeyFor(mobile)].map(buildApp).filter((f) => segs.includes(f.segment));
   return [...mif, ...apps];
 }

@@ -1,4 +1,5 @@
 import { FEATURES } from '../config/phases';
+import { DEMO_HIDE_CREATIVES } from '../config/demo';
 import React, { useEffect, useMemo, useState } from 'react';
 import { View } from 'react-native';
 import { Sheet } from '../components/Sheet';
@@ -14,7 +15,7 @@ import { setIgState, useCreativeDealer } from '../state/creativesStore';
 import { creativeById, nowIso, updateDelivery, useDelivery } from '../state/deliveryStore';
 import {
   actOnCreative, BLOCKED_LABEL, checkGate, consentActive, creativeTitle, displayName, filterCreatives, findCreativeForName, fmtStamp,
-  GATE_MESSAGE, instagramCaption, oemFor, paperAvailability, PAPER_SIZES, STATUS_LABEL,
+  fileCategory, GATE_MESSAGE, instagramCaption, oemFor, paperAvailability, PAPER_SIZES, STATUS_LABEL,
   TEMPLATE, voiceOver, withPostingAck, type DeliveryCreative, type LedgerAction, type NameLevel,
 } from '../services/deliveryCreatives';
 import { deliveryAsCreative } from '../services/deliveryLibrary';
@@ -82,7 +83,7 @@ export function DeliveryPlayer() {
   const props = useMemo(() => (c ? creativePropsFor(state, c.loanId, c.nameLevel, c.slots) : null), [state, c]);
   const oem = f ? oemFor(f.vehicle, state.dealer) : null;
   const name = f && c ? displayName(f.applicant, c.nameLevel) : null;
-  const cap = f && oem ? instagramCaption({ name, vehicle: f.vehicle, dealer: state.dealer, oem }) : null;
+  const cap = f && oem ? instagramCaption({ name, vehicle: f.vehicle, dealer: state.dealer, oem, category: fileCategory(f) }) : null;
   const asLibrary = useMemo(() => (c ? deliveryAsCreative(state, c) : null), [state, c]);
 
   // The gate for Post / Share / Download, ignoring the one-time posting tick (it is asked inside the sheet).
@@ -136,11 +137,14 @@ export function DeliveryPlayer() {
   const playable = !!c && c.status !== 'blocked' && !!props;
   useVoiceStep(focused && playable && c!.format !== 'print' ? { route: 'VideoPlayer', cta: { id: 'post', label: 'Post to Instagram', destructive: false, enabled: !blockedReason, hint: blockedReason, press: openPost } } : null);
 
-  const back = () => { if (nav.canGoBack()) nav.goBack(); else nav.navigate('MyCreatives'); };
+  // v1.5.7-demo: My creatives is hidden in the demo, so "back to the list" goes Home there (full app: My creatives).
+  const listLabel = DEMO_HIDE_CREATIVES ? 'Back to Home' : FEATURES.creatives ? 'Back to My creatives' : 'Back to Delivery videos';
+  const toList = () => (DEMO_HIDE_CREATIVES ? nav.navigate('Home') : nav.navigate('MyCreatives'));
+  const back = () => { if (nav.canGoBack()) nav.goBack(); else toList(); };
 
   if (!c) {
     return (
-      <JourneyScreen title="Player" assistant="creatives" footer={<Button label={FEATURES.creatives ? 'Back to My creatives' : 'Back to Delivery videos'} variant="secondary" onPress={() => nav.navigate('MyCreatives')} />}>
+      <JourneyScreen title="Player" assistant="creatives" footer={<Button label={listLabel} variant="secondary" onPress={toList} />}>
         <Banner tone="info" title="Nothing ready to play yet" body="A delivery video appears here once it is made from a delivery photo." />
       </JourneyScreen>
     );
@@ -151,7 +155,7 @@ export function DeliveryPlayer() {
       : reason === 'CONSENT_WITHDRAWN' ? 'The customer withdrew consent. The video, banner, poster files and the photo copy were deleted. Please remove any posts and any posters.'
       : GATE_MESSAGE[reason];
     return (
-      <JourneyScreen title={creativeTitle(state, c)} assistant="creatives" footer={<Button label={FEATURES.creatives ? 'Back to My creatives' : 'Back to Delivery videos'} variant="secondary" onPress={() => nav.navigate('MyCreatives')} />}>
+      <JourneyScreen title={creativeTitle(state, c)} assistant="creatives" footer={<Button label={listLabel} variant="secondary" onPress={toList} />}>
         <Banner tone="warning" title={BLOCKED_LABEL[reason]} body={body} />
       </JourneyScreen>
     );

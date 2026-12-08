@@ -52,7 +52,7 @@ export default function DisbursalScreen() {
   // v1.5.0 Feature 12: the delivery creative's state for this loan. The journey is never held up by it.
   const delivery = useDelivery(session);
   const loanId = journey.offer.loanApplicationNumber;
-  // v1.5.6-demo: no delivery-video card or CTA; the screen ends with the summary + Start next loan.
+  // v1.5.6-demo hid the delivery-video card and CTA; v1.5.7-demo shows them again (DEMO_SHOWN 'delivery').
   const dv = DEMO_HIDE_DELIVERY ? null : disbursalCard(delivery, loanId);
   // hero-template-153: consent on and no video yet → lead the dealer into the video step (photo first if none on file).
   const makeVideo = dv?.action ? () => (dv.action === 'photo' ? nav.navigate('DeliveryPhoto', { loanId }) : nav.navigate('DeliveryCreative', { loanId })) : undefined;
@@ -62,8 +62,10 @@ export default function DisbursalScreen() {
       makeVideo ? (
         <View style={{ gap: space.xs }}>
           <Button label="Make delivery video" icon="movie-open-play" onPress={makeVideo} />
-          <Button label="Start next loan" icon="qrcode-scan" variant="secondary" onPress={() => nav.navigate('Home')} />
-          <Button label="View all applications" variant="ghost" onPress={() => nav.navigate('QuickList', { kind: 'loans' })} />
+          <Button label="Start next loan" icon={DEMO_HIDE_SCAN_QR ? 'plus' : 'qrcode-scan'} variant="secondary" onPress={() => nav.navigate('Home')} />
+          {DEMO_HIDE_QUICK_LIST
+            ? <Button label="View cases done" variant="ghost" onPress={() => nav.navigate('Cases')} />
+            : <Button label="View all applications" variant="ghost" onPress={() => nav.navigate('QuickList', { kind: 'loans' })} />}
         </View>
       ) : (
         <View style={{ gap: space.xs }}>

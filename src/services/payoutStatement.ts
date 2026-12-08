@@ -20,7 +20,8 @@
  */
 import type { ProductId } from '../config/products';
 import { casesFor, invoicesFor, MONTHS, TODAY, type Invoice, type InvoiceStatus, type PayoutDeduction, type PayoutLine } from './business';
-import type { DealerProfile } from './dealer';
+import { enabledCategories, type DealerProfile } from './dealer';
+import { DEMO_MODE } from '../config/phases';
 import { inRange, periodSpoken, periodTitle, presetRange, type DateRange } from './period';
 import { spokenAmount } from './moneyInFlight';
 import { inr } from '../utils/finance';
@@ -311,9 +312,24 @@ function olderInvoices(profile: DealerProfile | null | undefined, today: Date): 
  * The dealer's statement invoices, newest first: explicit November / October for the login, then generated history.
  * The seed for Payouts, the Home Payouts card, the Advance payout limit and the commission alerts.
  */
-export function statementInvoicesFor(mobile: string | null | undefined, profile: DealerProfile | null | undefined, today: Date = TODAY): Invoice[] {
+export function statementInvoicesFor(mobile: string | null | undefined, profile: DealerProfile | null | undefined, today: Date = TODAY, demo: boolean = DEMO_MODE): Invoice[] {
   const explicit = EXPLICIT[statementKeyFor(mobile)].map((i) => build(i, today));
-  return [...explicit, ...olderInvoices(profile, today)].sort((a, b) => b.date.getTime() - a.date.getTime());
+  const all = [...explicit, ...olderInvoices(profile, today)].sort((a, b) => b.date.getTime() - a.date.getTime());
+  return demo ? onlyDealerProducts(all, profile) : all;
+}
+
+/**
+ * v1.5.7-demo: a one-product demo dealer's statement holds only that product's lines (an invoice left with none is
+ * dropped). The full-app mock dealers' statements already hold only their own products, so this changes nothing there.
+ */
+function onlyDealerProducts(invoices: Invoice[], profile: DealerProfile | null | undefined): Invoice[] {
+  if (!profile) return invoices;
+  const cats = enabledCategories(profile);
+  return invoices.flatMap((inv) => {
+    if (inv.lines.every((l) => !l.product || cats.includes(l.product))) return [inv];
+    const lines = inv.lines.filter((l) => !l.product || cats.includes(l.product));
+    return lines.length ? [{ ...inv, lines, amount: lines.reduce((t, l) => t + l.payout, 0) }] : [];
+  });
 }
 
 /** Find a line (invoice + LAN) in the statement. */

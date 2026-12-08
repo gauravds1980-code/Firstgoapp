@@ -1,5 +1,6 @@
 import { FEATURES } from '../config/phases';
-import { DEMO_HIDE_ALERTS, DEMO_HIDE_BRANDING, DEMO_HIDE_COMING_SOON, DEMO_HIDE_CONNECTED_ACCOUNTS, DEMO_HIDE_DELIVERY, DEMO_HIDE_DEV_PHASE, DEMO_HIDE_HELP, DEMO_HIDE_SUPPORT } from '../config/demo';
+import { DEMO_MODE } from '../config/phases';
+import { DEMO_HIDE_ALERTS, DEMO_HIDE_BRANDING, DEMO_HIDE_COMING_SOON, DEMO_HIDE_CONNECTED_ACCOUNTS, DEMO_HIDE_CREATIVES, DEMO_HIDE_DELIVERY, DEMO_HIDE_DEV_PHASE, DEMO_HIDE_HELP, DEMO_HIDE_SUPPORT } from '../config/demo';
 import React, { useState } from 'react';
 import { logout } from '../services/auth';
 import { Switch, View } from 'react-native';
@@ -37,7 +38,7 @@ export default function ProfileScreen() {
     { icon: 'account-group-outline', label: 'Manage staff logins', go: () => nav.navigate('ComingSoon', { kind: 'staff' }), hide: DEMO_HIDE_COMING_SOON },
     { icon: 'bell-outline', label: 'Notification settings', go: () => nav.navigate('AlertSettings'), hide: DEMO_HIDE_ALERTS },
     // v1.5.0 Feature 4: creatives and the dealership branding used on them.
-    { icon: 'filmstrip-box-multiple', label: FEATURES.creatives ? 'My creatives' : 'Delivery videos', go: () => nav.navigate('MyCreatives'), hide: DEMO_HIDE_DELIVERY },
+    { icon: 'filmstrip-box-multiple', label: FEATURES.creatives ? 'My creatives' : 'Delivery videos', go: () => nav.navigate('MyCreatives'), hide: DEMO_HIDE_DELIVERY || DEMO_HIDE_CREATIVES },
     { icon: 'storefront-outline', label: 'Dealership branding', go: () => nav.navigate('DealerBranding'), hide: DEMO_HIDE_BRANDING },
     { icon: 'play-box-multiple-outline', label: 'Help & tutorials', go: () => nav.navigate('Help'), hide: DEMO_HIDE_HELP },
     { icon: 'lifebuoy', label: 'FAQs & support', go: () => nav.navigate('HelpSupport'), hide: DEMO_HIDE_SUPPORT },
@@ -66,7 +67,8 @@ export default function ProfileScreen() {
           <View style={{ gap: space.xs }}>
             <Text variant="caption" color={colors.textSecondary}>Products enabled</Text>
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.xs }} accessibilityLabel={`Products enabled: ${DEALER_PRODUCTS.filter((d) => profile.products.includes(d.key)).map((d) => d.label).join(', ')}`}>
-              {DEALER_PRODUCTS.map((d) => {
+              {/* v1.5.7-demo: one product per dealer, so only the enabled line is listed (no greyed-out lines). */}
+              {DEALER_PRODUCTS.filter((d) => !DEMO_MODE || profile.products.includes(d.key)).map((d) => {
                 const on = profile.products.includes(d.key);
                 return (
                   <View key={d.key} style={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: space.sm, minHeight: 36, borderRadius: radius.pill, borderWidth: 1, borderColor: on ? colors.successBright : colors.border, backgroundColor: on ? colors.successSoft : colors.surfaceMuted }}>

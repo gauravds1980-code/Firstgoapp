@@ -17,9 +17,9 @@ export { DEMO_MODE };
 
 /** Everything the demo hides. Each one is a feature of the full app that is not the loan journey or the 4 Home tiles. */
 export const DEMO_FEATURES = [
-  'taInf', // 5th Home tile: Trade Advance / Inventory Funding / Get working capital (+ TA voice)
-  'delivery', // Hero / delivery video flow (Make delivery video CTA, DeliveryPhoto / DeliveryCreative / player, nudges, consent)
-  'creatives', // My creatives, offer videos, creative cards on Home
+  'taInf', // 5th Home tile: Trade Advance / Inventory Funding / Get working capital (+ TA voice). v1.5.7: SHOWN
+  'delivery', // Hero / delivery video flow (Make delivery video CTA, DeliveryPhoto / DeliveryCreative / player, consent). v1.5.7: SHOWN
+  'creatives', // My creatives (incl. its Delivery videos list), offer videos, creative cards on Home
   'festive', // Festive videos
   'upgradeLeads', // Upgrade leads card / screen / voice
   'crossSell', // MVP 5 cross-sell placeholder
@@ -33,20 +33,30 @@ export const DEMO_FEATURES = [
   'scanQr', // Scan QR (FAB, links, voice) — the demo starts loans with Search by mobile
   'quickList', // Quick list / "View all" loan lists
   'connectedAccounts', // Instagram connect (posting creatives)
-  'homeExtras', // Home Loans preview + Payouts block (not one of the 4 tiles)
+  'homeExtras', // Home Loans preview + Payouts block (not one of the 4 tiles), pending-delivery-video card on Home
+  'proactiveZippy', // v1.5.7: Zippy speaks only when asked (no tips, nudges, idle / stuck prompts, celebration hops)
 ] as const;
 export type DemoFeature = (typeof DEMO_FEATURES)[number];
 
-/** Is `feature` hidden? Every demo feature is hidden while the demo flag is on; nothing is hidden when it is off. */
+/**
+ * v1.5.7-demo (Gaurav: "also enable insta feature" = the delivery video feature): features of the list above that the
+ * demo shows again. The delivery video flow (Make delivery video, DeliveryPhoto, DeliveryCreative, the player, the
+ * photo / video consent at the customer OTP and its Instagram publish sheet) is back; My creatives stays hidden.
+ * Gaurav (v1.5.7 addendum): TA / INF is ON again: the "Get working capital" 5th Home tile (a full-width card under the
+ * 2x2 grid), the TaInf screen with its forms (compare, apply, enhance, disburse, repay) and the TA voice intents.
+ */
+export const DEMO_SHOWN: readonly DemoFeature[] = ['delivery', 'taInf'];
+
+/** Is `feature` hidden? Every demo feature not in DEMO_SHOWN is hidden while the demo flag is on; nothing is hidden when it is off. */
 export function demoHidden(feature: DemoFeature, demo: boolean = DEMO_MODE): boolean {
-  return demo && (DEMO_FEATURES as readonly string[]).includes(feature);
+  return demo && (DEMO_FEATURES as readonly string[]).includes(feature) && !DEMO_SHOWN.includes(feature);
 }
 
 /** Routes that belong to a hidden feature (not registered in demo; the router guard sends them Home). */
 export const DEMO_ROUTE_FEATURE: Readonly<Record<string, DemoFeature>> = {
   TaInf: 'taInf',
-  DeliveryPhoto: 'delivery', DeliveryCreative: 'delivery', VideoPlayer: 'delivery', MyCreatives: 'delivery',
-  OfferVideo: 'creatives',
+  DeliveryPhoto: 'delivery', DeliveryCreative: 'delivery', VideoPlayer: 'delivery',
+  MyCreatives: 'creatives', OfferVideo: 'creatives',
   FestiveVideos: 'festive', FestiveCustomise: 'festive', FestivePlayer: 'festive',
   UpgradeLeads: 'upgradeLeads',
   ComingSoon: 'comingSoon',
@@ -58,7 +68,8 @@ export const DEMO_ROUTE_FEATURE: Readonly<Record<string, DemoFeature>> = {
   ScanQr: 'scanQr',
   QuickList: 'quickList',
 };
-export const DEMO_HIDDEN_ROUTES: readonly string[] = Object.keys(DEMO_ROUTE_FEATURE);
+/** Routes hidden in the demo build (a route of a DEMO_SHOWN feature is registered again). */
+export const DEMO_HIDDEN_ROUTES: readonly string[] = Object.keys(DEMO_ROUTE_FEATURE).filter((r) => demoHidden(DEMO_ROUTE_FEATURE[r]!, true));
 
 /** Route kept in the demo? (Auth, Home, Profile, Search by mobile, the journey screens and the 4 tile screens.) */
 export function isDemoHiddenRoute(route: string | undefined, demo: boolean = DEMO_MODE): boolean {
@@ -127,7 +138,8 @@ export function demoBlockedFeature(cmd: VoiceCmd, screen?: string, demo: boolean
   const byIntent = cmd.intent ? DEMO_INTENT_FEATURE[cmd.intent] : undefined;
   // RAISE_QUERY on Payouts is that screen's payout query (useVoiceCommand maps it before navigating): kept.
   if (cmd.intent && (KEPT_ON_SCREEN[cmd.intent] ?? []).includes(screen ?? '')) return null;
-  if (byIntent) return byIntent;
+  // v1.5.7: an intent of a shown feature (DELIVERY_CREATIVE) is blocked only when it opens a hidden route (My creatives).
+  if (byIntent && demoHidden(byIntent, demo)) return byIntent;
   const route = cmd.action?.type === 'navigate' ? cmd.action.route : undefined;
   return route && isDemoHiddenRoute(route, demo) ? DEMO_ROUTE_FEATURE[route]! : null;
 }
@@ -136,12 +148,13 @@ export const demoBlocksCommand = (cmd: VoiceCmd, screen?: string, demo: boolean 
 const isDocsDeliveryPhoto = (cmd: VoiceCmd, screen?: string) => screen === 'Docs' && cmd.action?.type === 'navigate' && cmd.action.filter === 'dv_shoot';
 
 /**
- * In the demo the Docs step's delivery photo is a plain document upload (no camera route): "photo lo" on Docs becomes
- * the catalogue's TAKE_DELIVERY_PHOTO (Docs, filter delivery_photo), which still needs Confirm (destructive list).
+ * While the delivery flow is hidden the Docs step's delivery photo is a plain document upload (no camera route): "photo
+ * lo" on Docs becomes the catalogue's TAKE_DELIVERY_PHOTO (Docs, filter delivery_photo), which still needs Confirm.
+ * v1.5.7: the delivery flow is shown again (DEMO_SHOWN), so the live camera opens as in the full app (no rewrite).
  * Unchanged when the flag is off.
  */
 export function demoRewriteCommand<C extends VoiceCmd>(cmd: C, screen?: string, demo: boolean = DEMO_MODE): C {
-  if (!demo || cmd?.intent !== 'DELIVERY_CREATIVE' || !isDocsDeliveryPhoto(cmd, screen)) return cmd;
+  if (!demoHidden('delivery', demo) || cmd?.intent !== 'DELIVERY_CREATIVE' || !isDocsDeliveryPhoto(cmd, screen)) return cmd;
   return { ...cmd, intent: 'TAKE_DELIVERY_PHOTO', action: { type: 'navigate', route: 'Docs', filter: 'delivery_photo' } };
 }
 
@@ -168,3 +181,27 @@ export const DEMO_HIDE_SCAN_QR = demoHidden('scanQr');
 export const DEMO_HIDE_QUICK_LIST = demoHidden('quickList');
 export const DEMO_HIDE_CONNECTED_ACCOUNTS = demoHidden('connectedAccounts');
 export const DEMO_HIDE_HOME_EXTRAS = demoHidden('homeExtras');
+
+/* ---------------- v1.5.7: Zippy answers only when asked ---------------- */
+
+/**
+ * Gaurav: "make zippy suggestions less intrusive infact no suggestion on its own zippy should give". In the demo Zippy
+ * never starts anything by itself: no once-per-screen tip bubble, no tutorial / idle / stuck / validation nudges, no
+ * celebratory hop on Disbursal. It answers when the dealer taps it or speaks. Off (full app): unchanged.
+ */
+export const DEMO_NO_PROACTIVE_ZIPPY = demoHidden('proactiveZippy');
+
+/** The once-per-screen tip Zippy would show by itself on `route` (null = stay quiet). */
+export function proactiveTip(text: string | null | undefined, demo: boolean = DEMO_MODE): string | null {
+  return demoHidden('proactiveZippy', demo) ? null : text ?? null;
+}
+/** A tutorial / idle / stuck / validation nudge Zippy would raise by itself (null = none). */
+export function proactiveNudge<T>(trigger: T | null | undefined, demo: boolean = DEMO_MODE): T | null {
+  return demoHidden('proactiveZippy', demo) ? null : trigger ?? null;
+}
+/** The idle / first-visit nudge clock runs at all? (No ticking in the demo.) */
+export const nudgeClockRuns = (demo: boolean = DEMO_MODE): boolean => !demoHidden('proactiveZippy', demo);
+/** Zippy's mood a route sets by itself (cheer = hop + sparkles on Disbursal). Quiet idle in the demo. */
+export function routeMood<M extends string>(mood: M | undefined, demo: boolean = DEMO_MODE): M | 'idle' | undefined {
+  return demoHidden('proactiveZippy', demo) ? 'idle' : mood;
+}

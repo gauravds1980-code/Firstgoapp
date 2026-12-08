@@ -17,6 +17,7 @@ import { inr } from '../utils/finance';
 import { AUTO_ADVANCE_MS } from '../voice/autoAdvance';
 import { useAutoAdvance, useVoiceStep } from '../voice/useAutoAdvance';
 import { voiceSay } from '../voice/voiceAsk';
+import { DEMO_NO_PROACTIVE_ZIPPY } from '../config/demo';
 import { useVoiceDraft, voiceDraft } from '../voice/voiceDraft';
 import { clearVoiceFields, clearVoiceOptions, setVoiceFields, setVoiceOptions } from '../voice/voiceOptions';
 import { useUndoSource } from '../voice/voiceUndo';
@@ -136,7 +137,8 @@ export function EnhanceSheet({ visible, l, onClose, onSubmitted, voice }: { visi
   // Typed / dragged: debounce, then advance (valid) or say why not (a complete-looking wrong value, never "15").
   const typed = (v: number, t: string) => { set(v); setText(t); advancer.typed(valueOk(v, t)); };
   useEffect(() => {
-    if (!visible || done || step !== 'amount' || !amountError || !text || amount < min / 10) return undefined;
+    // v1.5.7-demo (DEMO_NO_PROACTIVE_ZIPPY): typing is not asking Zippy, so the field shows the error silently.
+    if (DEMO_NO_PROACTIVE_ZIPPY || !visible || done || step !== 'amount' || !amountError || !text || amount < min / 10) return undefined;
     const h = setTimeout(() => voiceSay(`${amountError}.`, 'error'), AUTO_ADVANCE_MS);
     return () => clearTimeout(h);
   }, [text]); // eslint-disable-line react-hooks/exhaustive-deps

@@ -1,6 +1,8 @@
 /** Dealer profile + dashboard data (mock). */
 import { DEALER_PRODUCTS, DealerProduct, PRODUCT_IDS, ProductId, Condition } from '../config/products';
 import { delay } from './mock';
+import { DEMO_MODE } from '../config/phases';
+import { demoDealerFor, demoDealerProfile } from '../config/demoDealers';
 import type { DealerSegment } from './moneyInFlight';
 
 /* ---------------- Dealer profile ---------------- */
@@ -51,6 +53,18 @@ export function mockDealerProfile(mobile: string): { dealerId: string; name: str
     // CV dealers stock fleets on inventory funding: Tata Motors draws it on invoice.
     return { dealerId: 'DLR-PUN-3307', name: 'Tata CV Hub', profile: { type: 'dealer', oem: 'Tata Motors', products: ['newCv'], branch: 'Chakan, Pune', hasTaInf: true, facilityType: 'INF', segments: ['NEW_CV', 'USED_CV'] } };
   return { dealerId: 'DLR-MUM-0457', name: 'ABC Motors', profile: { type: 'dealer', oem: 'Hero MotoCorp', products: ['newTw'], branch: 'Andheri East', hasTaInf: true, facilityType: 'TA', segments: ['NEW_TW'] } };
+}
+
+/**
+ * v1.5.7-demo: the dealer a login signs in as. In the demo build the three demo dealers (config/demoDealers.ts: 1111 new
+ * two-wheeler · 2222 new car · 3333 new commercial vehicle) each originate exactly one product; any other number is the
+ * full-app mock master above. With the flag off this IS mockDealerProfile.
+ */
+export function dealerMasterFor(mobile: string, demo: boolean = DEMO_MODE): { dealerId: string; name: string; profile: DealerProfile } {
+  const d = demoDealerFor(mobile, demo);
+  if (!d) return mockDealerProfile(mobile);
+  const p = demoDealerProfile(d);
+  return { dealerId: d.dealerId, name: d.name, profile: { ...p, products: [...p.products], segments: [...p.segments] } };
 }
 
 /** Product categories (2W / Car / CV) the dealer can originate, in display order. */

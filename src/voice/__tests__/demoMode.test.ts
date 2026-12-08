@@ -1,5 +1,7 @@
 /**
  * v1.5.6-demo (config/demo.ts): senior-management DEMO MODE — only the loan journey and the 4 dealer Home tiles.
+ * v1.5.7-demo: the delivery video flow (DeliveryPhoto, DeliveryCreative, the player + Instagram publish) is shown again
+ * (DEMO_SHOWN); My creatives stays hidden.
  * Every helper takes the flag as a parameter, so both states are tested here:
  *  - demo ON: hidden routes are guarded to Home; any voice command (server catalogue or the phone's own parsers) for a
  *    hidden feature is blocked ("That isn't available in this demo."); the journey and the 4 tiles are untouched.
@@ -9,7 +11,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  DEMO_FEATURES, DEMO_HIDDEN_ROUTES, DEMO_INTENT_FEATURE, DEMO_MODE, DEMO_UNAVAILABLE_REPLY, demoBlockedFeature, demoBlocksCommand, demoGuardAction,
+  DEMO_FEATURES, DEMO_HIDDEN_ROUTES, DEMO_INTENT_FEATURE, DEMO_MODE, DEMO_SHOWN, DEMO_UNAVAILABLE_REPLY, demoBlockedFeature, demoBlocksCommand, demoGuardAction,
   demoHidden, demoRewriteCommand, demoVisibleCandidates, isDemoHiddenRoute,
 } from '../../config/demo';
 import { COMMAND_CATALOG } from '../commandCatalog.generated';
@@ -26,9 +28,12 @@ const OFF = false;
 
 /** The journey, Home, Profile and the 4 tile screens: never hidden. */
 const KEPT = ['DealerLogin', 'DealerOtp', 'Home', 'Profile', 'SearchMobile', 'Offer', 'OfferReveal', 'Asset', 'FaceKyc', 'Mandate', 'Esign', 'Docs', 'Disbursal',
-  'Payouts', 'Portfolio', 'Cases', 'RcPendency'];
-const HIDDEN = ['TaInf', 'MoneyInFlight', 'UpgradeLeads', 'Alerts', 'AlertSettings', 'OfferVideo', 'MyCreatives', 'VideoPlayer', 'DealerBranding', 'DeliveryPhoto',
-  'DeliveryCreative', 'FestiveVideos', 'FestiveCustomise', 'FestivePlayer', 'Help', 'ShortsFeed', 'ComingSoon', 'QuickList', 'ScanQr', 'HelpSupport', 'PrivacyTerms'];
+  'Payouts', 'Portfolio', 'Cases', 'RcPendency',
+  // v1.5.7-demo: the delivery video feature ("insta feature") is back.
+  'DeliveryPhoto', 'DeliveryCreative', 'VideoPlayer',
+  // v1.5.7-demo addendum: TA / INF is ON (Get working capital tile → TaInf).
+  'TaInf'];
+const HIDDEN = ['MoneyInFlight', 'UpgradeLeads', 'Alerts', 'AlertSettings', 'OfferVideo', 'MyCreatives', 'DealerBranding', 'FestiveVideos', 'FestiveCustomise', 'FestivePlayer', 'Help', 'ShortsFeed', 'ComingSoon', 'QuickList', 'ScanQr', 'HelpSupport', 'PrivacyTerms'];
 
 const nav = (route: string, intent = 'NAV', filter?: string) =>
   parseResponse({ transcript: 'x', confidence: 1, intent, score: 1, status: 'ok', action: { type: 'navigate', route, ...(filter ? { filter } : {}) } });
@@ -83,7 +88,9 @@ test('demo: exactly the non-journey routes are hidden; the journey and the 4 til
   for (const r of KEPT) assert.equal(isDemoHiddenRoute(r, ON), false, r);
   for (const r of HIDDEN) assert.equal(isDemoHiddenRoute(r, ON), true, r);
   assert.deepEqual([...DEMO_HIDDEN_ROUTES].sort(), [...HIDDEN].sort());
-  for (const f of DEMO_FEATURES) assert.equal(demoHidden(f, ON), true, f);
+  for (const f of DEMO_FEATURES) assert.equal(demoHidden(f, ON), !DEMO_SHOWN.includes(f), f);
+  assert.deepEqual([...DEMO_SHOWN], ['delivery', 'taInf']);
+  assert.equal(demoHidden('taInf', ON), false);
 });
 
 test('demo: the central guard sends every hidden route to Home and leaves kept routes alone', () => {
@@ -107,7 +114,7 @@ test('demo: the central guard sends every hidden route to Home and leaves kept r
 test('demo: every catalogue intent that targets a hidden screen is blocked; journey and tile intents are not', () => {
   const actions = COMMAND_CATALOG.actions as Record<string, { type?: string; route?: string }>;
   for (const [intent, a] of Object.entries(actions)) {
-    const hidden = (a.type === 'navigate' && HIDDEN.includes(a.route!)) || intent in DEMO_INTENT_FEATURE;
+    const hidden = (a.type === 'navigate' && HIDDEN.includes(a.route!)) || (intent in DEMO_INTENT_FEATURE && demoHidden(DEMO_INTENT_FEATURE[intent]!, ON));
     assert.equal(demoBlocksCommand(catalogCmd(intent), 'Home', ON), hidden, intent);
   }
   for (const intent of ['GO_HOME', 'OPEN_PAYOUTS', 'OPEN_PORTFOLIO', 'OPEN_CASES', 'SHOW_RC_PENDENCY', 'START_NEW_LOAN', 'SEARCH_MOBILE_NUMBER', 'START_FACE_KYC',
@@ -117,15 +124,17 @@ test('demo: every catalogue intent that targets a hidden screen is blocked; jour
   }
 });
 
-test('demo: hidden phrases read on the phone are blocked (money in flight, alerts, leads, delivery videos, TA, Scan QR, help)', () => {
+test('demo: hidden phrases read on the phone are blocked (money in flight, alerts, leads, My creatives list, Scan QR, help)', () => {
   for (const t of ['money in flight dikhao', 'open money in flight', 'paisa kahan atka hai', 'alerts dikhao', 'notification settings kholo', 'upgrade leads dikhao',
-    'meri videos dikhao', 'Ramesh ka video', 'open trade advance', 'scan qr', 'open help']) {
+    'meri videos dikhao', 'scan qr', 'open help']) {
     const cmd = phoneReading(t);
     assert.ok(demoBlocksCommand(cmd, 'Home', ON), `${t} → ${cmd.intent} ${JSON.stringify(cmd.action)}`);
   }
   assert.equal(demoBlockedFeature(phoneReading('money in flight dikhao'), 'Home', ON), 'moneyInFlight');
   assert.equal(demoBlockedFeature(hiddenFeatureLocalCommand('festive video dikhao', 'festive'), 'Home', ON), 'creatives');
-  assert.equal(demoBlockedFeature(nav('DeliveryCreative', 'DELIVERY_CREATIVE'), 'Disbursal', ON), 'delivery');
+  // v1.5.7-demo: the delivery video screens are shown again; the My creatives list stays hidden.
+  assert.equal(demoBlockedFeature(nav('DeliveryCreative', 'DELIVERY_CREATIVE'), 'Disbursal', ON), null);
+  assert.equal(demoBlockedFeature(nav('MyCreatives', 'DELIVERY_CREATIVE'), 'Home', ON), 'creatives');
   assert.match(DEMO_UNAVAILABLE_REPLY, /isn't available in this demo/);
 });
 
@@ -140,21 +149,33 @@ test('demo: journey and tile phrases still work', () => {
   assert.equal(demoBlocksCommand(catalogCmd('RAISE_QUERY'), 'Home', ON), true);
 });
 
-test('demo: "photo lo" on Docs is the journey document (TAKE_DELIVERY_PHOTO on Docs), never the hidden camera', () => {
+test('demo v1.5.7: delivery video voice works again ("photo lo" opens the live camera, "Ramesh ka video" plays, TAKE_DELIVERY_PHOTO kept)', () => {
   const shoot = deliveryLocalCommand('photo lo', deliveryTarget(parseDeliveryQuery('photo lo')!, 'Docs')!);
   assert.equal(shoot.action.type === 'navigate' && shoot.action.route, 'DeliveryPhoto');
-  const out = demoRewriteCommand(shoot, 'Docs', ON);
-  assert.equal(out.intent, 'TAKE_DELIVERY_PHOTO');
-  assert.deepEqual(out.action, { type: 'navigate', route: 'Docs', filter: 'delivery_photo' });
-  assert.equal(demoBlocksCommand(out, 'Docs', ON), false);
+  // No rewrite to the plain upload any more: the full-app camera route, not blocked.
+  assert.equal(demoRewriteCommand(shoot, 'Docs', ON), shoot);
   assert.equal(demoBlocksCommand(shoot, 'Docs', ON), false);
-  // Off Docs the same phrase opens the hidden camera: blocked, not rewritten.
   const anywhere = deliveryLocalCommand('delivery photo lo', deliveryTarget(parseDeliveryQuery('delivery photo lo')!, 'Home')!);
-  assert.equal(demoRewriteCommand(anywhere, 'Home', ON), anywhere);
-  assert.equal(demoBlocksCommand(anywhere, 'Home', ON), true);
+  assert.equal(demoBlocksCommand(anywhere, 'Home', ON), false);
+  const ramesh = phoneReading('Ramesh ka video');
+  assert.equal(demoBlocksCommand(ramesh, 'Home', ON), false, `${ramesh.intent} ${JSON.stringify(ramesh.action)}`);
+  for (const intent of ['TAKE_DELIVERY_PHOTO', 'DELIVERY_CREATIVE']) assert.equal(demoBlocksCommand(catalogCmd(intent), 'Docs', ON), false, intent);
 });
 
 test('demo: did-you-mean chips never advertise a hidden feature', () => {
   const chips = [{ intent: 'SHOW_ALERTS' }, { intent: 'OPEN_TA_INF' }, { intent: 'OPEN_PORTFOLIO' }, { intent: 'SHOW_MONEY_IN_FLIGHT' }, { intent: 'OPEN_PAYOUTS' }, { intent: 'START_QR_JOURNEY' }];
-  assert.deepEqual(demoVisibleCandidates(chips, 'Home', ON).map((c) => c.intent), ['OPEN_PORTFOLIO', 'OPEN_PAYOUTS']);
+  assert.deepEqual(demoVisibleCandidates(chips, 'Home', ON).map((c) => c.intent), ['OPEN_TA_INF', 'OPEN_PORTFOLIO', 'OPEN_PAYOUTS']);
+});
+
+test('demo v1.5.7 addendum: TA / INF is ON (route kept, TA voice intents and phrases go through)', () => {
+  assert.equal(isDemoHiddenRoute('TaInf', ON), false);
+  assert.equal(demoGuardAction({ type: 'NAVIGATE', payload: { name: 'TaInf' } }, ON).payload.name, 'TaInf');
+  for (const intent of ['OPEN_TA_INF', 'TA_REPAY', 'ENHANCE_TA_LIMIT', 'SET_DRAWDOWN_AMOUNT', 'SHOW_INVOICES_TO_CLAIM']) {
+    if (intent in (COMMAND_CATALOG.actions as object) || intent in DEMO_INTENT_FEATURE) assert.equal(demoBlocksCommand(catalogCmd(intent), 'Home', ON), false, intent);
+  }
+  assert.equal(demoBlocksCommand(nav('TaInf', 'OPEN_TA_INF'), 'Home', ON), false);
+  for (const t of ['open trade advance', 'working capital chahiye']) {
+    const cmd = phoneReading(t);
+    assert.equal(demoBlocksCommand(cmd, 'Home', ON), false, `${t} → ${cmd.intent} ${JSON.stringify(cmd.action)}`);
+  }
 });

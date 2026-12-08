@@ -1,5 +1,6 @@
 import type { AssistantContext } from '../../navigation/types';
-import { DEMO_HIDE_COMING_SOON } from '../../config/demo';
+import { DEMO_HIDE_COMING_SOON, DEMO_HIDE_SCAN_QR } from '../../config/demo';
+import { DEMO_MODE } from '../../config/phases';
 
 export type Faq = { q: string; a: string };
 
@@ -10,8 +11,13 @@ export type Faq = { q: string; a: string };
 export const SECTION_HELP: Partial<Record<AssistantContext, Record<string, { label: string; faqs: Faq[] }>>> = {
   home: {
     start: { label: 'starting a loan', faqs: [
-      { q: 'Scan QR or search?', a: 'Scan QR is fastest — one scan opens the offer. Search by mobile when the customer has no QR; they get a consent OTP.' },
-      { q: 'Why can’t I switch product?', a: 'You only see the products your dealership is onboarded for. Ask your relationship manager to enable more.' },
+      // v1.5.7-demo: Scan QR is hidden in the demo and each demo dealer originates one product.
+      DEMO_HIDE_SCAN_QR
+        ? { q: 'How does the customer consent?', a: 'Search by the customer’s registered mobile; they read the OTP to you, and their offer opens.' }
+        : { q: 'Scan QR or search?', a: 'Scan QR is fastest — one scan opens the offer. Search by mobile when the customer has no QR; they get a consent OTP.' },
+      DEMO_MODE
+        ? { q: 'Why only one product?', a: 'Your dealership is onboarded for one product, so every new loan is for that product. Ask your relationship manager to enable more.' }
+        : { q: 'Why can’t I switch product?', a: 'You only see the products your dealership is onboarded for. Ask your relationship manager to enable more.' },
     ] },
     today: { label: 'today’s numbers', faqs: [{ q: 'When do these update?', a: 'Pull down on Home to refresh. Disbursed counts loans credited to your account today.' }] },
     loans: { label: 'recent loans', faqs: [{ q: 'A loan shows Pending', a: 'Pending usually means the customer hasn’t e-signed yet. Open View all for the step it is waiting on.' }] },

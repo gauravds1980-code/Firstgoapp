@@ -1,3 +1,4 @@
+import { DEMO_MODE } from './phases';
 /**
  * Shared journey config per product. Every journey screen reads from here, so
  * Two Wheeler, Car and Commercial Vehicle run the same steps with different catalogue / limits.
@@ -105,6 +106,30 @@ export const PRODUCTS: Record<ProductId, ProductConfig> = {
 
 export const PRODUCT_IDS: ProductId[] = ['twoWheeler', 'car', 'cv'];
 
+/**
+ * v1.5.7-demo: extra models so each one-product demo dealer has a full shelf (the car dealer is a Maruti Suzuki dealer:
+ * hatch, sedan, SUV and MPV). EXAMPLE ex-showroom-plus-charges prices for the prototype only. Added only in the demo
+ * build; with the flag off the catalogue is exactly PRODUCTS[p].catalogue.
+ */
+export const DEMO_CATALOGUE_EXTRAS: Record<ProductId, Asset[]> = {
+  twoWheeler: [],
+  car: [
+    { id: 'maruti-dzire', brand: 'Maruti Suzuki', model: 'Dzire', variant: 'ZXi', onRoadPrice: 860000 },
+    { id: 'maruti-ertiga', brand: 'Maruti Suzuki', model: 'Ertiga', variant: 'VXi', onRoadPrice: 1190000 },
+  ],
+  cv: [],
+};
+/** Demo shelf: the product's catalogue, with each demo extra placed after the last model of its brand. */
+export function demoCatalogue(product: ProductId): Asset[] {
+  const out = [...PRODUCTS[product].catalogue];
+  for (const x of DEMO_CATALOGUE_EXTRAS[product]) {
+    let i = -1;
+    out.forEach((a, k) => { if (a.brand === x.brand) i = k; });
+    out.splice(i < 0 ? out.length : i + 1, 0, x);
+  }
+  return out;
+}
+
 /* ---------------- New vs used ---------------- */
 export type Condition = 'new' | 'used';
 export const CONDITION_LABEL: Record<Condition, string> = { new: 'New', used: 'Used' };
@@ -145,9 +170,10 @@ export function termsFor(product: ProductId, condition: Condition = 'new'): { lt
  * Asset catalogue for the journey: filtered to the dealer's OEM (OEM dealers / sub-dealers),
  * all brands for multi-brand dealers. Used vehicles are the same models at a used valuation.
  */
-export function catalogueFor(product: ProductId, condition: Condition, oem?: string): Asset[] {
-  const base = PRODUCTS[product].catalogue.filter((a) => !oem || a.brand === oem);
-  const list = base.length ? base : PRODUCTS[product].catalogue;
+export function catalogueFor(product: ProductId, condition: Condition, oem?: string, demo: boolean = DEMO_MODE): Asset[] {
+  const all = demo ? demoCatalogue(product) : PRODUCTS[product].catalogue;
+  const base = all.filter((a) => !oem || a.brand === oem);
+  const list = base.length ? base : all;
   if (condition === 'new') return list;
   const u = USED_TERMS[product];
   const step = product === 'twoWheeler' ? 1000 : 10000;

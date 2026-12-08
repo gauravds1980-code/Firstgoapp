@@ -17,6 +17,8 @@
  * Never shown or said anywhere in a creative: loan amount, EMI, rate, tenure, loan number, mobile, address, or that the
  * customer took a loan. The only finance words are the bank's approved general line (DISC-G-1).
  */
+import { DEMO_MODE } from '../config/phases';
+import type { DemoDealer } from '../config/demoDealers';
 
 /* ---------------- Consent text (DV-1) ---------------- */
 
@@ -272,16 +274,22 @@ export function brandLine(d: DeliveryDealer, oem: OemDisplay): string {
 }
 
 /** Instagram caption: editable opening + hashtags, locked brand line and bank line (cannot be removed). */
-export function instagramCaption(a: { name: string | null; vehicle: DeliveryVehicle; dealer: DeliveryDealer; oem: OemDisplay }) {
+export function instagramCaption(a: { name: string | null; vehicle: DeliveryVehicle; dealer: DeliveryDealer; oem: OemDisplay; category?: 'twoWheeler' | 'car' | 'cv' }, demo: boolean = DEMO_MODE) {
   const v = vehicleLabel(a.vehicle);
   const tag = (s: string) => `#${s.replace(/[^A-Za-z0-9]/g, '')}`;
   return {
     opening: a.name ? `Congratulations ${a.name} on your new ${v}!` : `Congratulations on your new ${v}!`,
-    hashtags: ['#NewRide', tag(a.dealer.name), ...(a.oem.kind === 'blocked' ? [] : [tag(brandShort(a.oem.brand))])].join(' '),
+    hashtags: [newVehicleTag(a.category, demo), tag(a.dealer.name), ...(a.oem.kind === 'blocked' ? [] : [tag(brandShort(a.oem.brand))])].join(' '),
     locked: [brandLine(a.dealer, a.oem), GENERAL_LINE],
   };
 }
 export const INSTAGRAM_CAPTION_MAX = 2200;
+
+/** "#NewRide" (full app, every vehicle). v1.5.7-demo: a car / CV delivery never says "ride": #NewCar / #NewCommercialVehicle. */
+export function newVehicleTag(category: 'twoWheeler' | 'car' | 'cv' | undefined, demo: boolean = DEMO_MODE): string {
+  if (!demo || !category || category === 'twoWheeler') return '#NewRide';
+  return category === 'car' ? '#NewCar' : '#NewCommercialVehicle';
+}
 
 /* ---------------- Print ---------------- */
 
@@ -699,6 +707,43 @@ export function seedDeliveryState(mobile: string, sessionName?: string): Deliver
     { loanId: 'TW-184420', applicant: { name: 'Deepak Naik', kind: 'individual' }, vehicle: { make: 'Hero MotoCorp', model: 'Glamour', condition: 'new' }, source: 'otp' },
     consent('TW-184420', dealer.dealerId, true, false, at('29', '11:15')));
   return s;
+}
+
+/* ---------------- v1.5.7-demo: delivery data for the three one-product demo dealers ---------------- */
+
+/** Delivery dealer master for a demo dealer (Instagram connected: posting is simulated, no call to Meta). */
+export function demoDeliveryDealer(d: DemoDealer, sessionName?: string): DeliveryDealer {
+  return {
+    dealerId: d.dealerId, name: sessionName ?? d.name, place: d.branch, authorisedBrands: [...d.delivery.authorisedBrands], stockBrands: [...d.delivery.authorisedBrands],
+    phones: [...d.delivery.phones], branches: [...d.delivery.branches], instagram: { status: 'connected', handle: `@${d.delivery.instagramHandle}` },
+  };
+}
+
+/**
+ * Seed delivery data for a demo dealer: only that dealer's product, new vehicles only. One delivered loan with consent
+ * and a ready video (the Hero v5 ride for the two-wheeler dealer; the class C card for car / CV).
+ */
+export function seedDemoDeliveryState(d: DemoDealer, sessionName?: string): DeliveryState {
+  const dealer = demoDeliveryDealer(d, sessionName);
+  const s: DeliveryState = { dealer, files: {}, consents: {}, creatives: [], ledger: [], alerts: [], usedHashes: {} };
+  const place = d.branch;
+  const one = (f: DeliveryFile, id: string, ts: string, readyAt: string): DeliveryState => ({
+    ...s,
+    files: { [f.loanId]: f },
+    consents: { [f.loanId]: consent(f.loanId, dealer.dealerId, true, false, ts) },
+    creatives: [{ id, loanId: f.loanId, format: 'video', nameLevel: 'initial', slots: DEFAULT_SLOTS, status: 'ready', createdAt: readyAt, readyAt }],
+    usedHashes: f.photo ? { [f.photo.hash]: f.loanId } : {},
+  });
+  if (d.product === 'car') {
+    return one({ loanId: 'CR-20417', applicant: { name: 'Priya Deshmukh', kind: 'individual' }, vehicle: { make: 'Maruti Suzuki', model: 'Swift', condition: 'new' }, source: 'otp', category: 'car',
+      photo: photo({ hash: 'ph-priya-1031', capturedAt: at('28', '10:31'), place, distanceM: 25 }) }, 'DV-PRIYA', at('26', '15:05'), at('28', '10:36'));
+  }
+  if (d.product === 'cv') {
+    return one({ loanId: 'CV-30218', applicant: { name: 'Manoj Verma', kind: 'individual' }, vehicle: { make: 'Tata Motors', model: 'Ace Gold', condition: 'new' }, source: 'otp', category: 'cv',
+      photo: photo({ hash: 'ph-manoj-0958', capturedAt: at('28', '09:58'), place, distanceM: 60 }) }, 'DV-MANOJ', at('27', '11:30'), at('28', '10:02'));
+  }
+  return one({ loanId: 'TW-184392', applicant: { name: 'Ramesh Kulkarni', kind: 'individual' }, vehicle: { make: 'Hero MotoCorp', model: 'Splendor+ XTEC 2.0', condition: 'new' }, source: 'otp', category: 'twoWheeler',
+    photo: photo({ hash: 'ph-ramesh-0418', place }) }, 'DV-RAMESH', at('24', '10:42'), at('28', '16:18'));
 }
 
 /** Hash for a fresh capture (demo: from the URI and time; production: a perceptual hash on the server). */

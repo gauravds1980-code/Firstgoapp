@@ -5,8 +5,9 @@
  */
 import { useSyncExternalStore } from 'react';
 import type { DealerSession } from '../services/auth';
+import { demoDealerFor } from '../config/demoDealers';
 import {
-  buildConsentRecord, finishRender, isoIst, makeCreative, seedDeliveryState, withConsent, withdrawConsent,
+  buildConsentRecord, finishRender, isoIst, makeCreative, seedDemoDeliveryState, seedDeliveryState, withConsent, withdrawConsent,
   type CreativeFormat, type DeliveryCreative, type DeliverySlots, type DeliveryState, type NameLevel,
 } from '../services/deliveryCreatives';
 
@@ -23,7 +24,12 @@ type SessionLike = Pick<DealerSession, 'dealerId' | 'mobile' | 'name'> | null | 
 export function getDelivery(session: SessionLike): DeliveryState {
   const id = session?.dealerId ?? 'anon';
   let s = states[id];
-  if (!s) { s = seedDeliveryState(session?.mobile ?? '', session?.name); states = { ...states, [id]: s }; }
+  if (!s) {
+    // v1.5.7-demo: a one-product demo dealer gets its own delivery data (no other product, new vehicles only).
+    const demo = demoDealerFor(session?.mobile);
+    s = demo ? seedDemoDeliveryState(demo, session?.name) : seedDeliveryState(session?.mobile ?? '', session?.name);
+    states = { ...states, [id]: s };
+  }
   return s;
 }
 

@@ -15,7 +15,8 @@ import { Condition, CONDITION_LABEL, PRODUCTS, ProductId } from '../config/produ
 import { dealerTagline, fetchDealerHome, initials, RecentApp } from '../services/dealer';
 import { useApp } from '../state/AppState';
 import { creativeKindVisible, FEATURES, USED_VEHICLES_ENABLED } from '../config/phases';
-import { DEMO_HIDE_ALERTS, DEMO_HIDE_DELIVERY, DEMO_HIDE_HELP, DEMO_HIDE_HOME_EXTRAS, DEMO_HIDE_MONEY_IN_FLIGHT, DEMO_HIDE_QUICK_LIST, DEMO_HIDE_SCAN_QR, DEMO_HIDE_TAINF, DEMO_HIDE_UPGRADE_LEADS } from '../config/demo';
+import { demoDealerFor } from '../config/demoDealers';
+import { DEMO_HIDE_ALERTS, DEMO_HIDE_CREATIVES, DEMO_HIDE_DELIVERY, DEMO_HIDE_HELP, DEMO_HIDE_HOME_EXTRAS, DEMO_HIDE_MONEY_IN_FLIGHT, DEMO_HIDE_QUICK_LIST, DEMO_HIDE_SCAN_QR, DEMO_HIDE_TAINF, DEMO_HIDE_UPGRADE_LEADS } from '../config/demo';
 import { colors, elevation, fontScaleCap, gutter, headerBtn, radius, space, touch } from '../theme/tokens';
 import { inr } from '../utils/finance';
 import { haptic } from '../utils/haptics';
@@ -75,6 +76,8 @@ export default function HomeScreen() {
   const [refreshing, setRefreshing] = useState(false);
   const utrToast = useToast();
   const dealerId = session?.dealerId ?? 'anon';
+  // v1.5.7-demo: the signed-in demo dealer (one product), or null (full app / not a demo dealer).
+  const demoDealer = demoDealerFor(session?.mobile);
   // Same stores as the Payouts / RC screens, so a claim or RC submit updates these tiles immediately.
   const cases = React.useMemo(() => casesFor(profile), [profile]);
   const rcSeed = React.useMemo(() => rcCasesFor(cases), [cases]);
@@ -104,15 +107,16 @@ export default function HomeScreen() {
   // 29 Nov 2026 FEATURES: offer / festive rows only while their flag is on (delivery always shows).
   const creatives = React.useMemo(() => mergedCreatives(libraryCreatives, delivery, { creatives: festive.local.creatives, dealer: festive.dealer }).filter((c) => creativeKindVisible(c.kind)),
     [libraryCreatives, delivery, festive.local.creatives, festive.dealer]);
-  // v1.5.6-demo: no creatives / delivery-video card at all (DEMO_HIDE_DELIVERY).
-  const showCreativesCard = !DEMO_HIDE_DELIVERY && (FEATURES.creatives || FEATURES.festive || creatives.length > 0);
+  // v1.5.6-demo: no creatives / delivery-video card at all. v1.5.7-demo: the delivery video flow is back (from the Disbursal
+  // success screen), but Home stays the 4 tiles: no creatives card (My creatives is hidden) and no pending-video card.
+  const showCreativesCard = !DEMO_HIDE_DELIVERY && !DEMO_HIDE_CREATIVES && (FEATURES.creatives || FEATURES.festive || creatives.length > 0);
   const openCreative = (id: string) => (festive.local.creatives.some((x) => x.id === id) ? nav.navigate('FestivePlayer', { creativeId: id }) : nav.navigate('VideoPlayer', { id, at: Date.now() }));
   const crToday = React.useMemo(todayIso, []);
   const crSum = React.useMemo(() => creativesSummary(creatives, crToday, crDealer), [creatives, crToday, crDealer]);
   // hero-template-153: delivered loans with active consent and no video yet → "Make {name}'s delivery video" (photo first
   // when none is on file). Declined / withdrawn / no consent are never listed.
   const pendingDv = React.useMemo(() => pendingDeliveryVideos(delivery), [delivery]);
-  const dvNudge = pendingDv[0] && !DEMO_HIDE_DELIVERY ? (
+  const dvNudge = pendingDv[0] && !DEMO_HIDE_DELIVERY && !DEMO_HIDE_HOME_EXTRAS ? (
     <AlertCard tone="info" icon="movie-open-play" title={pendingDv[0].title}
       caption={pendingDv.length > 1 ? `${pendingDv.length - 1} more ${pendingDv.length === 2 ? 'delivery' : 'deliveries'} waiting for a video` : 'The customer agreed to a delivery video.'}
       onPress={() => (pendingDv[0]!.step === 'photo' ? nav.navigate('DeliveryPhoto', { loanId: pendingDv[0]!.loanId }) : nav.navigate('DeliveryCreative', { loanId: pendingDv[0]!.loanId }))} />
@@ -193,7 +197,7 @@ export default function HomeScreen() {
       { route: 'RcPendency', label: 'RC pendency', icon: 'rc', color: colors.tileMaroon, count: 0,
         hero: String(rc.filter((c) => c.status === 'Pending').length), heroNote: 'pending' },
     ];
-    // v1.5.6-demo: exactly the 4 tiles above (no Trade Advance / Inventory Funding / Get working capital tile).
+    // v1.5.6-demo hid the 5th tile; v1.5.7-demo shows it again (TA / INF ON): it spans the row under the 2x2 grid.
     if (DEMO_HIDE_TAINF) return t;
     if (profile?.hasTaInf && facility !== null) {
       const inf = profile.facilityType === 'INF';
@@ -287,7 +291,7 @@ export default function HomeScreen() {
           style={[{ borderRadius: radius.xl, padding: space.md, gap: space.sm, overflow: 'hidden' }, IOS ? null : elevation.raised as object]}>
           <View pointerEvents="none" style={{ position: 'absolute', right: -32, top: -40, width: 170, height: 170, borderRadius: 85, backgroundColor: 'rgba(255,255,255,0.07)' }} />
           <View pointerEvents="none" style={{ position: 'absolute', right: 40, bottom: -60, width: 140, height: 140, borderRadius: 70, backgroundColor: 'rgba(0,0,0,0.10)' }} />
-          <Text variant="h2" color={colors.onPrimary} accessibilityRole="header" numberOfLines={1} maxFontSizeMultiplier={fontScaleCap.compact}>{heroTitle(condition)}</Text>
+          <Text variant="h2" color={colors.onPrimary} accessibilityRole="header" numberOfLines={demoDealer ? 2 : 1} maxFontSizeMultiplier={fontScaleCap.compact}>{demoDealer ? demoDealer.loanTitle : heroTitle(condition)}</Text>
           {/* Category switch when the dealer has more than one of 2W / Car / CV; single-product dealers get a chip (e.g. "Commercial Vehicle only") */}
           {categories.length > 1 && (
             <Segmented<ProductId> inverse value={product} onChange={setProduct}
@@ -298,6 +302,12 @@ export default function HomeScreen() {
             <Segmented<Condition> inverse value={condition} onChange={setCondition}
               options={conditions.map((c) => ({ value: c, label: CONDITION_LABEL[c], icon: c === 'new' ? 'star-four-points-outline' : 'history' }))} />
           ) : (
+            demoDealer ? (
+              // v1.5.7-demo: the dealer's ONE product is the hero title; one chip says whose vehicles (OEM or all brands).
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs, flexWrap: 'nowrap', overflow: 'hidden' }}>
+                <HeroChip icon={p.icon} label={profile?.oem && profile.type !== 'multiBrand' ? `${profile.oem} only` : 'All brands'} a11y={`${demoDealer.loanTitle}s only, ${profile?.oem && profile.type !== 'multiBrand' ? profile.oem : 'all brands'}`} />
+              </View>
+            ) :
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs, flexWrap: 'nowrap', overflow: 'hidden' }}>
               {categories.length === 1 && <HeroChip icon={p.icon} label={PRODUCT_SHORT[product]} a11y={`${p.label} only`} />}
               {USED_VEHICLES_ENABLED && <HeroChip icon={condition === 'new' ? 'star-four-points-outline' : 'history'} label={CONDITION_LABEL[condition]} a11y={`${CONDITION_LABEL[condition]} vehicles`} />}

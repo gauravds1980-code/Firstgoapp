@@ -10,7 +10,7 @@
  * mockDealerProfile in ./dealer (default Hero dealer; ends 1111 multi-brand;
  * ends 2222 Maruti sub-dealer; ends 3333 Tata Motors commercial-vehicle dealer, new CV only).
  */
-import { DealerProfile, mockDealerProfile } from './dealer';
+import { DealerProfile, dealerMasterFor } from './dealer';
 import { delay, rid } from './mock';
 import type { Result } from './types';
 import { maskMobile } from '../utils/finance';
@@ -44,7 +44,7 @@ export async function verifyDealerOtp(txnId: string, mobile: string, otp: string
   await delay(900);
   if (otp.length !== 6) return { ok: false, code: 'OTP_INCOMPLETE', message: 'Enter all 6 digits.' };
   if (otp !== MOCK_DEALER_OTP) return { ok: false, code: 'OTP_INVALID', message: 'Incorrect OTP.' };
-  const d = mockDealerProfile(mobile);
+  const d = dealerMasterFor(mobile); // v1.5.7-demo: a demo dealer (one product) in the demo build; mock master otherwise
   return { ok: true, data: { dealerId: d.dealerId, name: d.name, profile: d.profile, mobile, token: `mock.${txnId}.${rid('', 16)}`, issuedAt: new Date().toISOString() } };
 }
 

@@ -22,6 +22,7 @@ import { inr } from '../utils/finance';
 import { AUTO_ADVANCE_MS } from '../voice/autoAdvance';
 import { useAutoAdvance, useVoiceStep } from '../voice/useAutoAdvance';
 import { askVoiceConfirm, voiceSay } from '../voice/voiceAsk';
+import { DEMO_NO_PROACTIVE_ZIPPY } from '../config/demo';
 import { useUndoSource } from '../voice/voiceUndo';
 import { useVoiceDraft, voiceDraft } from '../voice/voiceDraft';
 import { clearVoiceFields, setVoiceFields } from '../voice/voiceOptions';
@@ -365,7 +366,8 @@ function DisburseSheet({ visible, l, account, onClose, onDone }: {
 
   // A complete-looking invalid typed amount is explained once the dealer stops typing ("Only ₹4,50,000 is available").
   useEffect(() => {
-    if (!visible || step !== 'amount' || !error || !text || amount < MIN_DRAWDOWN / 10) return undefined;
+    // v1.5.7-demo (DEMO_NO_PROACTIVE_ZIPPY): typing is not asking Zippy, so the field shows the error silently.
+    if (DEMO_NO_PROACTIVE_ZIPPY || !visible || step !== 'amount' || !error || !text || amount < MIN_DRAWDOWN / 10) return undefined;
     const h = setTimeout(() => voiceSay(`${error}.`, 'error'), AUTO_ADVANCE_MS);
     return () => clearTimeout(h);
   }, [text]); // eslint-disable-line react-hooks/exhaustive-deps

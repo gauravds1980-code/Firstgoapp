@@ -7,6 +7,7 @@ import { useMemo, useSyncExternalStore } from 'react';
 import {
   creativeDealerFor, isoDay, ledgerRow, seedCreativesFor, type Creative, type CreativeDealer, type IgState, type LedgerEvent, type LedgerRow,
 } from '../services/creatives';
+import { demoDealerFor } from '../config/demoDealers';
 
 interface DealerCreativesState {
   made: Creative[]; patches: Record<string, Partial<Creative>>; ledger: LedgerRow[]; acks: Record<string, string>; ig?: IgState;
@@ -34,7 +35,10 @@ export function useCreativeDealer(mobile: string | undefined, dealerId: string):
   const st = useCreativesState(dealerId);
   const nn = useDemoNoName();
   return useMemo(() => {
-    const d = creativeDealerFor(mobile, { noName: nn });
+    const base = creativeDealerFor(mobile, { noName: nn });
+    // v1.5.7-demo: the demo dealer's own name / place and its (simulated) connected Instagram for the publish sheet.
+    const demo = demoDealerFor(mobile);
+    const d = demo ? { ...base, name: nn ? null : demo.name, place: demo.branch, instagram: { state: 'connected' as const, handle: demo.delivery.instagramHandle, renewsOn: '2027-01-20' } } : base;
     return st.ig ? { ...d, instagram: { ...d.instagram, state: st.ig, handle: st.ig === 'none' ? undefined : d.instagram.handle ?? 'dealership' } } : d;
   }, [mobile, nn, st.ig]);
 }

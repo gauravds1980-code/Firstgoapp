@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react';
 import { AppState } from 'react-native';
 import type { NavigationState, PartialState } from '@react-navigation/native';
 import { detector, tutorials, webForcedNudge } from './tutorialStore';
+import { nudgeClockRuns } from '../config/demo';
 
 const TICK_MS = 1000;
 
@@ -32,6 +33,8 @@ export function useTutorialNudges() {
 
   useEffect(() => {
     void tutorials.hydrate();
+    // v1.5.7-demo: no idle / first-visit clock at all (Zippy never nudges by itself). Full app: ticks once a second.
+    if (!nudgeClockRuns()) return undefined;
     const id = setInterval(() => {
       if (AppState.currentState !== 'active') return;
       if (tutorials.state.nudge) return;
@@ -50,7 +53,7 @@ export function useTutorialNudges() {
     const back = !!p && p.keys.includes(f.key);
     tutorials.dismissNudge();
     tutorials.showNudge(detector.navigate(f.name, Date.now(), back));
-    if (!forced.current && webForcedNudge()) {
+    if (!forced.current && nudgeClockRuns() && webForcedNudge()) {
       forced.current = true;
       // Let the screen and Zippy settle first (screenshots).
       setTimeout(() => tutorials.showNudge(detector.force(Date.now())), 900);

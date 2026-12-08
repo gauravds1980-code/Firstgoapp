@@ -50,6 +50,7 @@ import { captureUndo, runUndo, type UndoRecord } from './voiceUndo';
 import { cueKindFor, replyMode, replyModeFor, type VoiceCueKind } from './voiceCues';
 import { hiddenFeatureFor, hiddenFeatureLocalCommand, parseHiddenFeatureQuery, COMING_SOON_REPLY } from './hiddenFeatures';
 import { DEMO_UNAVAILABLE_REPLY, demoBlockedFeature, demoRewriteCommand } from '../config/demo';
+import { demoProductReply, demoSession } from '../config/demoDealers';
 import { logDelivered, logTurnEnd, logTurnOutcome, noteDeviceText, turnExtras } from './voiceTurnLogApp';
 
 /**
@@ -417,11 +418,15 @@ export function useVoiceCommand({ readOut }: {
     if (!t.otp) {
       command = demoRewriteCommand(command, t.ctx.screen);
       const hidden = demoBlockedFeature(command, t.ctx.screen);
-      if (hidden) {
-        takeTurn(`demo-hidden:${hidden}`);
+      // v1.5.7-demo: each demo dealer originates ONE product; a loan for another one ("car loan" at the two-wheeler
+      // dealer, "used bike") is answered "<Dealer> deals in new <product> loans only." and never navigates.
+      const onlyProduct = hidden ? null : demoProductReply(command, demoSession.dealer);
+      if (hidden || onlyProduct) {
+        const reply = onlyProduct ?? DEMO_UNAVAILABLE_REPLY;
+        takeTurn(hidden ? `demo-hidden:${hidden}` : 'demo-product');
         t.stage = 'nothing';
-        setInfo(DEMO_UNAVAILABLE_REPLY);
-        voiceRespond({ text: DEMO_UNAVAILABLE_REPLY, cue: cueKindFor({ kind: 'assistant' }), metric: t.metric });
+        setInfo(reply);
+        voiceRespond({ text: reply, cue: cueKindFor({ kind: 'assistant' }), metric: t.metric });
         voiceMetrics.end(t.metric, { outcome: 'retry' });
         logDelivered(t, command, how.path, false);
         return;

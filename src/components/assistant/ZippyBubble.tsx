@@ -10,6 +10,7 @@ import { haptic } from '../../utils/haptics';
 import { AssistantSheet } from '../AssistantSheet';
 import { DOCK_MINI_SIZE, DOCK_SLOT_SIZE, markZippyLanded } from './HeaderDockSlot';
 import { getTipOverride, ROUTE_CONTEXT, TIPS } from './tips';
+import { proactiveTip } from '../../config/demo';
 import type { ProductId } from '../../config/products';
 import { type Overhang, RIDE_EXTRA, rideBounds, ZippyRide } from './ZippyRide';
 import { ZippyCharacter } from './ZippyCharacter';
@@ -263,9 +264,11 @@ export function ZippyBubble({ route }: { route?: string }) {
     const show = setTimeout(() => {
       const o = getTipOverride(route);
       clearPeek();
-      if (o === '') { if (phaseRef.current === 'floating') peek.value = withSpring(1, { damping: 16 }); return; }
+      // v1.5.7-demo (DEMO_NO_PROACTIVE_ZIPPY): no tip by itself; Zippy rests quietly until tapped or spoken to.
+      const text = o === '' ? null : proactiveTip(o ?? TIPS[context]);
+      if (!text) { if (phaseRef.current === 'floating') peek.value = withSpring(1, { damping: 16 }); return; }
       seen.current.add(route);
-      shownId = zippyTip.show(route, o ?? TIPS[context]);
+      shownId = zippyTip.show(route, text);
       if (phaseRef.current === 'floating') peek.value = withSpring(0, { damping: 16 });
     }, 700);
     const hide = setTimeout(() => { zippyTip.hide(shownId); schedulePeek(); }, 700 + TIP_MS);
