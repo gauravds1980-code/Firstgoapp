@@ -10,7 +10,7 @@ import assert from 'node:assert/strict';
 import { demoGlass, DEMO_GLASS } from '../../config/demo';
 import { DEMO_MODE } from '../../config/phases';
 import {
-  controlGlass, controlSamples, glassInk, GLASS_CREAM, GLASS_GOLD, GLASS_MAROON_TEXT, GLASS_MAROON_UI, glassBase, over, parseColor, softGlassStops, softKind, type ControlGlassKind,
+  controlGlass, controlSamples, effectiveSamples, glassInk, glassStops, GLASS_CREAM, GLASS_GOLD, GLASS_MAROON_TEXT, GLASS_MAROON_UI, glassBase, over, parseColor, softGlassStops, softKind, type ControlGlassKind,
 } from '../../theme/glass';
 
 function lum(hex: string): number {
@@ -89,4 +89,60 @@ test('primary button glass IS the Search-by-mobile gold glass; brand IS the name
   assert.deepEqual([...GLASS_MAROON_UI], ['rgba(200,72,88,0.74)', 'rgba(158,24,36,0.82)', 'rgba(110,10,15,0.90)']);
   // White-text glass never puts a full sheen under the text.
   for (const k of ['maroon', 'success', 'dark', 'inverse'] as const) assert.notEqual(controlGlass(k).sheen, 'top', k);
+});
+
+/* ---------------- v1.5.13-demo: the rest of the tiles / rows / strips (Gaurav: "glassy look for every tile") ---------------- */
+
+const SUCCESS = '#2B8767', GOLD_DARK = '#A26B00', DANGER = '#B42318', OK_FG = '#5EE0A8', WARN_FG = '#EFA834';
+const WASH = { brandWash: '#FCF1F1', brandTint: '#F9E8E9', success: '#E3F5EF', cta: '#FDF0D9', muted: '#F5F1EE', danger: '#FDECEA' };
+const soft = (w: string) => `soft:${w}` as ControlGlassKind;
+
+/** [label, kind, background under the base, text colours (≥ 4.5), icon colours (≥ 3)]. */
+export const CONTRAST_CASES_1513: [string, ControlGlassKind, string, string[], string[]][] = [
+  ['Profile Log out (rose glass) · maroon label + icon', soft(WASH.brandTint), GLASS_CREAM, [MAROON], [MAROON]],
+  ['Profile settings rows / link rows / VoiceSettingsPanel (frost) · ink, secondary, maroon icons', 'frost', GLASS_CREAM, [INK, MUTED], [MAROON, MUTED]],
+  ['VoiceSettingsPanel unselected segment (soft grey glass) · ink', soft(WASH.muted), GLASS_CREAM, [INK], []],
+  ['VoiceSettingsPanel selected segment (maroon glass) · white', 'maroon', GLASS_CREAM, [WHITE], []],
+  ['Profile product chip (soft green glass) · deepened success ink', soft(WASH.success), GLASS_CREAM, [glassInk(SUCCESS)], [glassInk(SUCCESS)]],
+  ['Home Help & tutorials tile (frost) · ink + secondary, chevron', 'frost', GLASS_CREAM, [INK, MUTED], [MUTED]],
+  ['Payouts / Cases / Portfolio row tiles (frost) · ink, secondary, tone inks', 'frost', GLASS_CREAM, [INK, MUTED, DANGER, '#8A5A00'], [MAROON]],
+  ['Scan QR camera-off card (frost over the dark scanner) · ink, secondary', 'frost', '#000000', [INK, MUTED], []],
+  ['Scan QR camera-off icon disc / Mandate info strip / Docs icon well / Advance payout box (rose glass) · maroon icon, ink, secondary', soft(WASH.brandWash), GLASS_CREAM, [INK, MUTED], [MAROON]],
+  ['EmptyState disc (rose / green glass)', soft(WASH.brandWash), GLASS_CREAM, [], [MAROON]],
+  ['EmptyState success disc (deepened ink) / e-Sign KFS consented chip / Help Watched tag', soft(WASH.success), GLASS_CREAM, [glassInk(SUCCESS)], [glassInk(SUCCESS), SUCCESS]],
+  ['ErrorState disc (soft danger glass) · danger icon', soft(WASH.danger), GLASS_CREAM, [], [DANGER]],
+  ['e-Sign KFS awaiting chip / Mandate waiting pill / RC reminder strip (soft gold glass) · deepened gold ink, secondary, ink', soft(WASH.cta), GLASS_CREAM, [glassInk(GOLD_DARK), MUTED, INK], [glassInk(GOLD_DARK)]],
+  ['e-Sign KFS sending chip / Advance payout info (soft grey glass) · secondary, ink', soft(WASH.muted), GLASS_CREAM, [MUTED, INK], [MUTED]],
+  ['e-Sign status pill / Resend link (frost) · secondary, maroon', 'frost', GLASS_CREAM, [MUTED, MAROON], [MUTED]],
+  ['Mandate toast (ink glass) · white', 'dark', '#121212', [WHITE], [WHITE]],
+  ['Disbursal last timeline dot (green glass) · white tick', 'success', GLASS_CREAM, [], [WHITE]],
+  ['Disbursal timeline dots (soft green / gold glass) · icons', soft(WASH.success), GLASS_CREAM, [], [glassInk(SUCCESS)]],
+  ['Disbursal timer pill (frost) · maroon time + icon', 'frost', GLASS_CREAM, [MAROON], [MAROON]],
+  ['Docs approved disc (soft green glass) · success icon', soft(WASH.success), GLASS_CREAM, [], [SUCCESS]],
+  ['Player close disc (light glass on the ink player) · white glyph', 'inverse', '#121212', [], [WHITE]],
+  ['Live camera close disc / stamp panel (ink glass over a WHITE camera frame, worst case) · white', 'dark', WHITE, [WHITE], [WHITE]],
+  ['Zippy sheet (near-opaque glass over black) · ink, secondary', 'sheet', '#000000', [INK, MUTED], [INK]],
+  ['Zippy sheet close disc / dock toggle / input row (frost) · ink, maroon', 'frost', GLASS_CREAM, [INK, MAROON], [INK, MAROON]],
+  ['Help Play pill / Coming soon tag (gold glass) · ink', 'gold', GLASS_CREAM, [INK], [INK]],
+];
+
+test('v1.5.13 contrast: every newly glassed tile keeps text ≥ 4.5:1 and icons ≥ 3:1 on its effective colours', () => {
+  for (const [label, kind, bg, texts, icons] of CONTRAST_CASES_1513) {
+    const samples = controlSamples(kind, base(kind, bg));
+    for (const fg of texts) assert.ok(worst(fg, samples) >= 4.5, `${label}: text ${fg} ${worst(fg, samples).toFixed(2)}`);
+    for (const fg of icons) assert.ok(worst(fg, samples) >= 3, `${label}: icon ${fg} ${worst(fg, samples).toFixed(2)}`);
+  }
+});
+
+test('v1.5.13 contrast: the player Consent chip (clear glass over its own tone wash on the ink player) keeps its label ≥ 4.5:1', () => {
+  for (const [fg, wash] of [[OK_FG, 'rgba(0,160,122,0.18)'], [WARN_FG, 'rgba(246,200,90,0.14)']] as const) {
+    const under = over(wash, '#121212');
+    const samples = controlSamples('clear', under);
+    assert.ok(worst(fg, samples) >= 4.5, `${fg} ${worst(fg, samples).toFixed(2)}`);
+  }
+});
+
+test('v1.5.13 contrast: the Profile initials disc is the name-plate maroon text glass (white ≥ 4.5:1)', () => {
+  const samples = effectiveSamples(glassStops('#9D1D27', 'text'), WHITE);
+  assert.ok(worst(WHITE, samples) >= 4.5, worst(WHITE, samples).toFixed(2));
 });

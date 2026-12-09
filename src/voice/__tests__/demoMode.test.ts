@@ -34,8 +34,10 @@ const KEPT = ['DealerLogin', 'DealerOtp', 'Home', 'Profile', 'SearchMobile', 'Of
   // v1.5.7-demo addendum: TA / INF is ON (Get working capital tile → TaInf).
   'TaInf',
   // v1.5.9-demo: the QR scan journey is back.
-  'ScanQr'];
-const HIDDEN = ['MoneyInFlight', 'UpgradeLeads', 'Alerts', 'AlertSettings', 'OfferVideo', 'MyCreatives', 'DealerBranding', 'FestiveVideos', 'FestiveCustomise', 'FestivePlayer', 'Help', 'ShortsFeed', 'ComingSoon', 'QuickList', 'HelpSupport', 'PrivacyTerms'];
+  'ScanQr',
+  // v1.5.13-demo: Help & tutorials and its shorts feed are back.
+  'Help', 'ShortsFeed'];
+const HIDDEN = ['MoneyInFlight', 'UpgradeLeads', 'Alerts', 'AlertSettings', 'OfferVideo', 'MyCreatives', 'DealerBranding', 'FestiveVideos', 'FestiveCustomise', 'FestivePlayer', 'ComingSoon', 'QuickList', 'HelpSupport', 'PrivacyTerms'];
 
 const nav = (route: string, intent = 'NAV', filter?: string) =>
   parseResponse({ transcript: 'x', confidence: 1, intent, score: 1, status: 'ok', action: { type: 'navigate', route, ...(filter ? { filter } : {}) } });
@@ -92,7 +94,7 @@ test('demo: exactly the non-journey routes are hidden; the journey and the 4 til
   for (const r of HIDDEN) assert.equal(isDemoHiddenRoute(r, ON), true, r);
   assert.deepEqual([...DEMO_HIDDEN_ROUTES].sort(), [...HIDDEN].sort());
   for (const f of DEMO_FEATURES) assert.equal(demoHidden(f, ON), !DEMO_SHOWN.includes(f), f);
-  assert.deepEqual([...DEMO_SHOWN], ['delivery', 'taInf', 'scanQr']);
+  assert.deepEqual([...DEMO_SHOWN], ['delivery', 'taInf', 'scanQr', 'help']);
   assert.equal(demoHidden('taInf', ON), false);
 });
 
@@ -127,9 +129,10 @@ test('demo: every catalogue intent that targets a hidden screen is blocked; jour
   }
 });
 
-test('demo: hidden phrases read on the phone are blocked (money in flight, alerts, leads, My creatives list, help)', () => {
+test('demo: hidden phrases read on the phone are blocked (money in flight, alerts, leads, My creatives list)', () => {
+  // v1.5.13-demo: 'open help' is no longer blocked (Help & tutorials is shown; see help1513.test.ts).
   for (const t of ['money in flight dikhao', 'open money in flight', 'paisa kahan atka hai', 'alerts dikhao', 'notification settings kholo', 'upgrade leads dikhao',
-    'meri videos dikhao', 'open help']) {
+    'meri videos dikhao']) {
     const cmd = phoneReading(t);
     assert.ok(demoBlocksCommand(cmd, 'Home', ON), `${t} → ${cmd.intent} ${JSON.stringify(cmd.action)}`);
   }

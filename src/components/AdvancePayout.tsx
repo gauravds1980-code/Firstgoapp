@@ -10,7 +10,8 @@ import { Chip, inrShort } from './business';
 import { Sheet } from './Sheet';
 import { Slider } from './Slider';
 import { copyUtr } from './Toast';
-import { Button, Card, Field, Icon, PressableScale, ReadOnlyRow, Text } from './ui';
+import { Button, Card, Field, GlassBox, Icon, PressableScale, ReadOnlyRow, Text } from './ui';
+import { softKind } from '../theme/glass';
 
 export interface AdvanceState { months: { label: string; amt: number }[]; avg: number; limit: number; outstanding: number; available: number; records: AdvanceRecord[] }
 
@@ -39,6 +40,8 @@ export function AdvancePayoutCard({ dealerId, a, account }: { dealerId: string; 
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
         {/* Decorative icon: Zippy may rest on it only if nothing better is free (soft). */}
         <ZippyAvoid weight="soft" style={{ width: 40, height: 40, borderRadius: radius.md, backgroundColor: colors.primaryTint, alignItems: 'center', justifyContent: 'center' }}>
+          {/* v1.5.13-demo: rose glass well (absolute layer; flat when the gate is off). */}
+          <GlassBox kind={softKind(colors.primaryTint)} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, borderRadius: radius.md }} />
           <Icon name="cash-fast" size={22} color={colors.primary} />
         </ZippyAvoid>
         {/* Two short lines so neither wraps mid-phrase at 360dp. The avoid-rect hugs the text (not the
@@ -52,10 +55,10 @@ export function AdvancePayoutCard({ dealerId, a, account }: { dealerId: string; 
       </View>
 
       <ZippyAvoid style={{ gap: space.xxs }}>
-        <View style={{ backgroundColor: colors.primaryTint, borderRadius: radius.md, padding: space.sm, gap: 2 }}>
+        <GlassBox kind={softKind(colors.primaryTint)} style={{ backgroundColor: colors.primaryTint, borderRadius: radius.md, padding: space.sm, gap: 2 }}>
           <Text variant="caption" color={colors.textSecondary}>{a.months.map((m, i) => `${m.label}${i === 2 ? ' (to date)' : ''} ${inr(m.amt)}`).join(' · ')}</Text>
           <Text variant="bodyStrong" style={tab}>Avg of last 3 months {inr(a.avg)} × 3 = {inr(a.limit)} limit</Text>
-        </View>
+        </GlassBox>
         <ReadOnlyRow label="Limit (3 × average)" value={inr(a.limit)} />
         {a.outstanding > 0 && <ReadOnlyRow label="Advance outstanding" value={`− ${inr(a.outstanding)}`} />}
         <ReadOnlyRow label="Available now" value={inr(avail)} strong />
@@ -90,10 +93,10 @@ export function AdvancePayoutCard({ dealerId, a, account }: { dealerId: string; 
           )}
         </View>
       ) : (
-        <View style={{ flexDirection: 'row', gap: space.xs, alignItems: 'flex-start', backgroundColor: colors.surfaceMuted, borderRadius: radius.md, padding: space.sm }}>
+        <GlassBox kind={softKind(colors.surfaceMuted)} style={{ flexDirection: 'row', gap: space.xs, alignItems: 'flex-start', backgroundColor: colors.surfaceMuted, borderRadius: radius.md, padding: space.sm }}>
           <Icon name="information-outline" size={18} color={colors.textSecondary} />
           <Text variant="caption" color={colors.text} style={{ flex: 1 }}>Advance payout is available from {inr(ADVANCE_MIN)}. Your current limit is {inr(avail)}.</Text>
-        </View>
+        </GlassBox>
       )}
 
       <ZippyAvoid>

@@ -3,7 +3,7 @@ import { ActivityIndicator, Image, Linking, Platform, View } from 'react-native'
 import { useIsFocused } from '@react-navigation/native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { CameraView, useCameraPermissions } from 'expo-camera';
-import { Button, Icon, IconName, Pill, PillTone, PressableScale, Text } from '../ui';
+import { Button, GlassBox, Icon, IconName, Pill, PillTone, PressableScale, Text } from '../ui';
 import { HeaderDockSlot } from '../assistant/HeaderDockSlot';
 import { useVoiceMicHidden } from '../../voice/VoiceMic';
 import { creativeChrome, darkSurface } from '../../theme/library';
@@ -96,7 +96,8 @@ export function LivePhotoCapture({ consent, stampPlace, icon, onUse, onClose, vo
       ) : null}
 
       <View style={{ paddingTop: insets.top + space.xs, paddingHorizontal: space.sm, flexDirection: 'row', alignItems: 'center', gap: space.xs }}>
-        <PressableScale onPress={onClose} accessibilityRole="button" accessibilityLabel="Close camera"
+        {/* v1.5.13-demo: close disc and stamp panel on 'dark' glass (ink body ≥ 0.95 alpha: white stays ≥ 4.5:1 over any camera frame). */}
+        <PressableScale glass="dark" onPress={onClose} accessibilityRole="button" accessibilityLabel="Close camera"
           style={{ width: touch.min, height: touch.min, borderRadius: touch.min / 2, backgroundColor: darkSurface.panel, alignItems: 'center', justifyContent: 'center' }}>
           <Icon name="close" size={26} color={darkSurface.fg} />
         </PressableScale>
@@ -106,7 +107,7 @@ export function LivePhotoCapture({ consent, stampPlace, icon, onUse, onClose, vo
 
       {needsPermission ? (
         <View style={{ flex: 1, justifyContent: 'center', padding: space.lg }}>
-          <View style={{ backgroundColor: colors.surface, borderRadius: radius.xl, padding: space.lg, gap: space.sm, alignItems: 'center' }} accessibilityRole="alert">
+          <GlassBox kind="frost" style={{ backgroundColor: colors.surface, borderRadius: radius.xl, padding: space.lg, gap: space.sm, alignItems: 'center' }} accessibilityRole="alert">
             <Icon name="camera-off-outline" size={36} color={colors.primary} />
             <Text variant="h3" style={{ textAlign: 'center' }}>{denied ? 'Camera access is off' : 'Allow camera for the delivery photo'}</Text>
             <Text variant="body" color={colors.textSecondary} style={{ textAlign: 'center' }}>
@@ -122,7 +123,7 @@ export function LivePhotoCapture({ consent, stampPlace, icon, onUse, onClose, vo
               </PressableScale>
               )
             ) : null}
-          </View>
+          </GlassBox>
         </View>
       ) : !web && !perm ? (
         <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}><ActivityIndicator color={darkSurface.fg} accessibilityLabel="Checking camera permission" /></View>
@@ -141,14 +142,14 @@ export function LivePhotoCapture({ consent, stampPlace, icon, onUse, onClose, vo
               </View>
             )}
           </View>
-          <View style={{ marginHorizontal: space.md, backgroundColor: darkSurface.panel, borderRadius: radius.md, padding: space.sm, flexDirection: 'row', gap: space.sm }}
+          <GlassBox kind="dark" style={{ marginHorizontal: space.md, backgroundColor: darkSurface.panel, borderRadius: radius.md, padding: space.sm, flexDirection: 'row', gap: space.sm }}
             accessible accessibilityLabel={`${stampTime}. ${stampPlace}`}>
             <Icon name="map-marker" size={22} color={darkSurface.fg} />
             <View style={{ flex: 1 }}>
               <Text variant="bodyStrong" color={darkSurface.fg}>{stampTime}</Text>
               <Text variant="caption" color={darkSurface.fg}>{stampPlace}</Text>
             </View>
-          </View>
+          </GlassBox>
           <View style={{ paddingHorizontal: space.md, paddingTop: space.md, paddingBottom: Math.max(insets.bottom, space.md), gap: space.sm, alignItems: 'center' }}>
             {shot ? (
               <>

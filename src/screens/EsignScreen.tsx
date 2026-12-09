@@ -5,7 +5,8 @@ import { JourneyScreen } from '../components/Screen';
 import { useZippyMood } from '../components/assistant/zippyStore';
 import { useSectionTracker, useZippyPending } from '../components/assistant/zippySection';
 import { ZippyAvoid } from '../components/assistant/zippyAvoid';
-import { Banner, Button, Card, Icon, OtpInput, PressableScale, Skeleton, Text } from '../components/ui';
+import { Banner, Button, Card, GLASS_CONTROLS, GlassBox, Icon, OtpInput, PressableScale, Skeleton, Text } from '../components/ui';
+import { glassInk, softKind } from '../theme/glass';
 import { esign } from '../services';
 import type { EsignSession } from '../services/types';
 import { useApp } from '../state/AppState';
@@ -30,11 +31,12 @@ function KfsChip({ mobile, state }: { mobile: string; state: 'sending' | 'awaiti
     : state === 'awaiting' ? `KFS sent to customer on ${maskMobile(mobile)} · awaiting consent`
     : `KFS sent to ${maskMobile(mobile)} · consent received`;
   return (
-    <View accessibilityRole="text" accessibilityLiveRegion="polite" accessibilityLabel={text}
+    // v1.5.13-demo: a soft glass chip in the state's wash; ink one step deeper on glass (glassInk) for ≥ 4.5:1.
+    <GlassBox kind={softKind(bg)} accessibilityRole="text" accessibilityLiveRegion="polite" accessibilityLabel={text}
       style={{ alignSelf: 'stretch', flexDirection: 'row', alignItems: 'center', gap: space.xs, paddingHorizontal: space.sm, paddingVertical: space.xs, minHeight: 40, borderRadius: radius.pill, backgroundColor: bg }}>
-      <Icon name={icon} size={18} color={fg} />
-      <Text variant="label" color={fg} style={{ flex: 1, fontVariant: ['tabular-nums'] }}>{text}</Text>
-    </View>
+      <Icon name={icon} size={18} color={GLASS_CONTROLS ? glassInk(fg) : fg} />
+      <Text variant="label" color={GLASS_CONTROLS ? glassInk(fg) : fg} style={{ flex: 1, fontVariant: ['tabular-nums'] }}>{text}</Text>
+    </GlassBox>
   );
 }
 
@@ -104,11 +106,12 @@ export default function EsignScreen() {
   const footer = journey.esignDone || loading || (otp.length === 6 && session)
     ? <Button label="E-sign agreement" icon="draw-pen" onPress={() => verify()} loading={loading} success={journey.esignDone} />
     : (
-      <View accessible accessibilityLabel={`Signs automatically at the 6th digit. ${otp.length} of 6 entered`}
-        style={{ minHeight: touch.min, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: space.xs }}>
+      // v1.5.13-demo: the status line sits on a frost glass pill (same footprint).
+      <GlassBox kind="frost" accessible accessibilityLabel={`Signs automatically at the 6th digit. ${otp.length} of 6 entered`}
+        style={{ minHeight: touch.min, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: space.xs, borderRadius: radius.pill }}>
         <Icon name="draw-pen" size={20} color={colors.textSecondary} />
         <Text variant="bodyStrong" color={colors.textSecondary}>{session ? `Signs automatically at the 6th digit · ${otp.length}/6` : 'Sending the e-sign OTP…'}</Text>
-      </View>
+      </GlassBox>
     );
 
   return (
@@ -140,7 +143,7 @@ export default function EsignScreen() {
           : <Text variant="caption" color={colors.textSecondary}>The customer reads the 6-digit OTP from their SMS.</Text>}
       </View>
       <ZippyAvoid style={{ alignSelf: 'flex-end' }}>
-        <PressableScale disabled={resendIn > 0} dimDisabled={false} onPress={send} accessibilityRole="button" style={{ minHeight: touch.min, justifyContent: 'center' }}>
+        <PressableScale glass="frost" disabled={resendIn > 0} dimDisabled={false} onPress={send} accessibilityRole="button" style={{ minHeight: touch.min, justifyContent: 'center', paddingHorizontal: space.md, borderRadius: radius.pill }}>
           <Text variant="label" color={resendIn > 0 ? colors.textSecondary : colors.primary}>{resendIn > 0 ? `Resend OTP in 0:${String(resendIn).padStart(2, '0')}` : 'Resend OTP & KFS link'}</Text>
         </PressableScale>
       </ZippyAvoid>

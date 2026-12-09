@@ -1,7 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Image, Pressable, View, type LayoutChangeEvent } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Icon, IconName, Pill, PressableScale, Text } from '../ui';
+import { GLASS_CONTROLS, Icon, IconName, Pill, PressableScale, Text } from '../ui';
+import { GlassFill } from '../Glass';
 import { BrandLockup } from './BrandLockup';
 import { creativeBackground, creativeChrome, creativeFrameTone, darkSurface } from '../../theme/library';
 import { radius, space, touch } from '../../theme/tokens';
@@ -217,7 +218,8 @@ export function VideoPlayer({ title, status, format, c, deleted, consent, onClos
   return (
     <View style={{ flex: 1, backgroundColor: darkSurface.bg, paddingTop: insets.top }} onLayout={(e) => setW(e.nativeEvent.layout.width)}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs, paddingHorizontal: space.xs }}>
-        <PressableScale onPress={onClose} accessibilityRole="button" accessibilityLabel="Close player" style={{ width: touch.min, height: touch.min, alignItems: 'center', justifyContent: 'center' }}>
+        {/* v1.5.13-demo: the close button is a light glass disc on the dark player ('inverse' glass, white glyph). */}
+        <PressableScale glass="inverse" onPress={onClose} accessibilityRole="button" accessibilityLabel="Close player" style={{ width: touch.min, height: touch.min, borderRadius: touch.min / 2, alignItems: 'center', justifyContent: 'center' }}>
           <Icon name="close" size={28} color={darkSurface.fg} />
         </PressableScale>
         <Text variant="h3" color={darkSurface.fg} numberOfLines={2} style={{ flex: 1 }}>{title}</Text>
@@ -225,6 +227,8 @@ export function VideoPlayer({ title, status, format, c, deleted, consent, onClos
           <PressableScale onPress={consent.onPress} accessibilityRole="button" accessibilityLabel={`${consent.label}. Show consent details`}
             style={{ flexDirection: 'row', alignItems: 'center', gap: space.xxs, minHeight: touch.min, justifyContent: 'center' }}>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.xxs, paddingHorizontal: space.xs, paddingVertical: space.xxs, borderRadius: 999, borderWidth: 1, borderColor: chipColors.border, backgroundColor: chipColors.bg }}>
+              {/* v1.5.13-demo: a faint clear glass layer (edge sheen + inner rim) over the chip's own tone wash. */}
+              {GLASS_CONTROLS ? <GlassFill kind="clear" radius={999} inset={1} /> : null}
               <Icon name={chipColors.icon} size={16} color={chipColors.fg} />
               <Text variant="label" color={chipColors.fg} numberOfLines={1}>{consent.label}</Text>
             </View>

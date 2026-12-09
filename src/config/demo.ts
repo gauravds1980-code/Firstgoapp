@@ -51,7 +51,14 @@ export type DemoFeature = (typeof DEMO_FEATURES)[number];
  * START_QR_JOURNEY voice intents. The scanner's small "Use demo QR" link resolves the signed-in demo dealer's own QR
  * customer (config/demoDealers.ts demoQrCustomerFor).
  */
-export const DEMO_SHOWN: readonly DemoFeature[] = ['delivery', 'taInf', 'scanQr'];
+/*
+ * v1.5.13-demo (Gaurav: "Help section tile?"): Help & tutorials is back (hidden since v1.5.6-demo, d3a830c): the Home
+ * "Help & tutorials" tile, the Profile row, the Help screen + its shorts feed (assets/tutorial/*.mp4), Zippy's "All
+ * tutorials" / "Watch a how-to for this screen" buttons and voice OPEN_HELP. Only what the dealer opens: tutorial
+ * NUDGES (Zippy offering a short by itself on a new screen / when stuck) stay off with the rest of proactive Zippy, and
+ * the Profile "Tutorial nudges" switch is not shown (it would control nothing). See demoHelp().
+ */
+export const DEMO_SHOWN: readonly DemoFeature[] = ['delivery', 'taInf', 'scanQr', 'help'];
 
 /** Is `feature` hidden? Every demo feature not in DEMO_SHOWN is hidden while the demo flag is on; nothing is hidden when it is off. */
 export function demoHidden(feature: DemoFeature, demo: boolean = DEMO_MODE): boolean {
@@ -181,6 +188,21 @@ export const DEMO_HIDE_DEV_PHASE = demoHidden('devPhase');
 export const DEMO_HIDE_MONEY_IN_FLIGHT = demoHidden('moneyInFlight');
 export const DEMO_HIDE_ALERTS = demoHidden('alerts');
 export const DEMO_HIDE_HELP = demoHidden('help');
+
+/**
+ * v1.5.13-demo: the Help & tutorials gate, one place. Full app (flag off): everything true, as before.
+ * - homeTile / profileRow / screen / zippyAllTutorials / zippyHowTo / voice: the dealer-opened doors (help shown).
+ * - nudges: Zippy offers a how-to by itself (new screen, stuck). Needs help shown AND proactive Zippy shown: off in the demo.
+ * - nudgeSetting: the Profile "Tutorial nudges" switch, only where nudges can happen.
+ * - supportLink: the Help screen's "FAQs & support" row, only when FAQs & support is shown (hidden in the demo).
+ */
+export interface DemoHelp { homeTile: boolean; profileRow: boolean; screen: boolean; zippyAllTutorials: boolean; zippyHowTo: boolean; voice: boolean; nudges: boolean; nudgeSetting: boolean; supportLink: boolean }
+export function demoHelp(demo: boolean = DEMO_MODE): DemoHelp {
+  const shown = !demoHidden('help', demo);
+  const nudges = shown && !demoHidden('proactiveZippy', demo);
+  return { homeTile: shown, profileRow: shown, screen: shown, zippyAllTutorials: shown, zippyHowTo: shown, voice: shown, nudges, nudgeSetting: nudges, supportLink: !demoHidden('support', demo) };
+}
+export const DEMO_HELP = demoHelp();
 export const DEMO_HIDE_SUPPORT = demoHidden('support');
 export const DEMO_HIDE_BRANDING = demoHidden('branding');
 export const DEMO_HIDE_SCAN_QR = demoHidden('scanQr');

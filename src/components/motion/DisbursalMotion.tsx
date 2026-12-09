@@ -2,10 +2,10 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { View } from 'react-native';
 import Animated, { Easing, interpolate, useAnimatedStyle, useReducedMotion, useSharedValue, withDelay, withSpring, withTiming } from 'react-native-reanimated';
 import Svg from 'react-native-svg';
-import { colors, space } from '../../theme/tokens';
+import { colors, elevation, space } from '../../theme/tokens';
 import { fmtDuration } from '../../utils/finance';
 import { haptic, hapticMoment } from '../../utils/haptics';
-import { Icon, Text } from '../ui';
+import { GLASS_CONTROLS, GlassBox, Icon, Text } from '../ui';
 import { ArcRing, BRAND, DrawPath, Particle, PulseRing, seeded } from './primitives';
 
 const CHECK = 'M30 52 L44 66 L71 37';
@@ -62,13 +62,14 @@ export function DisbursalHero({ totalSec }: { totalSec: number }) {
         </Animated.View>
       </View>
       <Text variant="overline" color={colors.success}>APPROVED & DISBURSED</Text>
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }} accessibilityLabel={`Approved and disbursed in ${fmtDuration(totalSec)}`}>
+      {/* v1.5.13-demo: the timer sits on a frost glass pill (same row; padding only when the gate is on). */}
+      <GlassBox kind="frost" style={[{ flexDirection: 'row', alignItems: 'center', gap: space.sm }, GLASS_CONTROLS ? { paddingLeft: space.sm, paddingRight: space.lg, paddingVertical: space.xxs, borderRadius: 999, ...(elevation.card as object) } : null]} accessibilityLabel={`Approved and disbursed in ${fmtDuration(totalSec)}`}>
         <View style={{ width: 46, height: 46, alignItems: 'center', justifyContent: 'center' }}>
           <ArcRing size={46} stroke={BRAND.gold} width={4} progress={arc} track="rgba(157,29,39,0.12)" />
           <Icon name="timer-outline" size={24} color={colors.primary} />
         </View>
         <Text variant="display" color={colors.primary} style={{ fontVariant: ['tabular-nums'] }}>{fmtDuration(shown)}</Text>
-      </View>
+      </GlassBox>
     </View>
   );
 }

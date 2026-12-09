@@ -8,7 +8,8 @@ import { useZippyMood } from '../components/assistant/zippyStore';
 import { useSectionTracker, useZippyPending } from '../components/assistant/zippySection';
 import { ZippyAvoid } from '../components/assistant/zippyAvoid';
 import { JourneyScreen } from '../components/Screen';
-import { Banner, Button, Card, Icon, Pill, ReadOnlyRow, Text } from '../components/ui';
+import { Banner, Button, Card, GLASS_CONTROLS, GlassBox, Icon, Pill, ReadOnlyRow, Text } from '../components/ui';
+import { glassInk, softKind } from '../theme/glass';
 import { UPI_MANDATE_EMI_CAP } from '../config/phases';
 import { ProductId, termsFor } from '../config/products';
 import { WaiverMotion } from '../components/motion/WaiverMotion';
@@ -226,14 +227,15 @@ export default function MandateScreen() {
             {qr.kind === 'waiting' && (
               // v1.3.0: status on one line, the timer on its own line below (an avoid-rect, so "valid m:ss" is never covered).
               <ZippyAvoid style={{ alignItems: 'center', gap: 2 }}>
-                <View style={{ alignItems: 'center', gap: 2 }} accessible
+                {/* v1.5.13-demo: the waiting status + timer on a soft gold glass pill. */}
+                <GlassBox kind={softKind(colors.ctaTint)} style={{ alignItems: 'center', gap: 2, ...(GLASS_CONTROLS ? { paddingHorizontal: space.md, paddingVertical: space.xs, borderRadius: radius.lg } : null) }} accessible
                   accessibilityLiveRegion="polite" accessibilityLabel={`Waiting for the customer's approval. QR valid for ${Math.ceil(left / 60)} more minutes`}>
                   <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs }}>
-                    <ActivityIndicator size="small" color={colors.ctaDark} />
-                    <Text variant="bodyStrong" color={colors.ctaDark}>Waiting for approval</Text>
+                    <ActivityIndicator size="small" color={GLASS_CONTROLS ? glassInk(colors.ctaDark) : colors.ctaDark} />
+                    <Text variant="bodyStrong" color={GLASS_CONTROLS ? glassInk(colors.ctaDark) : colors.ctaDark}>Waiting for approval</Text>
                   </View>
                   <Text variant="caption" color={colors.textSecondary} style={{ fontVariant: ['tabular-nums'] }}>Waiting {mmss(elapsed)} · QR valid {mmss(left)}</Text>
-                </View>
+                </GlassBox>
               </ZippyAvoid>
             )}
             {qr.kind === 'error' && (
@@ -254,11 +256,11 @@ export default function MandateScreen() {
               style={{ alignSelf: 'stretch' }} accessibilityHint="Creates the AutoPay mandate as if the customer approved it with their UPI PIN" />
             </ZippyAvoid>
             {toast ? (
-              <View accessibilityRole="alert" accessibilityLiveRegion="polite"
+              <GlassBox kind="dark" accessibilityRole="alert" accessibilityLiveRegion="polite"
                 style={{ alignSelf: 'stretch', flexDirection: 'row', alignItems: 'center', gap: space.xs, backgroundColor: colors.textStrong, borderRadius: radius.md, paddingHorizontal: space.sm, paddingVertical: space.xs }}>
                 <Icon name="information-outline" size={18} color="#fff" />
                 <Text variant="caption" color="#fff" style={{ flex: 1 }}>{toast}</Text>
-              </View>
+              </GlassBox>
             ) : null}
           </Card>
         </View>
@@ -310,10 +312,10 @@ export default function MandateScreen() {
             <ReadOnlyRow label="End date" value={fmt(end)} />
             <ReadOnlyRow label="Max debit amount" value={inr(maxAmt)} />
           </Card>
-          <View style={{ flexDirection: 'row', gap: space.sm, alignItems: 'flex-start', padding: space.sm, borderRadius: radius.md, backgroundColor: colors.primaryTint }}>
+          <GlassBox kind={softKind(colors.primaryTint)} style={{ flexDirection: 'row', gap: space.sm, alignItems: 'flex-start', padding: space.sm, borderRadius: radius.md, backgroundColor: colors.primaryTint }}>
             <Icon name="shield-lock-outline" size={22} color={colors.primary} />
             <Text variant="caption" style={{ flex: 1 }}>The customer approves once with their UPI PIN. They get a pre-debit notification 24 hours before each EMI.</Text>
-          </View>
+          </GlassBox>
         </View>
       )}
     </JourneyScreen>

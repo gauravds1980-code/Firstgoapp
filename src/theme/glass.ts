@@ -115,7 +115,7 @@ export function effectiveSamples(stops: readonly string[], bg: string, sheenTop 
  * - `soft:<hex>`: a tinted frost from a soft tone wash (Pill / Banner / AlertCard / tone cards); the tone ink on top.
  * Disabled controls keep their solid grey (no glass) so "disabled" stays unmistakable.
  */
-export type ControlGlassKind = 'frost' | 'gold' | 'maroon' | 'secondary' | 'success' | 'dark' | 'inverse' | 'sheet' | `soft:${string}`;
+export type ControlGlassKind = 'frost' | 'gold' | 'maroon' | 'secondary' | 'success' | 'dark' | 'inverse' | 'clear' | 'sheet' | `soft:${string}`;
 export type GlassSheenKind = 'top' | 'edge' | 'none';
 export interface ControlGlass { stops: readonly [string, string, string]; rim: string; inner: string; sheen: GlassSheenKind }
 
@@ -124,6 +124,8 @@ export const GLASS_SHEET_BODY = ['rgba(255,255,255,0.985)', 'rgba(255,252,250,0.
 export const GLASS_SUCCESS = ['rgba(40,128,98,0.96)', 'rgba(32,114,86,0.97)', 'rgba(22,90,67,0.98)'] as const;
 export const GLASS_DARK = ['rgba(60,60,66,0.95)', 'rgba(34,34,34,0.96)', 'rgba(18,18,18,0.97)'] as const;
 export const GLASS_INVERSE = ['rgba(255,255,255,0.24)', 'rgba(255,255,255,0.15)', 'rgba(255,255,255,0.10)'] as const;
+/** v1.5.13-demo: a faint clear glass for tinted chips on the dark player (keeps the chip's own wash and its ink ≥ 4.5:1). */
+export const GLASS_CLEAR = ['rgba(255,255,255,0.10)', 'rgba(255,255,255,0.05)', 'rgba(255,255,255,0.03)'] as const;
 /** Hairline outer rim for frost on the light canvas (a white rim alone vanishes on cream). */
 export const FROST_EDGE = 'rgba(110,10,15,0.13)';
 /** Maroon-tinted rim of the secondary button. */
@@ -148,6 +150,7 @@ export function controlGlass(kind: ControlGlassKind): ControlGlass {
     case 'success': return { stops: GLASS_SUCCESS, rim: GLASS_RIM, inner: GLASS_INNER_RIM, sheen: 'edge' };
     case 'dark': return { stops: GLASS_DARK, rim: white(0.22), inner: white(0.08), sheen: 'edge' };
     case 'inverse': return { stops: GLASS_INVERSE, rim: white(0.45), inner: white(0.12), sheen: 'edge' };
+    case 'clear': return { stops: GLASS_CLEAR, rim: white(0.4), inner: white(0.14), sheen: 'edge' };
     case 'sheet': return { stops: GLASS_SHEET_BODY, rim: white(0.9), inner: white(0.9), sheen: 'top' };
     default: return { stops: softGlassStops(kind.slice(5)), rim: white(0.9), inner: white(0.7), sheen: 'top' };
   }
@@ -167,7 +170,7 @@ export function controlSamples(kind: ControlGlassKind, bg: string): string[] {
  * the effective colour is the one the contrast test composites: glass over the cream canvas). Dark / inverse glass sits
  * over its own dark or maroon surface (transparent base). */
 export const GLASS_CREAM = '#FDF4EF';
-export const glassBase = (kind: ControlGlassKind): string => (kind === 'dark' || kind === 'inverse' ? 'transparent' : GLASS_CREAM);
+export const glassBase = (kind: ControlGlassKind): string => (kind === 'dark' || kind === 'inverse' || kind === 'clear' ? 'transparent' : GLASS_CREAM);
 /** A soft tint as a glass kind, or plain frost when the colour is not a #RRGGBB wash (or is white). */
 export function softKind(bg: unknown): ControlGlassKind {
   return typeof bg === 'string' && /^#[0-9a-f]{6}$/i.test(bg) && bg.toUpperCase() !== '#FFFFFF' ? `soft:${bg}` : 'frost';

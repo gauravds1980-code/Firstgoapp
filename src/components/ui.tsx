@@ -108,8 +108,10 @@ const PRESS_LOCK_MS = 700;
  * taps are ignored while loading, while an async onPress is pending, and for PRESS_LOCK_MS after a tap.
  * Labels are verb-led, centred, at most 2 lines (never clipped) — see ButtonLabel.
  */
-export function Button({ label, onPress, variant = 'primary', icon, iconRight, loading, disabled, success, style, accessibilityHint, fg: fgOverride }: {
-  fg?: string; label: string; onPress?: () => void | Promise<unknown>; variant?: 'primary' | 'brand' | 'secondary' | 'ghost'; icon?: IconName; iconRight?: IconName;
+export function Button({ label, onPress, variant = 'primary', icon, iconRight, loading, disabled, success, style, accessibilityHint, fg: fgOverride, glass: glassOverride }: {
+  fg?: string;
+  /** v1.5.13-demo: a different glass kind for this button (e.g. the Profile Log out on rose glass); keeps the button's own border colour. Gate-checked. */
+  glass?: ControlGlassKind; label: string; onPress?: () => void | Promise<unknown>; variant?: 'primary' | 'brand' | 'secondary' | 'ghost'; icon?: IconName; iconRight?: IconName;
   loading?: boolean; disabled?: boolean; success?: boolean; style?: StyleProp<ViewStyle>; accessibilityHint?: string;
 }) {
   const lastTap = useRef(0);
@@ -124,7 +126,7 @@ export function Button({ label, onPress, variant = 'primary', icon, iconRight, l
   const fg = off ? colors.onDisabled : success ? colors.onPrimary : fgOverride ?? (variant === 'primary' ? colors.onCta : variant === 'brand' ? colors.onPrimary : colors.primary);
   // v1.5.12-demo: primary → bright gold glass, brand → maroon glass, secondary → frost with a maroon rim, success → green
   // glass. Disabled keeps the solid grey; ghost stays text-only (a faint frost while pressed). Same size and layout.
-  const gk: ControlGlassKind | null = !GLASS_CONTROLS || off ? null : success ? 'success' : variant === 'primary' ? 'gold' : variant === 'brand' ? 'maroon' : variant === 'secondary' ? 'secondary' : null;
+  const gk: ControlGlassKind | null = !GLASS_CONTROLS || off ? null : success ? 'success' : glassOverride ? glassOverride : variant === 'primary' ? 'gold' : variant === 'brand' ? 'maroon' : variant === 'secondary' ? 'secondary' : null;
   const glassPressed = GLASS_CONTROLS && !off ? (gk ? { opacity: 0.86 } : { backgroundColor: 'rgba(255,255,255,0.72)' }) : null;
   const press = () => {
     const now = Date.now();
@@ -141,9 +143,9 @@ export function Button({ label, onPress, variant = 'primary', icon, iconRight, l
       accessibilityRole="button" accessibilityLabel={label} accessibilityHint={accessibilityHint}
       accessibilityState={{ busy, disabled: !!disabled || busy, checked: success ? true : undefined }}
       onPress={press} disabled={disabled || busy} dimDisabled={busy} pressedStyle={success ? undefined : glassPressed ?? { backgroundColor: pressedBg }}
-      glass={gk}
+      glass={gk} glassKeepBorder={!!glassOverride && !success}
       style={[s.btn, { backgroundColor: bg }, variant === 'secondary' && s.btnSecondary, variant === 'ghost' && s.btnGhost, success && { borderColor: colors.successBright },
-        off && variant === 'secondary' && { borderColor: colors.disabledBorder }, gk && (gk === 'gold' || gk === 'maroon' || gk === 'success') ? elevation.card as object : null, style]}
+        off && variant === 'secondary' && { borderColor: colors.disabledBorder }, gk && (gk === 'gold' || gk === 'maroon' || gk === 'success' || glassOverride) ? elevation.card as object : null, style]}
     >
       {busy ? (
         <>
@@ -175,6 +177,23 @@ export function Card({ children, style, tone }: { children: React.ReactNode; sty
   }
   return <View style={[s.card, tone ? { backgroundColor: tone, borderColor: 'transparent' } : null, style]}>{children}</View>;
 }
+
+/**
+ * v1.5.13-demo: a list of tappable rows. Flag off: one card with dividers (exactly as before). Glass on: each row is its
+ * own frost glass tile with a small gap (no glass-on-glass card behind), and the empty state sits in a glass card.
+ */
+export function RowList({ empty, children }: { empty?: React.ReactNode; children?: React.ReactNode }) {
+  if (GLASS_CONTROLS) return <View style={{ gap: space.xs }}>{empty ? <Card style={{ padding: 0 }}>{empty}</Card> : null}{children}</View>;
+  return <Card style={{ padding: 0 }}>{empty}{children}</Card>;
+}
+/** Row box inside a RowList / card: glass on → rounded tile with a border + card shadow; off → the old bottom divider. */
+export function rowTile(last: boolean, divider: string = colors.border, r: number = radius.lg): ViewStyle {
+  return GLASS_CONTROLS
+    ? { borderRadius: r, borderWidth: 1, borderColor: colors.border, ...(elevation.card as object) }
+    : { borderBottomWidth: last ? 0 : 1, borderBottomColor: divider };
+}
+/** The glass kind for a row drawn with rowTile (null when the gate is off). */
+export const ROW_GLASS: ControlGlassKind | null = GLASS_CONTROLS ? 'frost' : null;
 
 export function Badge({ count, style }: { count: number; style?: StyleProp<ViewStyle> }) {
   if (!count) return null;
@@ -246,7 +265,8 @@ export function EmptyState({ icon, title, body, action, tone = 'neutral' }: { ic
   const [bg, fg] = tone === 'success' ? [colors.successSoft, colors.success] : [colors.primaryTint, colors.primary];
   return (
     <View style={{ alignItems: 'center', paddingVertical: space.lg, paddingHorizontal: space.md, gap: space.xs }} accessibilityRole="summary">
-      <View style={[s.circle, { backgroundColor: bg }]}><Icon name={icon} size={28} color={fg} /></View>
+      {/* v1.5.13-demo: a soft glass disc in the tone wash (GlassBox: flat when the gate is off). */}
+      <GlassBox kind={softKind(bg)} style={[s.circle, { backgroundColor: bg }]}><Icon name={icon} size={28} color={GLASS_CONTROLS ? glassInk(fg) : fg} /></GlassBox>
       <Text variant="h3" style={{ textAlign: 'center' }}>{title}</Text>
       <Text variant="body" color={colors.textSecondary} style={{ textAlign: 'center' }}>{body}</Text>
       {action && <Button label={action.label} icon={action.icon} variant="secondary" onPress={action.onPress} style={{ alignSelf: 'stretch', marginTop: space.xs }} />}
@@ -257,7 +277,7 @@ export function EmptyState({ icon, title, body, action, tone = 'neutral' }: { ic
 export function ErrorState({ title, body, onRetry }: { title: string; body: string; onRetry?: () => void }) {
   return (
     <View style={{ alignItems: 'center', padding: space.lg, gap: space.sm }}>
-      <View style={[s.circle, { backgroundColor: colors.dangerSoft }]}><Icon name="wifi-off" size={28} color={colors.danger} /></View>
+      <GlassBox kind={softKind(colors.dangerSoft)} style={[s.circle, { backgroundColor: colors.dangerSoft }]}><Icon name="wifi-off" size={28} color={colors.danger} /></GlassBox>
       <Text variant="h3" style={{ textAlign: 'center' }}>{title}</Text>
       <Text variant="body" color={colors.textSecondary} style={{ textAlign: 'center' }}>{body}</Text>
       {onRetry && <Button label="Try again" variant="secondary" icon="refresh" onPress={onRetry} style={{ alignSelf: 'stretch' }} />}

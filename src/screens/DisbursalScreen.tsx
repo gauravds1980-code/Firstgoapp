@@ -8,7 +8,11 @@ import { JourneyScreen } from '../components/Screen';
 import { copyUtr, useToast } from '../components/Toast';
 import { useSectionTracker } from '../components/assistant/zippySection';
 import { ZippyAvoid } from '../components/assistant/zippyAvoid';
-import { Button, Card, Icon, IconName, PressableScale, Text } from '../components/ui';
+import { Button, Card, GLASS_CONTROLS, GlassBox, Icon, IconName, PressableScale, Text } from '../components/ui';
+import { glassInk, softKind } from '../theme/glass';
+
+/** v1.5.13-demo: tone inks one step deeper on glass (≥ 4.5:1); unchanged when the gate is off. */
+const ink = (c: string) => (GLASS_CONTROLS ? glassInk(c) : c);
 import { Milestone, useApp } from '../state/AppState';
 import { colors, radius, space, touch } from '../theme/tokens';
 import { charges, fmtDuration, inr } from '../utils/finance';
@@ -96,14 +100,16 @@ export default function DisbursalScreen() {
           return (
             <Animated.View key={s.key} entering={reduce ? undefined : FadeInLeft.delay(700 + i * 140).springify().damping(15)} style={{ flexDirection: 'row', gap: space.sm }}>
               <View style={{ alignItems: 'center' }}>
-                <View style={{ width: 32, height: 32, borderRadius: 16, backgroundColor: last ? colors.successBright : waived[s.key] ? colors.ctaTint : colors.successSoft, alignItems: 'center', justifyContent: 'center', borderWidth: waived[s.key] ? 1.5 : 0, borderColor: colors.cta }}>
-                  <Icon name={last ? 'check-bold' : s.icon} size={18} color={last ? '#fff' : waived[s.key] ? colors.ctaDark : colors.success} />
-                </View>
+                {/* v1.5.13-demo: glass dots: deep green glass for the last (white tick), soft green / gold glass for the rest. */}
+                <GlassBox kind={last ? 'success' : softKind(waived[s.key] ? colors.ctaTint : colors.successSoft)} keepBorder
+                  style={{ width: 32, height: 32, borderRadius: 16, backgroundColor: last ? colors.successBright : waived[s.key] ? colors.ctaTint : colors.successSoft, alignItems: 'center', justifyContent: 'center', borderWidth: waived[s.key] ? 1.5 : 0, borderColor: colors.cta }}>
+                  <Icon name={last ? 'check-bold' : s.icon} size={18} color={last ? '#fff' : ink(waived[s.key] ? colors.ctaDark : colors.success)} />
+                </GlassBox>
                 {!last && <View style={{ width: 2, flex: 1, minHeight: 14, backgroundColor: colors.successBright, opacity: 0.35 }} />}
               </View>
               <View style={{ flex: 1, paddingBottom: last ? 0 : space.sm, paddingTop: 5 }}>
                 <Text variant="bodyStrong">{s.label}</Text>
-                {waived[s.key] ? <Text variant="caption" color={colors.ctaDark}>On file with bank · step skipped</Text> : null}
+                {waived[s.key] ? <Text variant="caption" color={ink(colors.ctaDark)}>On file with bank · step skipped</Text> : null}
               </View>
               <Text variant="label" color={last ? colors.success : colors.textSecondary} style={{ paddingTop: 6, fontVariant: ['tabular-nums'] }}>{i === 0 ? '0s' : `+${fmtDuration(at[i]!)}`}</Text>
             </Animated.View>
@@ -112,10 +118,11 @@ export default function DisbursalScreen() {
       </Card>
       </View>
 
-      <View style={{ borderRadius: radius.md, padding: space.sm, backgroundColor: colors.ctaTint, flexDirection: 'row', gap: space.xs }}>
-        <Icon name="card-account-details-outline" size={20} color={colors.ctaDark} />
+      {/* v1.5.13-demo: the RC reminder strip on soft gold glass. */}
+      <GlassBox kind={softKind(colors.ctaTint)} style={{ borderRadius: radius.md, padding: space.sm, backgroundColor: colors.ctaTint, flexDirection: 'row', gap: space.xs }}>
+        <Icon name="card-account-details-outline" size={20} color={ink(colors.ctaDark)} />
         <Text variant="caption" style={{ flex: 1 }}>Remember to upload the RC once registration is done (Actions → RC Pendency).</Text>
-      </View>
+      </GlassBox>
     </JourneyScreen>
   );
 }

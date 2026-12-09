@@ -1,7 +1,8 @@
 import React, { useEffect, useReducer, useState } from 'react';
 import { Platform, Switch, View } from 'react-native';
 import { ZippyAvoid } from '../components/assistant/zippyAvoid';
-import { Icon, PressableScale, Text } from '../components/ui';
+import { GlassBox, Icon, PressableScale, Text } from '../components/ui';
+import { softKind } from '../theme/glass';
 import { SHOW_DEV_UI } from '../config/devFlags';
 import { DEMO_HIDE_DEV_PHASE } from '../config/demo';
 import { colors, radius, space, touch } from '../theme/tokens';
@@ -32,7 +33,8 @@ function Segmented<T extends string>({ value, options, onChange, label }: { valu
         {options.map((o) => {
           const on = o.key === value;
           return (
-            <PressableScale key={o.key} onPress={() => onChange(o.key)} accessibilityRole="radio" accessibilityState={{ selected: on }} accessibilityLabel={o.label}
+            // v1.5.13-demo: selected = maroon glass, the others = a soft grey glass (GLASS_CONTROLS gate inside glassProps).
+            <PressableScale key={o.key} glass={on ? 'maroon' : softKind(colors.surfaceMuted)} onPress={() => onChange(o.key)} accessibilityRole="radio" accessibilityState={{ selected: on }} accessibilityLabel={o.label}
               style={{ flex: 1, minHeight: touch.min, paddingHorizontal: space.xs, borderRadius: radius.pill, alignItems: 'center', justifyContent: 'center', backgroundColor: on ? colors.primary : colors.surfaceMuted }}>
               <Text variant="label" color={on ? colors.onPrimary : colors.text} numberOfLines={1}>{o.label}</Text>
             </PressableScale>
@@ -79,7 +81,8 @@ export function VoiceSettingsPanel() {
   const turns = voiceMetrics.turns();
   const onDeviceShare = turns.length ? Math.round((turns.filter((t) => t.path === 'device').length / turns.length) * 100) : 0;
   return (
-    <View style={card}>
+    // v1.5.13-demo: the panel is a frost glass tile like every other card (GlassBox: flat View when the gate is off).
+    <GlassBox kind="frost" style={card}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
         <Icon name="microphone-settings" size={22} color={colors.primary} />
         <Text variant="bodyStrong" style={{ flex: 1 }}>Talking to Zippy</Text>
@@ -188,6 +191,6 @@ export function VoiceSettingsPanel() {
           )}
         </View>
       )}
-    </View>
+    </GlassBox>
   );
 }

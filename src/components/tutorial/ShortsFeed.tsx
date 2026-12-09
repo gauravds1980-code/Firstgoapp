@@ -173,7 +173,8 @@ export default function ShortsFeed() {
 
 function ChromeButton({ icon, label, onPress }: { icon: React.ComponentProps<typeof Icon>['name']; label: string; onPress: () => void }) {
   return (
-    <PressableScale onPress={onPress} accessibilityRole="button" accessibilityLabel={label} hitSlop={6}
+    // v1.5.13-demo: ink glass discs (white glyph ≥ 4.5:1 over any video frame).
+    <PressableScale glass="dark" onPress={onPress} accessibilityRole="button" accessibilityLabel={label} hitSlop={6}
       style={{ width: touch.min, height: touch.min, borderRadius: touch.min / 2, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(0,0,0,0.35)' }}>
       <Icon name={icon} size={24} color="#fff" />
     </PressableScale>
@@ -249,7 +250,7 @@ function FeedPage({ entry, index, count, W, H, insets, active, hasPlayer, coming
         </View>
         {entry.subtitle ? <Text variant="body" color="rgba(255,255,255,0.88)" numberOfLines={1} maxFontSizeMultiplier={fontScaleCap.compact}>{entry.subtitle}</Text> : null}
         {cta && (
-          <PressableScale onPress={onTry} accessibilityRole="button" accessibilityLabel={`Try it now: ${entry.title}`}
+          <PressableScale glass="gold" onPress={onTry} accessibilityRole="button" accessibilityLabel={`Try it now: ${entry.title}`}
             style={{ alignSelf: 'flex-start', marginTop: space.xxs, minHeight: touch.min, flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: space.md, borderRadius: radius.pill, backgroundColor: AMBER }}>
             <Text variant="bodyStrong" color={colors.onCta} maxFontSizeMultiplier={fontScaleCap.control}>Try it now</Text>
             <Icon name="arrow-right" size={20} color={colors.onCta} />
@@ -356,7 +357,7 @@ function PageVideo({ entry, active, muted, onProgress, onFirstFrame, firstFrame 
           <Text variant="h3" color="#fff" style={{ textAlign: 'center' }} accessibilityLiveRegion="polite">
             {failure === 'offline' ? 'You’re offline — connect to watch this how-to' : 'Couldn’t load this how-to'}
           </Text>
-          <PressableScale onPress={() => { haptic.tap(); setNeedsTap(false); retry(); }}
+          <PressableScale glass="gold" onPress={() => { haptic.tap(); setNeedsTap(false); retry(); }}
             accessibilityRole="button" accessibilityLabel="Retry"
             style={{ minHeight: touch.min, paddingHorizontal: space.lg, borderRadius: radius.pill, backgroundColor: AMBER, justifyContent: 'center' }}>
             <Text variant="bodyStrong" color={colors.onCta}>Retry</Text>

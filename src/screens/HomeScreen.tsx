@@ -18,7 +18,7 @@ import { OemBadge } from '../components/OemBadge';
 import { useApp } from '../state/AppState';
 import { creativeKindVisible, FEATURES, USED_VEHICLES_ENABLED } from '../config/phases';
 import { demoDealerFor } from '../config/demoDealers';
-import { DEMO_HIDE_ALERTS, DEMO_HIDE_CREATIVES, DEMO_HIDE_DELIVERY, DEMO_HIDE_HELP, DEMO_HIDE_HOME_EXTRAS, DEMO_HIDE_MONEY_IN_FLIGHT, DEMO_HIDE_QUICK_LIST, DEMO_HIDE_SCAN_QR, DEMO_HIDE_TAINF, DEMO_HIDE_UPGRADE_LEADS, DEMO_GLASS, DEMO_DELIVERY_ENTRY, homeScanQrEntry } from '../config/demo';
+import { DEMO_HIDE_ALERTS, DEMO_HIDE_CREATIVES, DEMO_HIDE_DELIVERY, DEMO_HIDE_HOME_EXTRAS, DEMO_HIDE_MONEY_IN_FLIGHT, DEMO_HIDE_QUICK_LIST, DEMO_HIDE_SCAN_QR, DEMO_HIDE_TAINF, DEMO_HIDE_UPGRADE_LEADS, DEMO_GLASS, DEMO_DELIVERY_ENTRY, DEMO_HELP, homeScanQrEntry } from '../config/demo';
 import { DeliveryEntryCard, useDeliveryEntry } from '../components/DeliveryEntryCard';
 import { useVoiceDraft, voiceDraft } from '../voice/voiceDraft';
 import { colors, elevation, fontScaleCap, gutter, headerBtn, radius, space, touch } from '../theme/tokens';
@@ -306,10 +306,18 @@ export default function HomeScreen() {
         {/* v1.5.6-demo: no bell (Alerts inbox is not part of the demo; see NOTES-156.md). */}
         {!DEMO_HIDE_ALERTS && <BellBadge count={alerts.unread} onPress={() => nav.navigate('Alerts', { at: Date.now() })} />}
         <PressableScale accessibilityRole="button" accessibilityLabel={`Profile and settings, ${session?.name ?? 'Dealer'}`} onPress={() => nav.navigate('Profile')} hitSlop={headerBtn.hitSlop} style={iconBtn}>
-          {/* v1.5.12-demo: frost glass disc with the maroon rim (GlassBox is a plain View when the gate is off). */}
+          {/* v1.5.13-demo (Gaurav: "glassy … dealer name adjoining zippy"): the dealer's initials disc next to Zippy is the same
+              maroon glass as Zippy's disc and the name plate (white rim, edge sheen, white initials ≥ 4.5:1). Full app: as before. */}
+          {DEMO_GLASS.namePlate ? (
+            <GlassSurface width={headerBtn.disc} height={headerBtn.disc} radius={headerBtn.disc / 2} strength="text" sheen="edge" shadow="card" innerRim={false}
+              contentStyle={{ alignItems: 'center', justifyContent: 'center' }}>
+              <Text variant="label" color={colors.onPrimary} maxFontSizeMultiplier={fontScaleCap.control}>{initials(session?.name ?? 'Dealer')}</Text>
+            </GlassSurface>
+          ) : (
           <GlassBox kind={GLASS_CONTROLS ? 'frost' : null} keepBorder style={{ width: headerBtn.disc, height: headerBtn.disc, borderRadius: headerBtn.disc / 2, backgroundColor: colors.primarySoft, alignItems: 'center', justifyContent: 'center', borderWidth: 1.5, borderColor: colors.primary }}>
             <Text variant="label" color={colors.primary} maxFontSizeMultiplier={fontScaleCap.control}>{initials(session?.name ?? 'Dealer')}</Text>
           </GlassBox>
+          )}
         </PressableScale>
       </View>
 
@@ -535,8 +543,9 @@ export default function HomeScreen() {
               <DeliveryEntryCard entry={dvEntry.entry} onOpen={dvEntry.open} onMakeNew={dvEntry.makeNew} />
             </ZippyAvoid>
           ) : null}
-          {/* v1.3.0: Help & tutorials — a slim row under the tiles (the 2x2 grid stays intact on a 360dp phone). */}
-          {!DEMO_HIDE_HELP && <HelpRow onPress={() => nav.navigate('Help')} />}
+          {/* v1.3.0: Help & tutorials — a slim row under the tiles (the 2x2 grid stays intact on a 360dp phone).
+              v1.5.13-demo: shown again for every demo dealer (DEMO_HELP.homeTile), on frost glass with a glass icon chip. */}
+          {DEMO_HELP.homeTile && <HelpRow onPress={() => nav.navigate('Help')} />}
           {SHOW_DEV_UI && <Text variant="caption" color={colors.textSecondary}>Example data in Actions screens</Text>}
         </Section>
 
@@ -743,10 +752,10 @@ function ActionTile({ action, onPress }: { action: Tile | null; onPress: () => v
  */
 function HelpRow({ onPress }: { onPress: () => void }) {
   return (
-    <PressableScale onPress={onPress} accessibilityRole="button" accessibilityLabel="Help and tutorials. Short how-to videos for every step"
+    <PressableScale glass="frost" onPress={onPress} accessibilityRole="button" accessibilityLabel="Help and tutorials. Short how-to videos for every step"
       style={[{ minHeight: 64, flexDirection: 'row', alignItems: 'center', gap: space.sm, paddingLeft: space.sm, paddingRight: space.sm, paddingVertical: space.xs, borderRadius: radius.lg, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border }, elevation.card as object]}>
       <ZippyAvoid weight="soft">
-        <IconWell name="help" bg={colors.aiUser} />
+        <IconWell name="help" bg={colors.aiUser} glass={DEMO_GLASS.tiles} />
       </ZippyAvoid>
       <ZippyAvoid style={{ flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
         <View style={{ flex: 1, minWidth: 0 }}>

@@ -1,10 +1,11 @@
 import React from 'react';
 import { View } from 'react-native';
-import { Pill, PressableScale, Text } from '../ui';
+import { Pill, PressableScale, ROW_GLASS, Text, rowTile } from '../ui';
+import { DEMO_GLASS } from '../../config/demo';
 import { IconWell } from '../phosphor';
 import { ZippyAvoid } from '../assistant/zippyAvoid';
 import { statementTone, type StatementToneName } from '../../theme/library';
-import { colors, space } from '../../theme/tokens';
+import { colors, radius, space } from '../../theme/tokens';
 import { NB_HYPHEN } from '../../navigation/types';
 import type { ProductId } from '../../config/products';
 
@@ -30,9 +31,10 @@ export interface PayoutLineRowModel {
 export function PayoutLineRow({ row, onPress, last }: { row: PayoutLineRowModel; onPress?: () => void; last?: boolean }) {
   const a11y = [row.customer, row.vehicle, row.lan, row.figures, row.status, row.note].filter(Boolean).join(', ');
   return (
-    <PressableScale onPress={onPress} disabled={!onPress} dimDisabled={false} accessibilityRole="button" accessibilityLabel={`${a11y}. Open line`}
-      style={{ flexDirection: 'row', alignItems: 'flex-start', gap: space.sm, paddingVertical: space.sm, borderBottomWidth: last ? 0 : 1, borderBottomColor: statementTone.divider }}>
-      <IconWell name={row.product ?? 'car'} bg={statementTone.rowWell} />
+    // v1.5.13-demo: each statement line is its own frost glass tile inside the invoice card (rowTile / ROW_GLASS).
+    <PressableScale glass={ROW_GLASS} onPress={onPress} disabled={!onPress} dimDisabled={false} accessibilityRole="button" accessibilityLabel={`${a11y}. Open line`}
+      style={{ flexDirection: 'row', alignItems: 'flex-start', gap: space.sm, paddingVertical: space.sm, ...rowTile(!!last, statementTone.divider, radius.md), ...(ROW_GLASS ? { paddingHorizontal: space.sm } : null) }}>
+      <IconWell name={row.product ?? 'car'} bg={statementTone.rowWell} glass={DEMO_GLASS.tiles} />
       <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
         <Text variant="bodyStrong" numberOfLines={1}>{row.customer}</Text>
         <Text variant="caption" color={colors.textSecondary} numberOfLines={1}>{row.vehicle ? `${row.vehicle} · ` : ''}{row.lan.replace('-', NB_HYPHEN)}</Text>

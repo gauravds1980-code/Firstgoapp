@@ -4,7 +4,9 @@ import { DEMO_INSTAGRAM_ICON } from '../config/demo';
 import { OemBadge } from '../components/OemBadge';
 import { dealerOemMark } from '../config/oemBrand';
 import { DEMO_MODE } from '../config/phases';
-import { DEMO_HIDE_ALERTS, DEMO_HIDE_BRANDING, DEMO_HIDE_COMING_SOON, DEMO_HIDE_CONNECTED_ACCOUNTS, DEMO_HIDE_CREATIVES, DEMO_HIDE_DELIVERY, DEMO_HIDE_DEV_PHASE, DEMO_HIDE_HELP, DEMO_HIDE_SUPPORT, DEMO_GLASS, DEMO_DELIVERY_ENTRY } from '../config/demo';
+import { DEMO_HIDE_ALERTS, DEMO_HIDE_BRANDING, DEMO_HIDE_COMING_SOON, DEMO_HIDE_CONNECTED_ACCOUNTS, DEMO_HIDE_CREATIVES, DEMO_HIDE_DELIVERY, DEMO_HIDE_DEV_PHASE, DEMO_HIDE_SUPPORT, DEMO_GLASS, DEMO_DELIVERY_ENTRY, DEMO_HELP } from '../config/demo';
+import { GlassSurface } from '../components/Glass';
+import { glassInk, softKind } from '../theme/glass';
 import { useDeliveryEntry } from '../components/DeliveryEntryCard';
 import React, { useState } from 'react';
 import { logout } from '../services/auth';
@@ -13,9 +15,9 @@ import { useNavigation } from '@react-navigation/native';
 import { ZippyAvoid } from '../components/assistant/zippyAvoid';
 import type { IconName } from '../components/ui';
 import { JourneyScreen } from '../components/Screen';
-import { Button, Card, Icon, Pill, PressableScale, ReadOnlyRow, Text } from '../components/ui';
+import { Button, Card, GlassBox, Icon, Pill, PressableScale, ReadOnlyRow, Text } from '../components/ui';
 import { featuresFor, Phase, PHASE_LABELS } from '../config/phases';
-import { brandSource, colors, radius, space, touch } from '../theme/tokens';
+import { brandSource, colors, elevation, radius, space, touch } from '../theme/tokens';
 import { useApp } from '../state/AppState';
 import { DEALER_PRODUCTS } from '../config/products';
 import { DEALER_TYPE_LABEL, initials } from '../services/dealer';
@@ -41,6 +43,8 @@ export default function ProfileScreen() {
   // v1.5.6-demo: every row opens a hidden feature, so the demo renders none of them (and no empty card).
   // v1.5.12-demo: "Delivery videos" opens the same place as the Home delivery card (My creatives stays hidden).
   const dvEntry = useDeliveryEntry();
+  // v1.5.13-demo: every settings row and link row is its own glass tile (Gaurav: "glassy look for every tile").
+  const GLASS = DEMO_GLASS.controls;
   const rows: { icon: IconName; label: string; go: () => void; hide?: boolean }[] = ([
     { icon: 'account-group-outline', label: 'Manage staff logins', go: () => nav.navigate('ComingSoon', { kind: 'staff' }), hide: DEMO_HIDE_COMING_SOON },
     { icon: 'bell-outline', label: 'Notification settings', go: () => nav.navigate('AlertSettings'), hide: DEMO_HIDE_ALERTS },
@@ -48,16 +52,25 @@ export default function ProfileScreen() {
     { icon: 'filmstrip-box-multiple', label: FEATURES.creatives ? 'My creatives' : 'Delivery videos', go: () => nav.navigate('MyCreatives'), hide: DEMO_HIDE_DELIVERY || DEMO_HIDE_CREATIVES },
     { icon: 'instagram', label: 'Delivery videos', go: dvEntry.open, hide: !DEMO_DELIVERY_ENTRY.toolsRow },
     { icon: 'storefront-outline', label: 'Dealership branding', go: () => nav.navigate('DealerBranding'), hide: DEMO_HIDE_BRANDING },
-    { icon: 'play-box-multiple-outline', label: 'Help & tutorials', go: () => nav.navigate('Help'), hide: DEMO_HIDE_HELP },
+    { icon: 'play-box-multiple-outline', label: 'Help & tutorials', go: () => nav.navigate('Help'), hide: !DEMO_HELP.profileRow },
     { icon: 'lifebuoy', label: 'FAQs & support', go: () => nav.navigate('HelpSupport'), hide: DEMO_HIDE_SUPPORT },
     { icon: 'shield-lock-outline', label: 'Privacy & terms', go: () => nav.navigate('PrivacyTerms'), hide: DEMO_HIDE_SUPPORT },
   ] as { icon: IconName; label: string; go: () => void; hide?: boolean }[]).filter((r) => !r.hide);
   return (
-    <JourneyScreen title="Profile" assistant="profile" showTerms={false} footer={<Button label="Log out" variant="secondary" icon="logout" onPress={doLogout} loading={out} />}>
+    <JourneyScreen title="Profile" assistant="profile" showTerms={false} footer={
+      // v1.5.13-demo: Log out on rose glass (soft maroon-wash body, top sheen, the maroon rim kept, soft shadow). Full app: secondary.
+      <Button label="Log out" variant="secondary" icon="logout" onPress={doLogout} loading={out} glass={GLASS ? `soft:${colors.primarySoft}` : undefined} />}>
       <Card style={{ flexDirection: 'row', alignItems: 'center', gap: space.md }}>
+        {/* v1.5.13-demo: the dealer's initials disc is the Home name plate's maroon glass (text strength, edge sheen). */}
+        {DEMO_GLASS.namePlate ? (
+          <GlassSurface width={56} height={56} radius={28} strength="text" sheen="edge" shadow="card" innerRim={false} contentStyle={{ alignItems: 'center', justifyContent: 'center' }}>
+            <Text variant="h2" color={colors.onPrimary}>{initials(session?.name ?? 'Dealer')}</Text>
+          </GlassSurface>
+        ) : (
         <View style={{ width: 56, height: 56, borderRadius: 28, backgroundColor: colors.primary, alignItems: 'center', justifyContent: 'center' }}>
           <Text variant="h2" color={colors.onPrimary}>{initials(session?.name ?? 'Dealer')}</Text>
         </View>
+        )}
         <View style={{ flex: 1 }}>
           <Text variant="h3">{session?.name ?? 'ABC Motors'}</Text>
           {/* Code and location on their own lines (no dangling "·" when the line wraps). */}
@@ -87,10 +100,12 @@ export default function ProfileScreen() {
               {DEALER_PRODUCTS.filter((d) => !DEMO_MODE || profile.products.includes(d.key)).map((d) => {
                 const on = profile.products.includes(d.key);
                 return (
-                  <View key={d.key} style={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: space.sm, minHeight: 36, borderRadius: radius.pill, borderWidth: 1, borderColor: on ? colors.successBright : colors.border, backgroundColor: on ? colors.successSoft : colors.surfaceMuted }}>
-                    <Icon name={on ? 'check-circle' : 'minus-circle-outline'} size={16} color={on ? colors.success : colors.textMuted} />
-                    <Text variant="label" color={on ? colors.success : colors.textMuted}>{d.label}</Text>
-                  </View>
+                  // v1.5.13-demo: a soft green glass chip (ink one step deeper on glass: glassInk, ≥ 4.5:1).
+                  <GlassBox key={d.key} kind={GLASS ? softKind(on ? colors.successSoft : colors.surfaceMuted) : null} keepBorder
+                    style={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: space.sm, minHeight: 36, borderRadius: radius.pill, borderWidth: 1, borderColor: on ? colors.successBright : colors.border, backgroundColor: on ? colors.successSoft : colors.surfaceMuted }}>
+                    <Icon name={on ? 'check-circle' : 'minus-circle-outline'} size={16} color={on ? (GLASS ? glassInk(colors.success) : colors.success) : colors.textMuted} />
+                    <Text variant="label" color={on ? (GLASS ? glassInk(colors.success) : colors.success) : colors.textMuted}>{d.label}</Text>
+                  </GlassBox>
                 );
               })}
             </View>
@@ -104,7 +119,7 @@ export default function ProfileScreen() {
         <ReadOnlyRow label="Account" value="••••4321 (Current)" />
         <ReadOnlyRow label="IFSC" value="IDFB0040101" />
       </Card>
-      <View style={{ minHeight: 72, flexDirection: 'row', alignItems: 'center', gap: space.sm, paddingHorizontal: space.md, paddingVertical: space.sm, backgroundColor: colors.surface, borderRadius: radius.lg, borderWidth: 1, borderColor: colors.border }}>
+      <GlassBox kind={GLASS ? 'frost' : null} style={{ minHeight: 72, flexDirection: 'row', alignItems: 'center', gap: space.sm, paddingHorizontal: space.md, paddingVertical: space.sm, backgroundColor: colors.surface, borderRadius: radius.lg, borderWidth: 1, borderColor: colors.border }}>
         <Icon name="microphone-message" size={22} color={colors.primary} />
         {/* v1.3.0: worded in the positive, so the label matches the switch's on state. Same setting (askBeforeActing = !on). */}
         <View style={{ flex: 1, gap: 2 }}>
@@ -116,12 +131,13 @@ export default function ProfileScreen() {
             accessibilityHint="When on, Zippy acts on clear voice commands straight away and offers Undo"
             trackColor={{ false: colors.borderStrong, true: colors.primary }} thumbColor={colors.surface} ios_backgroundColor={colors.borderStrong} />
         </ZippyAvoid>
-      </View>
+      </GlassBox>
       {/* v1.4.0: talk mode, language, the phone's recognizer and voice speed stats. */}
       <VoiceSettingsPanel />
       {/* v1.3.0: Zippy offers a screen's how-to short on the first visit and when the dealer seems stuck. v1.5.6-demo: no tutorials. */}
-      {!DEMO_HIDE_HELP && (
-      <View style={{ minHeight: 72, flexDirection: 'row', alignItems: 'center', gap: space.sm, paddingHorizontal: space.md, paddingVertical: space.sm, backgroundColor: colors.surface, borderRadius: radius.lg, borderWidth: 1, borderColor: colors.border }}>
+      {/* v1.5.13-demo: Help is shown, but its nudges are not (Zippy never offers a short by itself in the demo): no switch. */}
+      {DEMO_HELP.nudgeSetting && (
+      <GlassBox kind={GLASS ? 'frost' : null} style={{ minHeight: 72, flexDirection: 'row', alignItems: 'center', gap: space.sm, paddingHorizontal: space.md, paddingVertical: space.sm, backgroundColor: colors.surface, borderRadius: radius.lg, borderWidth: 1, borderColor: colors.border }}>
         <Icon name="play-circle-outline" size={22} color={colors.primary} />
         <View style={{ flex: 1, gap: 2 }}>
           <Text variant="bodyStrong">Tutorial nudges</Text>
@@ -132,10 +148,23 @@ export default function ProfileScreen() {
             accessibilityHint="When on, Zippy offers a short how-to video on new screens and when you seem stuck"
             trackColor={{ false: colors.borderStrong, true: colors.primary }} thumbColor={colors.surface} ios_backgroundColor={colors.borderStrong} />
         </ZippyAvoid>
-      </View>
+      </GlassBox>
       )}
       {/* design-151: one grouped list with dividers (was seven separate one-row cards). */}
-      {rows.length > 0 && (
+      {/* v1.5.13-demo: each row is its own frost glass tile (no outer card, so glass never sits on glass). */}
+      {rows.length > 0 && GLASS && (
+      <View style={{ gap: space.xs }}>
+        {rows.map((r) => (
+          <PressableScale key={r.label} glass="frost" onPress={r.go} accessibilityRole="button" accessibilityLabel={r.label}
+            style={[{ minHeight: 56, flexDirection: 'row', alignItems: 'center', gap: space.sm, paddingHorizontal: space.md, borderRadius: radius.lg, borderWidth: 1, borderColor: colors.border }, elevation.card as object]}>
+            {r.icon === 'instagram' && DEMO_INSTAGRAM_ICON ? <InstagramMark size={24} /> : <Icon name={r.icon} size={22} color={colors.primary} />}
+            <Text variant="bodyStrong" style={{ flex: 1 }}>{r.label}</Text>
+            <ZippyAvoid><Icon name="chevron-right" size={22} color={colors.textSecondary} /></ZippyAvoid>
+          </PressableScale>
+        ))}
+      </View>
+      )}
+      {rows.length > 0 && !GLASS && (
       <Card style={{ padding: 0 }}>
         {rows.map((r, i) => (
           <PressableScale key={r.label} onPress={r.go} accessibilityRole="button" accessibilityLabel={r.label} style={{ minHeight: 56, flexDirection: 'row', alignItems: 'center', gap: space.sm, paddingHorizontal: space.md, ...(i ? { borderTopWidth: 1, borderTopColor: colors.border } : {}) }}>

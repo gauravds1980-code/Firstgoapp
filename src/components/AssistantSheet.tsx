@@ -1,9 +1,9 @@
 import { FEATURES } from '../config/phases';
-import { DEMO_HIDE_COMING_SOON, DEMO_HIDE_HELP, DEMO_HIDE_HOME_EXTRAS, DEMO_HIDE_SCAN_QR, isDemoHiddenRoute, DEMO_GLASS } from '../config/demo';
+import { DEMO_HELP, DEMO_HIDE_COMING_SOON, DEMO_HIDE_HOME_EXTRAS, DEMO_HIDE_SCAN_QR, isDemoHiddenRoute, DEMO_GLASS } from '../config/demo';
 import React, { useEffect, useState } from 'react';
 import { APP_NAME, ASSISTANT_NAME } from '../config/brand';
 import { ZippyCharacter } from './assistant/ZippyCharacter';
-import { FrostSurface, GlassSurface } from './Glass';
+import { FrostSurface, GlassFill, GlassSurface } from './Glass';
 import { RIDE_EXTRA, ZippyRide } from './assistant/ZippyRide';
 import { TIPS } from './assistant/tips';
 import { Faq, SECTION_HELP } from './assistant/sectionHelp';
@@ -13,7 +13,7 @@ import { Modal, Pressable, ScrollView, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { AssistantContext } from '../navigation/types';
 import { colors, radius, space, touch, type } from '../theme/tokens';
-import { Icon, PressableScale, Text } from './ui';
+import { GLASS_CONTROLS, GlassBox, Icon, PressableScale, Text } from './ui';
 import { SHOW_DEV_UI } from '../config/devFlags';
 import { voiceSession } from '../voice/voiceSession';
 import { navRef } from '../navigation/navRef';
@@ -161,7 +161,8 @@ export function AssistantSheet({ visible, onClose, context, route, product, dock
   const [thread, setThread] = useState<Msg[]>([greeting]);
   const [speaking, setSpeaking] = useState(false);
   // v1.3.0: this screen's how-to short opens the shorts feed (full screen) at that short.
-  const short = DEMO_HIDE_HELP ? null : tutorialForScreen(route);
+  // v1.5.13-demo: shown in the demo too (DEMO_HELP.zippyHowTo): the dealer taps it, Zippy never offers it by itself.
+  const short = DEMO_HELP.zippyHowTo ? tutorialForScreen(route) : null;
   const watchHowTo = () => { if (!short) return; onClose(); setTimeout(() => tutorials.openShorts(short.id), 250); };
   const openHelp = () => { onClose(); setTimeout(() => { if (canOpenHelp()) navRef.navigate('Help'); }, 250); };
   useEffect(() => { if (!visible) return; tutorials.dismissNudge(); setNudgeSuppressed('assistant-sheet', true); return () => setNudgeSuppressed('assistant-sheet', false); }, [visible]);
@@ -179,6 +180,8 @@ export function AssistantSheet({ visible, onClose, context, route, product, dock
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose} onShow={() => setThread([greeting])}>
       <Pressable style={{ flex: 1, backgroundColor: colors.scrim }} onPress={onClose} accessibilityLabel="Close assistant" />
       <View style={{ backgroundColor: colors.surface, borderTopLeftRadius: radius.xl, borderTopRightRadius: radius.xl, paddingHorizontal: space.lg, paddingTop: space.sm, paddingBottom: space.md + insets.bottom, maxHeight: '85%', gap: space.md }}>
+        {/* v1.5.13-demo: the same near-opaque sheet glass as the shared Sheet (GLASS_CONTROLS). */}
+        {GLASS_CONTROLS ? <GlassFill kind="sheet" radius={radius.xl} /> : null}
         <View style={{ alignSelf: 'center', width: 40, height: 4, borderRadius: 2, backgroundColor: colors.borderStrong }} />
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
           <View style={{ width: 52, height: product ? 52 * (1 + RIDE_EXTRA) : 52 }}>
@@ -188,7 +191,7 @@ export function AssistantSheet({ visible, onClose, context, route, product, dock
             <Text variant="h3">{ASSISTANT_NAME}</Text>
             <Text variant="caption" color={colors.textSecondary} numberOfLines={1}>Help for {CONTEXT_LABEL[context]}</Text>
           </View>
-          <PressableScale onPress={onClose} accessibilityRole="button" accessibilityLabel="Close" style={{ width: touch.min, height: touch.min, alignItems: 'center', justifyContent: 'center' }}>
+          <PressableScale glass="frost" onPress={onClose} accessibilityRole="button" accessibilityLabel="Close" style={{ width: touch.min, height: touch.min, borderRadius: touch.min / 2, alignItems: 'center', justifyContent: 'center' }}>
             <Icon name="close" size={24} color={colors.text} />
           </PressableScale>
         </View>
@@ -264,8 +267,8 @@ export function AssistantSheet({ visible, onClose, context, route, product, dock
         </ScrollView>
         {/* Menu option: the single way (besides dragging or long-press) to dock Zippy into the header or float it back out. */}
         {onToggleDock && (
-          <PressableScale onPress={onToggleDock} accessibilityRole="button" accessibilityLabel={docked ? `Float ${ASSISTANT_NAME} on screen` : `Dock ${ASSISTANT_NAME} to the header`}
-            style={{ minHeight: touch.min, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: space.xs }}>
+          <PressableScale glass="frost" onPress={onToggleDock} accessibilityRole="button" accessibilityLabel={docked ? `Float ${ASSISTANT_NAME} on screen` : `Dock ${ASSISTANT_NAME} to the header`}
+            style={{ minHeight: touch.min, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: space.xs, borderRadius: radius.pill, paddingHorizontal: space.md }}>
             <Icon name={docked ? 'arrow-expand-down' : 'arrow-collapse-up'} size={18} color={colors.primary} />
             <Text variant="label" color={colors.primary}>{docked ? `Float ${ASSISTANT_NAME} on screen` : `Dock ${ASSISTANT_NAME} to the header`}</Text>
           </PressableScale>
@@ -273,11 +276,11 @@ export function AssistantSheet({ visible, onClose, context, route, product, dock
         {/* Prototype chrome (disabled chat box, "canned answers" note): tester builds only. */}
         {SHOW_DEV_UI && (
           <>
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs, borderWidth: 1, borderColor: colors.border, borderRadius: radius.pill, paddingHorizontal: space.md, backgroundColor: colors.surfaceMuted }}>
+            <GlassBox kind="frost" style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs, borderWidth: 1, borderColor: colors.border, borderRadius: radius.pill, paddingHorizontal: space.md, backgroundColor: colors.surfaceMuted }}>
               <TextInput editable={false} placeholder="Typing coming soon (placeholder)" placeholderTextColor={colors.textMuted}
                 style={[type.body, { flex: 1, height: touch.cta }, { outlineStyle: 'none' } as object]} accessibilityLabel="Chat input, disabled placeholder" />
               <Icon name="send" size={22} color={colors.borderStrong} />
-            </View>
+            </GlassBox>
             <Text variant="caption" color={colors.textSecondary} style={{ textAlign: 'center' }}>Prototype: canned answers; voice commands use the STT proxy.</Text>
           </>
         )}

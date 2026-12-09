@@ -1,6 +1,7 @@
 import React from 'react';
 import { Text as RNText, View } from 'react-native';
-import { Icon, Text } from '../ui';
+import { GlassBox, Icon, Text } from '../ui';
+import { softKind } from '../../theme/glass';
 import { creativeFrameTone as F, creativeTone } from '../../theme/library';
 import { colors, fontFamily, radius, space } from '../../theme/tokens';
 import { dealerMonogram, type CreativeDealer } from '../../services/creatives';
@@ -44,9 +45,10 @@ export function BrandLockup({ dealer, oem, variant, u = 1 }: { dealer: Dealer; o
     return (
       <View style={{ gap: space.xs }} accessibilityLabel={`Dealer name ${dealer.name ?? 'missing'}, ${dealer.place}. Required, always shown.${oem ? ` Brand mark ${oem}.` : ''}`}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
-          <View style={{ width: 44, height: 44, borderRadius: radius.sm, backgroundColor: creativeTone.monogramBg, alignItems: 'center', justifyContent: 'center' }}>
+          {/* v1.5.13-demo: the in-app dealer monogram on rose glass (the rendered creative's own monogram is unchanged). */}
+          <GlassBox kind={softKind(creativeTone.monogramBg)} style={{ width: 44, height: 44, borderRadius: radius.sm, backgroundColor: creativeTone.monogramBg, alignItems: 'center', justifyContent: 'center' }}>
             <Text variant="bodyStrong" color={creativeTone.monogramFg}>{dealerMonogram(dealer.name)}</Text>
-          </View>
+          </GlassBox>
           <View style={{ flex: 1, minWidth: 0 }}>
             <Text variant="bodyStrong" color={dealer.name ? colors.text : colors.danger}>{dealer.name ?? 'Dealer name missing'}</Text>
             <Text variant="caption" color={colors.textSecondary}>{dealer.place}</Text>

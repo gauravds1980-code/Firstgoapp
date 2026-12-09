@@ -1,9 +1,10 @@
 import React, { useMemo, useState } from 'react';
+import { DEMO_GLASS } from '../config/demo';
 import { View } from 'react-native';
 import { JourneyScreen } from '../components/Screen';
 import { ZippyAvoid } from '../components/assistant/zippyAvoid';
 import { Chip, DateFilterBar, ExampleTag, inrShort, StatCard, ChipRow } from '../components/business';
-import { Card, EmptyState, Pill, PressableScale, Text } from '../components/ui';
+import { Card, EmptyState, Pill, PressableScale, ROW_GLASS, RowList, Text, rowTile } from '../components/ui';
 import { CaseDetailSheet, useCaseRows } from '../components/CaseDetailSheet';
 import { IconWell } from '../components/phosphor';
 import { presetRange } from '../state/stores';
@@ -64,17 +65,17 @@ export default function PortfolioScreen() {
         <Chip label="All" on={bucket === 'All'} onPress={() => setBucket('All')} count={String(cases.length)} />
         {split.filter((s) => s.n > 0).map((s) => <Chip key={s.b} label={s.b} on={bucket === s.b} onPress={() => setBucket(s.b)} count={String(s.n)} />)}
       </ChipRow>
-      <Card style={{ padding: 0 }}>
-        {shown.length === 0 && (cases.length === 0
+      {/* v1.5.13-demo: RowList = each loan its own glass tile (flag off: one card with dividers, as before). */}
+      <RowList empty={shown.length === 0 && (cases.length === 0
           ? <EmptyState icon="chart-donut" title="No active loans in this range" body="Loans you source appear here after disbursal. Widen the date range to see older loans."
               action={range.preset === 'thisMonth' ? { label: 'Show last month', icon: 'calendar-arrow-left', onPress: () => setRange(presetRange('lastMonth')) } : undefined} />
           : <EmptyState tone="success" icon="check-decagram-outline" title={`No loans in ${bucket} DPD`} body="Nobody in this bucket right now. Tap All to see every loan."
-              action={{ label: 'Show all loans', icon: 'filter-off-outline', onPress: () => setBucket('All') }} />)}
+              action={{ label: 'Show all loans', icon: 'filter-off-outline', onPress: () => setBucket('All') }} />)}>
         {shown.map((c, i) => (
-          <PressableScale key={c.lan} onPress={() => rows.openLan(c.lan)} accessibilityRole="button" accessibilityLabel={`${c.customer}, ${c.vehicle}, ${c.dpd ? `${c.dpd} days past due` : 'current'}. Open loan`}
-            style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm, padding: space.md, borderBottomWidth: i === shown.length - 1 ? 0 : 1, borderBottomColor: colors.border }}>
+          <PressableScale key={c.lan} glass={ROW_GLASS} onPress={() => rows.openLan(c.lan)} accessibilityRole="button" accessibilityLabel={`${c.customer}, ${c.vehicle}, ${c.dpd ? `${c.dpd} days past due` : 'current'}. Open loan`}
+            style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm, padding: space.md, ...rowTile(i === shown.length - 1) }}>
             {/* design-a: Phosphor fill glyph in the Portfolio (teal) well, white glyph ≥ 7.4:1. */}
-            <IconWell name={c.product} bg={colors.tileTeal} />
+            <IconWell name={c.product} bg={colors.tileTeal} glass={DEMO_GLASS.tiles} />
             <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
               <Text variant="bodyStrong">{c.customer}</Text>
               <Text variant="caption" color={colors.textSecondary}>{c.lan} · {c.vehicle} · {fmtDate(c.disbursedOn)}</Text>
@@ -83,7 +84,7 @@ export default function PortfolioScreen() {
             <ZippyAvoid><Pill label={c.dpd ? `${c.dpd} DPD` : 'Current'} tone={c.dpd === 0 ? 'success' : c.dpd <= 30 ? 'warning' : 'danger'} /></ZippyAvoid>
           </PressableScale>
         ))}
-      </Card>
+      </RowList>
       <CaseDetailSheet c={rows.open} onClose={() => rows.openLan(null)} />
     </JourneyScreen>
   );

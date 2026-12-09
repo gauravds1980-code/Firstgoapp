@@ -137,3 +137,78 @@ by `tools/spa_server_range.py` (started and stopped for this run).
   the Disbursal / Docs / SearchMobile / deliveryVoice hunks of this commit.
 - Separate doors: `demoDeliveryEntry()` (`homeCard`, `toolsRow`, `voice`, `demoPhoto`, `ensureConsent`), as in v1.5.12.
 - Everything demo: `DEMO_MODE` in `src/config/phases.ts`.
+
+---
+
+# Addendum: full glass pass + Help & tutorials shown in the demo
+
+## A. Glass on every remaining tile (Gaurav: "Also do glassy look for every tile even log out dealer name adjoining zippy help section")
+
+The same v1.5.12 recipe everywhere (theme/glass.ts `controlGlass`, components/Glass.tsx `GlassFill` / `GlassSurface`,
+ui.tsx `GlassBox` / `PressableScale glass=`), gate `demoGlass().controls` / `.namePlate` / `.tiles`. Flag off: the flat
+rendering, unchanged (GlassBox / PressableScale ignore `kind` when the gate is off).
+
+New shared pieces: `Button glass=` (a different glass kind, keeps the button's own border), `RowList` + `rowTile()` +
+`ROW_GLASS` (a list of rows: one card with dividers when off; each row its own frost tile when on), glass kind `clear`
+(a faint clear glass for tinted chips on the dark player), `demoHelp()` (section B).
+
+Converted:
+- Home: the dealer initials disc next to Zippy ("dealer name adjoining zippy") is now Zippy's maroon glass (white
+  initials). Was a frost disc in v1.5.12 that read as plain white. The name plate was already glass (v1.5.11).
+- Home: Help & tutorials tile (frost glass + glass icon chip).
+- Profile: Log out (rose glass, maroon rim kept, soft shadow); dealer initials disc (maroon name-plate glass); product
+  chip (soft green glass, ink deepened by `glassInk`); "Let Zippy act without asking" row; VoiceSettingsPanel (frost
+  panel, maroon / soft grey glass segments); link rows (each its own frost tile, no card behind).
+- Payouts statement lines (each a frost tile inside the invoice card), Advance payout icon well + average box + info
+  strip; Cases and Portfolio rows (each its own frost tile, glass icon wells).
+- Scan QR "Camera access is off" card (frost) + its icon disc (rose glass).
+- e-Sign: KFS chip (soft glass in its state wash), auto-sign status pill, Resend link pill.
+- Mandate: waiting status + timer pill (soft gold glass), the toast (ink glass), the UPI PIN info strip (rose glass).
+- Disbursal: timer pill (frost), timeline dots (green glass for the last, soft green / gold glass for the rest), RC
+  reminder strip (soft gold glass).
+- Docs: approved disc, document icon wells. ("Don't release the vehicle yet" is a `Banner`: soft glass since v1.5.12.)
+- Offer: success disc + LTV info strip. Search by mobile: the illustration tile (OTP / enter steps).
+- Delivery player: close button (light glass disc), Consent chip (clear glass over its tone wash). DeliveryCreative:
+  preview frame (frost glass frame) and the in-app dealer monogram. LivePhotoCapture: close disc + stamp panel (ink
+  glass, white stays >= 4.5:1 over any camera frame) + camera-off card.
+- Zippy sheet: sheet surface (sheet glass), close disc, dock toggle pill, the text input row (dev builds only:
+  `SHOW_DEV_UI`, so it is not in the release APK or the web export).
+- EmptyState / ErrorState icon discs. Help screen hero / grid cards / list rows / Play pill / tags. Shorts feed: close /
+  mute discs (ink glass), "Try it now" + Retry (gold glass).
+
+Stays plain, on purpose:
+- The Mandate UPI QR frame (a QR must sit on pure white to scan); the payout bar chart (data); text links such as
+  "Change number", "View cases done" (ghost buttons stay text-only, the v1.5.12 rule); checkboxes, switches and the
+  slider (native form controls); the rendered creative / video content and OEM marks (never redrawn); tutorial video
+  thumbnails; disabled buttons (solid grey, so "disabled" stays unmistakable).
+
+Contrast: `glass1512.test.ts` gains `CONTRAST_CASES_1513` (25 cases: text >= 4.5:1, icons >= 3:1 on the composited glass,
+sampled at t = 0.3 / 0.5 / 0.7 + the sheen at the text's top edge), the Consent chip over its tone wash on the ink
+player, and the maroon initials disc. All pass. (The first try put the 'inverse' glass on the "No consent" chip: gold
+3.75:1, so the chip got the fainter `clear` kind instead.)
+
+## B. Help & tutorials in the demo (Gaurav: "Help section tile?")
+
+Hidden since v1.5.6-demo (d3a830c): `DEMO_HIDE_HELP = demoHidden('help')`, 'help' not in `DEMO_SHOWN`. Now:
+- 'help' is added to `DEMO_SHOWN`; only the help feature changes (alerts, support, branding, creatives, festive, quick
+  list, connected accounts, home extras, proactive Zippy all stay hidden; tested).
+- `demoHelp()` in config/demo.ts is the one gate: `homeTile`, `profileRow`, `screen`, `zippyAllTutorials`,
+  `zippyHowTo`, `voice` on in the demo; `nudges` / `nudgeSetting` need help AND proactive Zippy, so they stay OFF in
+  the demo (no tutorial nudge pops up by itself, and the Profile "Tutorial nudges" switch is not shown since it would
+  control nothing); `supportLink` follows `support`, so the Help screen's "FAQs & support" row is not drawn in the demo
+  (it would bounce to Home). Flag off: all true, as before.
+- What adding 'help' to DEMO_SHOWN also shows: the Help and ShortsFeed routes (and their deep links), voice OPEN_HELP,
+  Zippy's "All tutorials" and "Watch a how-to for this screen" buttons (both only when the dealer opens Zippy). Tutorial
+  nudges were the only proactive part and they stay off (tutorialStore.showNudge checks `DEMO_HELP.nudges`).
+- Tests: `help1513.test.ts` (gate on / off, routes, guard, voice, narrowness); demoMode / demoQr updated.
+
+Known content caveat: the bundled tutorial videos (assets/tutorial/*.mp4) were recorded on the multi-brand build, so
+frames show Hero MotoCorp / Splendor+ / Xtreme (e.g. vehicle-emi.mp4). The Honda 4444 dealer sees them inside Help.
+Text on the Help screen for 4444 has 0 Hero hits; the video pixels are not changed here.
+
+## C. Checks
+
+tsc passes; `npm run test:voice` 655/655. Flag off: tsc passes, 654/655 (only the deliberate "committed build is the
+demo build"); phases.ts restored and unchanged. Honda walker 0 hits. Screenshots: `/workspace/demo-mode-1513/`
+(before-* from the pre-addendum 071b990 export, after-*, help-*, zippy-*, glass-*, 07-otp-1111, 10-disbursal-4444,
+contact-sheet.png).

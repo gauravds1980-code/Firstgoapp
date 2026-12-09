@@ -4,7 +4,8 @@ import { ActivityIndicator, Animated, Linking, View } from 'react-native';
 import { StackActions, useIsFocused, useNavigation, useRoute } from '@react-navigation/native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { BarcodeScanningResult, CameraView, useCameraPermissions } from 'expo-camera';
-import { Button, Icon, PressableScale, Text } from '../components/ui';
+import { Button, GlassBox, Icon, PressableScale, Text } from '../components/ui';
+import { softKind } from '../theme/glass';
 import { PRODUCTS } from '../config/products';
 import { offers } from '../services';
 import { startQrDelivery } from '../state/deliveryStore';
@@ -152,10 +153,11 @@ export default function ScanQrScreen() {
 
 function PermissionCard({ denied, camErr, onAllow, onSettings }: { denied: boolean; camErr: string | null; onAllow: () => void; onSettings: () => void }) {
   return (
-    <View style={{ alignSelf: 'stretch', backgroundColor: colors.surface, borderRadius: radius.xl, padding: space.lg, gap: space.sm, alignItems: 'center' }} accessibilityRole="alert">
-      <View style={{ width: 72, height: 72, borderRadius: 36, backgroundColor: colors.primaryTint, alignItems: 'center', justifyContent: 'center' }}>
+    // v1.5.13-demo: frost glass card body + a rose glass icon disc (GlassBox: plain Views when the gate is off).
+    <GlassBox kind="frost" style={{ alignSelf: 'stretch', backgroundColor: colors.surface, borderRadius: radius.xl, padding: space.lg, gap: space.sm, alignItems: 'center' }} accessibilityRole="alert">
+      <GlassBox kind={softKind(colors.primaryTint)} style={{ width: 72, height: 72, borderRadius: 36, backgroundColor: colors.primaryTint, alignItems: 'center', justifyContent: 'center' }}>
         <Icon name={camErr ? 'camera-off-outline' : 'camera-outline'} size={36} color={colors.primary} />
-      </View>
+      </GlassBox>
       <Text variant="h3" style={{ textAlign: 'center' }}>{camErr ? "Camera couldn't start" : denied ? 'Camera access is off' : 'Allow camera to scan QR'}</Text>
       <Text variant="body" color={colors.textSecondary} style={{ textAlign: 'center' }}>
         {camErr ?? (denied
@@ -166,6 +168,6 @@ function PermissionCard({ denied, camErr, onAllow, onSettings }: { denied: boole
         {denied && <Button label="Open Settings" icon="cog-outline" onPress={onSettings} />}
         <Button label={denied || camErr ? 'Try again' : 'Allow camera'} variant={denied ? 'secondary' : 'primary'} icon="camera" onPress={onAllow} />
       </ZippyAvoid>
-    </View>
+    </GlassBox>
   );
 }

@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { View, useWindowDimensions } from 'react-native';
 import { RouteProp, StackActions, useIsFocused, useNavigation, useRoute } from '@react-navigation/native';
 import { JourneyScreen } from '../components/Screen';
-import { Banner, Button, Field, Icon, Pill, Segmented, Text } from '../components/ui';
+import { Banner, Button, Field, GLASS_CONTROLS, GlassBox, Icon, Pill, Segmented, Text } from '../components/ui';
 import { Chip, ExampleTag } from '../components/business';
 import { BrandLockup, CustomerNameControl, DeliveryFrame, DeliveryVideoFrame, DisclosureStrip, heroTemplateFor, type CreativeProps } from '../components/library';
 import type { RootStackParamList } from '../navigation/types';
@@ -17,7 +17,7 @@ import {
 import { heroCopy, isHeroVehicle } from '../services/heroDeliveryTemplate';
 import { prerenderedVideoFor } from '../services/elishaVideo';
 import { CATEGORY_ICON } from './DeliveryPhotoScreen';
-import { colors, space } from '../theme/tokens';
+import { colors, elevation, radius, space } from '../theme/tokens';
 import { haptic } from '../utils/haptics';
 import { useVoiceDraft, voiceDraft } from '../voice/voiceDraft';
 import { useVoiceStep } from '../voice/useAutoAdvance';
@@ -127,11 +127,14 @@ export default function DeliveryCreativeScreen() {
         <View style={{ gap: space.xs }}>
           {/* Hero video: the v5 ride template, a still at 3 s (muted); other brands and banners: the class C card. */}
           {/* v1.5.8-demo: a pre-rendered video (Honda dealer: the Elisha video) previews a still of the video itself. */}
+          {/* v1.5.13-demo: the preview sits in a frost glass frame (rim, sheen, soft shadow). Flag off: a plain wrapper. */}
+          <GlassBox kind="frost" style={GLASS_CONTROLS ? [{ padding: 5, borderRadius: radius.lg + 5, alignSelf: 'flex-start' }, elevation.card as object] : undefined}>
           {format === 'video' && props.prerendered
             ? <DeliveryVideoFrame width={previewW} c={props} t={props.prerendered.billboardSec} />
             : format === 'video' && heroTemplateFor(props, 'video')
             ? <DeliveryVideoFrame width={previewW} c={props} t={3} />
             : <DeliveryFrame width={previewW} aspect={format === 'video' ? '9:16' : '4:5'} c={props} printMargin={format === 'banner' && printMargin} />}
+          </GlassBox>
           {format === 'banner' ? <Chip compact label="Print margin" icon={printMargin ? 'check' : undefined} on={printMargin} onPress={() => setPrintMargin((v) => !v)} /> : null}
         </View>
         <View style={{ flex: 1, minWidth: 0, gap: space.xs }}>

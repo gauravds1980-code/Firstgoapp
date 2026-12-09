@@ -6,7 +6,9 @@ import { TutorialPoster } from '../components/tutorial/TutorialPoster';
 import { PreloadTutorial } from '../tutorial/useTutorialVideo';
 import { feedOrder } from '../tutorial/feed';
 import { JourneyScreen } from '../components/Screen';
-import { Icon, PressableScale, Text } from '../components/ui';
+import { GLASS_CONTROLS, GlassBox, Icon, PressableScale, Text } from '../components/ui';
+import { DEMO_HELP } from '../config/demo';
+import { glassInk, softKind } from '../theme/glass';
 import type { RootStackParamList } from '../navigation/types';
 import { colors, elevation, fontScaleCap, gutter, radius, space, touch } from '../theme/tokens';
 import { isComingSoon, useTutorialCatalog, type TutorialEntry } from '../tutorial/manifest';
@@ -44,7 +46,8 @@ export default function HelpScreen() {
     <JourneyScreen title="Help & tutorials" assistant="help" showTerms={false}>
       {focused && preload && <PreloadTutorial key={preload.id} entry={preload} />}
       {/* Hero: the full tutorial */}
-      <PressableScale onPress={() => tutorials.openShorts(hero.id)} accessibilityRole="button"
+      {/* v1.5.13-demo: hero, grid cards, list rows, the Play pill and the tags are glass (GLASS_CONTROLS). */}
+      <PressableScale glass="frost" onPress={() => tutorials.openShorts(hero.id)} accessibilityRole="button"
         accessibilityLabel={`Play ${hero.title}, ${formatClock(hero.durationSec)}${watched.has(hero.id) ? ', watched' : ''}`}
         style={[{ borderRadius: radius.xl, backgroundColor: colors.surface, overflow: 'hidden', borderWidth: 1, borderColor: colors.border }, elevation.card as object]}>
         <Thumb entry={hero} height={188} play={52} watched={watched.has(hero.id)} soon={soon(hero)} />
@@ -54,10 +57,10 @@ export default function HelpScreen() {
             <Text variant="h3" numberOfLines={1} maxFontSizeMultiplier={fontScaleCap.compact}>{hero.title}</Text>
             <Text variant="caption" color={colors.textSecondary} numberOfLines={2}>{hero.subtitle}</Text>
           </View>
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.xxs, minHeight: touch.min, paddingHorizontal: space.md, borderRadius: radius.pill, backgroundColor: soon(hero) ? colors.disabledBg : colors.cta }}>
+          <GlassBox kind={soon(hero) ? null : 'gold'} style={[{ flexDirection: 'row', alignItems: 'center', gap: space.xxs, minHeight: touch.min, paddingHorizontal: space.md, borderRadius: radius.pill, backgroundColor: soon(hero) ? colors.disabledBg : colors.cta }, GLASS_CONTROLS && !soon(hero) ? elevation.card as object : null]}>
             <Icon name={soon(hero) ? 'clock-outline' : 'play'} size={20} color={soon(hero) ? colors.onDisabled : colors.onCta} />
             <Text variant="label" color={soon(hero) ? colors.onDisabled : colors.onCta} maxFontSizeMultiplier={fontScaleCap.control}>{soon(hero) ? 'Soon' : 'Play'}</Text>
-          </View>
+          </GlassBox>
         </ZippyAvoid>
       </PressableScale>
 
@@ -76,8 +79,10 @@ export default function HelpScreen() {
         </View>
       )}
 
-      {/* Written answers live on Help & support (also in Profile). */}
-      <PressableScale onPress={() => nav.navigate('HelpSupport')} accessibilityRole="button" accessibilityLabel="FAQs and support. Quick answers and how to reach a person"
+      {/* Written answers live on Help & support (also in Profile). v1.5.13-demo: FAQs & support stays hidden in the demo,
+          so the link is not drawn (DEMO_HELP.supportLink); it would only bounce to Home. */}
+      {DEMO_HELP.supportLink && (
+      <PressableScale glass="frost" onPress={() => nav.navigate('HelpSupport')} accessibilityRole="button" accessibilityLabel="FAQs and support. Quick answers and how to reach a person"
         style={{ minHeight: 56, flexDirection: 'row', alignItems: 'center', gap: space.sm, paddingHorizontal: space.md, borderRadius: radius.lg, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border }}>
         <Icon name="lifebuoy" size={22} color={colors.primary} />
         <View style={{ flex: 1, minWidth: 0 }}>
@@ -86,6 +91,7 @@ export default function HelpScreen() {
         </View>
         <ZippyAvoid><Icon name="chevron-right" size={22} color={colors.textSecondary} /></ZippyAvoid>
       </PressableScale>
+      )}
     </JourneyScreen>
   );
 }
@@ -112,24 +118,24 @@ function Thumb({ entry, height, play, watched, soon = false, width = '100%' }: {
 
 function SoonTag({ style }: { style?: object }) {
   return (
-    <View style={[{ paddingHorizontal: 6, paddingVertical: 2, borderRadius: radius.pill, backgroundColor: colors.cta }, style]}>
+    <GlassBox kind="gold" style={[{ paddingHorizontal: 6, paddingVertical: 2, borderRadius: radius.pill, backgroundColor: colors.cta }, style]}>
       <Text variant="label" color={colors.onCta} maxFontSizeMultiplier={fontScaleCap.control}>Coming soon</Text>
-    </View>
+    </GlassBox>
   );
 }
 
 function WatchedTag({ style }: { style?: object }) {
   return (
-    <View style={[{ flexDirection: 'row', alignItems: 'center', gap: 3, paddingHorizontal: 6, paddingVertical: 2, borderRadius: radius.pill, backgroundColor: colors.successSoft }, style]}>
-      <Icon name="check-circle" size={14} color={colors.success} />
-      <Text variant="label" color={colors.success} maxFontSizeMultiplier={fontScaleCap.control}>Watched</Text>
-    </View>
+    <GlassBox kind={softKind(colors.successSoft)} style={[{ flexDirection: 'row', alignItems: 'center', gap: 3, paddingHorizontal: 6, paddingVertical: 2, borderRadius: radius.pill, backgroundColor: colors.successSoft }, style]}>
+      <Icon name="check-circle" size={14} color={GLASS_CONTROLS ? glassInk(colors.success) : colors.success} />
+      <Text variant="label" color={GLASS_CONTROLS ? glassInk(colors.success) : colors.success} maxFontSizeMultiplier={fontScaleCap.control}>Watched</Text>
+    </GlassBox>
   );
 }
 
 function GridCard({ entry, watched, soon, width }: { entry: TutorialEntry; watched: boolean; soon: boolean; width: number }) {
   return (
-    <PressableScale onPress={() => tutorials.openShorts(entry.id)} accessibilityRole="button" accessibilityLabel={a11y(entry, watched, soon)}
+    <PressableScale glass="frost" onPress={() => tutorials.openShorts(entry.id)} accessibilityRole="button" accessibilityLabel={a11y(entry, watched, soon)}
       style={[{ width, borderRadius: radius.lg, backgroundColor: colors.surface, overflow: 'hidden', borderWidth: 1, borderColor: colors.border }, elevation.card as object]}>
       <Thumb entry={entry} height={112} play={34} watched={watched} soon={soon} />
       {/* Title + subtitle: floating Zippy keeps off them. */}
@@ -143,7 +149,7 @@ function GridCard({ entry, watched, soon, width }: { entry: TutorialEntry; watch
 
 function ListRow({ entry, watched, soon }: { entry: TutorialEntry; watched: boolean; soon: boolean }) {
   return (
-    <PressableScale onPress={() => tutorials.openShorts(entry.id)} accessibilityRole="button" accessibilityLabel={a11y(entry, watched, soon)}
+    <PressableScale glass="frost" onPress={() => tutorials.openShorts(entry.id)} accessibilityRole="button" accessibilityLabel={a11y(entry, watched, soon)}
       style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm, padding: space.xs, borderRadius: radius.lg, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border }}>
       <View style={{ borderRadius: radius.md, overflow: 'hidden' }}><Thumb entry={entry} width={96} height={72} play={28} watched={false} soon={soon} /></View>
       <View style={{ flex: 1, minWidth: 0, gap: 2, paddingRight: gutter.card / 2 }}>

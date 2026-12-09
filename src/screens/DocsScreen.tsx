@@ -5,7 +5,8 @@ import { JourneyScreen } from '../components/Screen';
 import { useZippyMood } from '../components/assistant/zippyStore';
 import { useSectionTracker, useZippyPending } from '../components/assistant/zippySection';
 import { ZippyAvoid } from '../components/assistant/zippyAvoid';
-import { Banner, Button, Icon, IconName, Pill, PressableScale, Text } from '../components/ui';
+import { Banner, Button, GlassBox, Icon, IconName, Pill, PressableScale, Text } from '../components/ui';
+import { softKind } from '../theme/glass';
 import { PRODUCTS } from '../config/products';
 import { disbursal } from '../services';
 import type { DisbursalDocType } from '../services/types';
@@ -71,9 +72,10 @@ export default function DocsScreen() {
   return (
     <JourneyScreen step="docs" assistant="docs" onScroll={sec.onScroll} footer={<Button label={disbursing ? 'Requesting disbursal…' : allUp ? 'Request disbursal' : `Upload ${3 - doneCount} more to disburse`} icon="bank-transfer" onPress={proceed} loading={disbursing} disabled={!allUp} />}>
       <View style={{ alignItems: 'center', gap: space.xs }}>
-        <View style={{ width: 80, height: 80, borderRadius: 40, backgroundColor: colors.successSoft, alignItems: 'center', justifyContent: 'center' }}>
+        {/* v1.5.13-demo: soft green glass disc. */}
+        <GlassBox kind={softKind(colors.successSoft)} style={{ width: 80, height: 80, borderRadius: 40, backgroundColor: colors.successSoft, alignItems: 'center', justifyContent: 'center' }}>
           <Icon name="check-decagram" size={48} color={colors.success} />
-        </View>
+        </GlassBox>
         <Text variant="h1" style={{ textAlign: 'center' }}>Loan Approved!</Text>
         <Text variant="body" color={colors.textSecondary} style={{ textAlign: 'center' }}>Upload the 3 documents below to release the vehicle and trigger disbursal.</Text>
       </View>
@@ -93,9 +95,9 @@ export default function DocsScreen() {
             <PressableScale glass="frost" glassKeepBorder onPress={() => !done && upload(d.key)} disabled={busy !== null && busy !== d.key}
               accessibilityRole="button" accessibilityLabel={`${d.title}. ${done ? 'Uploaded' : DOC_UPLOAD.a11y}`}
               style={{ minHeight: 72, flexDirection: 'row', alignItems: 'center', gap: space.sm, padding: space.sm, borderRadius: radius.lg, backgroundColor: colors.surface, borderWidth: 1.5, borderColor: done ? colors.successBright : fail ? colors.danger : colors.border }}>
-              <View style={{ width: 48, height: 48, borderRadius: radius.md, backgroundColor: done ? colors.successSoft : colors.primaryTint, alignItems: 'center', justifyContent: 'center' }}>
+              <GlassBox kind={softKind(done ? colors.successSoft : colors.primaryTint)} style={{ width: 48, height: 48, borderRadius: radius.md, backgroundColor: done ? colors.successSoft : colors.primaryTint, alignItems: 'center', justifyContent: 'center' }}>
                 <Icon name={d.icon as IconName} size={24} color={done ? colors.success : colors.primary} />
-              </View>
+              </GlassBox>
               {/* v1.2.9: text column shrinks and wraps (title + pill wrap too); the trailing control has a fixed width, so the
                   Required pill never runs into Upload at 360dp or at 1.3× font scale. */}
               <View style={{ flex: 1, minWidth: 0, gap: 2 }}>

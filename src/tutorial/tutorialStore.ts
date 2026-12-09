@@ -6,7 +6,7 @@ import { ttffLine } from './feed';
 import { getTutorial, isComingSoon } from './manifest';
 import { screenToShort } from './shortMap';
 import { type NudgeTrigger, StuckDetector } from './stuckDetector';
-import { DEMO_HIDE_HELP, proactiveNudge } from '../config/demo';
+import { DEMO_HELP, proactiveNudge } from '../config/demo';
 
 /**
  * Tutorial state shared by the Help screen, the full-screen player host, Zippy's nudge bubble and
@@ -131,7 +131,8 @@ export const tutorials = {
   showNudge(t: NudgeTrigger | null) {
     // v1.5.6-demo: no tutorial nudges (Help & tutorials / shorts are hidden). v1.5.7-demo: Zippy never nudges by
     // itself at all (proactiveNudge → null: no first-visit, idle / stuck or validation-error nudge).
-    if (!proactiveNudge(t) || DEMO_HIDE_HELP) return;
+    // v1.5.13-demo: Help is shown again, tutorial nudges stay off (DEMO_HELP.nudges = help shown AND proactive Zippy).
+    if (!proactiveNudge(t) || !DEMO_HELP.nudges) return;
     if (!t) return;
     detector.suppress('bubble', true, t.at);
     emit({ nudge: { ...t, id: ++nudgeSeq } });

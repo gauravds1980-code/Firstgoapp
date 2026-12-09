@@ -3,7 +3,7 @@ import { View } from 'react-native';
 import { JourneyScreen } from '../components/Screen';
 import { ZippyAvoid } from '../components/assistant/zippyAvoid';
 import { DateFilterBar, ExampleTag, inrShort, StatCard } from '../components/business';
-import { Card, EmptyState, PressableScale, Text } from '../components/ui';
+import { Card, EmptyState, PressableScale, ROW_GLASS, RowList, Text, rowTile } from '../components/ui';
 import { CaseDetailSheet, useCaseRows } from '../components/CaseDetailSheet';
 import { IconWell } from '../components/phosphor';
 import { useNavigation } from '@react-navigation/native';
@@ -14,7 +14,7 @@ import { useApp } from '../state/AppState';
 import { inRange, presetRange, useDateRange } from '../state/stores';
 import { colors, space } from '../theme/tokens';
 import { inr } from '../utils/finance';
-import { DEMO_HIDE_SCAN_QR } from '../config/demo';
+import { DEMO_GLASS, DEMO_HIDE_SCAN_QR } from '../config/demo';
 
 /** Cases done = loans disbursed in the selected range (example data). */
 export default function CasesScreen() {
@@ -40,17 +40,17 @@ export default function CasesScreen() {
         <StatCard label="Cases disbursed" value={String(cases.length)} sub={cases.length ? mix : undefined} />
         <StatCard label="Amount disbursed" value={inrShort(amt)} sub={cases.length ? `avg ${inrShort(amt / cases.length)}` : undefined} />
       </ZippyAvoid>
-      <Card style={{ padding: 0 }}>
-        {cases.length === 0 && (
+      {/* v1.5.13-demo: RowList = each case its own glass tile (flag off: one card with dividers, as before). */}
+      <RowList empty={cases.length === 0 && (
           <EmptyState icon="file-check-outline" title="No cases disbursed in this range"
             body={range.preset === 'thisMonth' ? 'Your first disbursal this month shows up here. Check last month, or start a new loan.' : 'Try a wider date range, or start a new loan.'}
             action={range.preset === 'thisMonth' ? { label: 'Show last month', icon: 'calendar-arrow-left', onPress: () => setRange(presetRange('lastMonth')) } : (DEMO_HIDE_SCAN_QR ? { label: 'Start a new loan', icon: 'cellphone-text', onPress: () => nav.navigate('SearchMobile', { stage: 'enter' }) } : { label: 'Start a new loan', icon: 'qrcode-scan', onPress: () => nav.navigate('ScanQr') })} />
-        )}
+        )}>
         {cases.map((c, i) => (
-          <PressableScale key={c.lan} onPress={() => rows.openLan(c.lan)} accessibilityRole="button" accessibilityLabel={`${c.customer}, ${c.vehicle}, ${inr(c.amount)}. Open loan`}
-            style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm, padding: space.md, borderBottomWidth: i === cases.length - 1 ? 0 : 1, borderBottomColor: colors.border }}>
+          <PressableScale key={c.lan} glass={ROW_GLASS} onPress={() => rows.openLan(c.lan)} accessibilityRole="button" accessibilityLabel={`${c.customer}, ${c.vehicle}, ${inr(c.amount)}. Open loan`}
+            style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm, padding: space.md, ...rowTile(i === cases.length - 1) }}>
             {/* design-a: Phosphor fill glyph in the Cases (navy) well, white glyph ≥ 7.4:1. */}
-            <IconWell name={c.product} bg={colors.tileNavy} />
+            <IconWell name={c.product} bg={colors.tileNavy} glass={DEMO_GLASS.tiles} />
             {/* v1.3.0: vehicle on its own line; ID + short date (no year in the current year) on the next. */}
             <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
               <Text variant="bodyStrong">{c.customer}</Text>
@@ -64,7 +64,7 @@ export default function CasesScreen() {
             </ZippyAvoid>
           </PressableScale>
         ))}
-      </Card>
+      </RowList>
       <CaseDetailSheet c={rows.open} onClose={() => rows.openLan(null)} />
     </JourneyScreen>
   );

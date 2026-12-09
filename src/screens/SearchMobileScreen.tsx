@@ -4,12 +4,13 @@ import { RouteProp, StackActions, useIsFocused, useNavigation, useRoute } from '
 import { JourneyScreen } from '../components/Screen';
 import { useZippyMood } from '../components/assistant/zippyStore';
 import { useSectionTracker, useZippyPending } from '../components/assistant/zippySection';
-import { Banner, Button, ErrorState, Field, Icon, OtpInput, PressableScale, Text } from '../components/ui';
+import { Banner, Button, ErrorState, Field, GLASS_CONTROLS, GlassBox, Icon, OtpInput, PressableScale, Text } from '../components/ui';
+import { softKind } from '../theme/glass';
 import { PRODUCTS } from '../config/products';
 import type { RootStackParamList } from '../navigation/types';
 import { offers } from '../services';
 import { useApp } from '../state/AppState';
-import { colors, radius, space, touch } from '../theme/tokens';
+import { colors, elevation, radius, space, touch } from '../theme/tokens';
 import { haptic, hapticMoment } from '../utils/haptics';
 import { reportValidationError } from '../tutorial/tutorialStore';
 import { maskMobile } from '../utils/finance';
@@ -219,8 +220,9 @@ export default function SearchMobileScreen() {
 
 export function Illustration({ icon }: { icon: React.ComponentProps<typeof Icon>['name'] }) {
   return (
-    <View style={{ alignSelf: 'center', width: 112, height: 112, borderRadius: radius.xl, backgroundColor: colors.primaryTint, alignItems: 'center', justifyContent: 'center', marginTop: space.xs }}>
+    // v1.5.13-demo: rose glass tile (GlassBox: flat when the gate is off).
+    <GlassBox kind={softKind(colors.primaryTint)} style={[{ alignSelf: 'center', width: 112, height: 112, borderRadius: radius.xl, backgroundColor: colors.primaryTint, alignItems: 'center', justifyContent: 'center', marginTop: space.xs }, GLASS_CONTROLS ? elevation.card as object : null]}>
       <Icon name={icon} size={56} color={colors.primary} />
-    </View>
+    </GlassBox>
   );
 }

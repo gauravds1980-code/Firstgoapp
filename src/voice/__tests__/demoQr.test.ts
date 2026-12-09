@@ -71,12 +71,12 @@ test('demo v1.5.9: voice SCAN_QR / START_QR_JOURNEY and "scan qr" are allowed', 
   assert.equal(demoBlockedFeature(cmd, 'Home', ON), null, `${cmd.intent} ${JSON.stringify(cmd.action)}`);
 });
 
-test('demo v1.5.9: nothing else is newly shown (only delivery, TA / INF and Scan QR)', () => {
-  assert.deepEqual([...DEMO_SHOWN], ['delivery', 'taInf', 'scanQr']);
-  for (const f of ['creatives', 'festive', 'upgradeLeads', 'moneyInFlight', 'alerts', 'help', 'branding', 'quickList', 'connectedAccounts', 'homeExtras', 'proactiveZippy'] as const) {
+test('demo v1.5.9 / v1.5.13: nothing else is newly shown (only delivery, TA / INF, Scan QR and, v1.5.13, Help)', () => {
+  assert.deepEqual([...DEMO_SHOWN], ['delivery', 'taInf', 'scanQr', 'help']);
+  for (const f of ['creatives', 'festive', 'upgradeLeads', 'moneyInFlight', 'alerts', 'branding', 'quickList', 'connectedAccounts', 'homeExtras', 'proactiveZippy'] as const) {
     assert.equal(demoHidden(f, ON), true, f);
   }
-  assert.equal(DEMO_FEATURES.filter((f) => !demoHidden(f, ON)).length, 3);
+  assert.equal(DEMO_FEATURES.filter((f) => !demoHidden(f, ON)).length, 4);
   for (const r of ['MyCreatives', 'QuickList', 'Alerts', 'MoneyInFlight', 'FestiveVideos']) assert.equal(isDemoHiddenRoute(r, ON), true, r);
 });
 
