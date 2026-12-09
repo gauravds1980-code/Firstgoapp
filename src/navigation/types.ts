@@ -65,7 +65,7 @@ export type RootStackParamList = {
   VideoPlayer: { id?: string; at?: number } | undefined;
   /** v1.5.0 Profile → Dealership branding (boom://profile/branding). */
   DealerBranding: undefined;
-  /** v1.5.0 Feature 12: live delivery photo (Docs row / "take delivery photo"; no deep link). `loanId` defaults to the journey. */
+  /** v1.5.0 Feature 12: live delivery photo (v1.5.13: only from the separate video doors, never the Docs row; no deep link). `loanId` defaults to the journey. */
   DeliveryPhoto: { loanId?: string } | undefined;
   /** v1.5.0 Feature 12: Check delivery creative (review step after Use photo). */
   DeliveryCreative: { loanId?: string; format?: 'video' | 'banner' } | undefined;

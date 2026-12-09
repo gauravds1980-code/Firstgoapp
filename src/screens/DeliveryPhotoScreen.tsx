@@ -11,6 +11,7 @@ import type { IconName } from '../components/ui';
 import { useVoiceDraft, voiceDraft } from '../voice/voiceDraft';
 import { useVoiceStep } from '../voice/useAutoAdvance';
 import { haptic } from '../utils/haptics';
+import { useDeliveryExit } from '../components/DeliveryEntryCard';
 
 export const CATEGORY_ICON: Record<'twoWheeler' | 'car' | 'cv', IconName> = { twoWheeler: 'motorbike', car: 'car-side', cv: 'truck' };
 
@@ -26,14 +27,16 @@ export function journeyFile(j: ReturnType<typeof useApp>['journey'], product: Re
 }
 
 /**
- * Feature 12: Docs "Asset delivery photo" → live capture (LivePhotoCapture). The camera opens with or without consent
- * (the photo is also the loan's proof of delivery). Use photo → the Docs row is done; with consent agreed the dealer
- * lands on Check delivery creative, otherwise the photo stays in the loan file only and Docs carries on.
+ * Feature 12: the delivery video's live photo (LivePhotoCapture). v1.5.13: opened only from the separate video doors
+ * (Home "Delivery video" card / "Make a new one", Profile → Delivery videos, voice "delivery video"), never from the
+ * loan's Docs step (its "Asset delivery photo" is a plain upload now) and it no longer marks the Docs row done. Use
+ * photo → with consent agreed, Check delivery creative; otherwise back out of the video flow (Home / Profile).
  */
 export default function DeliveryPhotoScreen() {
   const nav = useNavigation();
   const route = useRoute<RouteProp<RootStackParamList, 'DeliveryPhoto'>>();
-  const { session, journey, product, update } = useApp();
+  const { session, journey, product } = useApp();
+  const exit = useDeliveryExit();
   const state = useDelivery(session);
   const loanId = route.params?.loanId ?? journey.offer.loanApplicationNumber;
   // Make sure the journey's loan has a delivery file (name and vehicle are read from the loan, never typed).
@@ -75,14 +78,13 @@ export default function DeliveryPhotoScreen() {
       uri: p.uri, width: p.width, height: p.height, capturedAt, place: state.dealer.place, distanceM: 40, accuracyM: 8, hash: photoHash(p.uri, capturedAt),
     }));
     haptic.success();
-    if (loanId === journey.offer.loanApplicationNumber) update({ docs: { ...journey.docs, deliveryPhoto: true } });
     const d = afterCapture(next, loanId);
     if (d.kind === 'review') nav.dispatch(StackActions.replace('DeliveryCreative', { loanId }));
-    else nav.goBack();
+    else exit();
   };
 
   return (
     <LivePhotoCapture consent={pill} stampPlace={place} icon={CATEGORY_ICON[file ? fileCategory(file) : product]}
-      onUse={use} onClose={() => nav.goBack()} voice={voice} onPhase={setPhase} />
+      onUse={use} onClose={exit} voice={voice} onPhase={setPhase} />
   );
 }

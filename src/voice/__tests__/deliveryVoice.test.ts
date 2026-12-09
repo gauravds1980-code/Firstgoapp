@@ -33,15 +33,21 @@ test('nothing ticks the consent box by voice', () => {
   }
 });
 
-test('scope: screen-bound phrases act only on their screen; "delivery photo" and "meri videos" anywhere', () => {
+test('scope: screen-bound phrases act only on their screen; "meri videos" anywhere outside the loan journey', () => {
   const at = (t: string, screen: string) => deliveryTarget(parseDeliveryQuery(t)!, screen);
   assert.equal(at('photo lo', 'Home'), null);
-  assert.deepEqual(at('photo lo', 'Docs'), { route: 'DeliveryPhoto', filter: 'dv_shoot' });
-  assert.equal(at('delivery photo lo', 'Disbursal')!.route, 'DeliveryPhoto');
+  // v1.5.13 (video flow separate from loan onboarding): "photo lo" on Docs no longer opens the delivery camera (was
+  // DeliveryPhoto / dv_shoot), and "delivery photo lo" on Disbursal no longer opens it either (was DeliveryPhoto).
+  // They take the shot only while the delivery camera itself is open.
+  assert.equal(at('photo lo', 'Docs'), null);
+  assert.equal(at('delivery photo lo', 'Disbursal'), null);
+  assert.equal(at('delivery photo lo', 'Home'), null);
+  assert.deepEqual(at('photo lo', 'DeliveryPhoto'), { route: 'DeliveryPhoto', filter: 'dv_shoot' });
   assert.equal(at('post karo', 'Home'), null);
   assert.equal(at('post karo', 'VideoPlayer')!.filter, 'dv_post');
   assert.equal(at('consent sunao', 'Home'), null);
-  assert.equal(at('consent sunao', 'SearchMobile')!.filter, 'dv_listen');
+  // v1.5.13: the photo / video consent box left the loan OTP step, so "consent sunao" there does nothing (was dv_listen).
+  assert.equal(at('consent sunao', 'SearchMobile'), null);
   assert.equal(at('meri videos dikhao', 'Home')!.route, 'MyCreatives');
   assert.deepEqual(at('Ramesh ka video', 'Payouts'), { route: 'VideoPlayer', filter: 'dv_openVideo', name: 'Ramesh' });
   assert.equal(deliveryTarget(parseDeliveryQuery('meri videos dikhao')!, 'Home', false), null, 'signed out');

@@ -16,7 +16,7 @@ import { HeaderDockSlot } from '../components/assistant/HeaderDockSlot';
 import { ZippyTipSlot } from '../components/assistant/ZippyTipSlot';
 import { ZippyAvoid } from '../components/assistant/zippyAvoid';
 import { reportFooterHeight } from '../components/assistant/zippySection';
-import { demoCameraFallback } from '../config/demo';
+import { demoScanQrSimulate } from '../config/demo';
 import { demoSession } from '../config/demoDealers';
 
 const FRAME = 260;
@@ -25,7 +25,8 @@ const FRAME = 260;
  * Live camera QR scanner (expo-camera CameraView barcode scanning, QR only).
  * The customer's IDFC FIRST app QR carries a signed offer token → resolveOfferFromQr.
  * Handles: permission loading / ask / denied (retry + open settings), mount errors, bad QR.
- * "Simulate successful scan" is shown in every build (live QR isn't switched on yet) and resolves a demo token.
+ * "Simulate successful scan" is shown in every build (live QR isn't switched on yet) and resolves a demo token
+ * (v1.5.13: restored in the demo too, as the gold primary button; full app: the secondary button as before).
  * Zippy's tip appears above the bottom buttons (ZippyTipSlot), never over the frame. The bottom buttons
  * report their height (floating Zippy rests above them) and the frame / permission actions are avoid-rects.
  */
@@ -138,20 +139,12 @@ export default function ScanQrScreen() {
       <ZippyTipSlot onDark />
       <View onLayout={(e) => reportFooterHeight(route, e.nativeEvent.layout.height)} style={{ padding: space.md, paddingBottom: Math.max(insets.bottom, space.md), gap: space.xxs }}>
         <Button label="Search by mobile instead" variant="secondary" icon="cellphone-text" onPress={() => nav.navigate('SearchMobile', { stage: 'enter' })} />
-        {demoCameraFallback() ? (
-          // v1.5.9-demo: a small, findable text link (no second big button). Works with the camera denied / absent (web,
-          // emulator): it resolves the signed-in demo dealer's own QR customer (Honda → Elisha). Any real QR works too.
-          <PressableScale onPress={() => resolve('MOCK_SIGNED_TOKEN')} accessibilityRole="button" accessibilityLabel="Use demo QR"
-            accessibilityHint={`Continues with ${demoSession.dealer ? 'this dealer\'s' : 'a'} demo customer's offer, as if their QR was read`}
-            style={{ alignSelf: 'center', minHeight: touch.min, paddingHorizontal: space.md, flexDirection: 'row', alignItems: 'center', gap: space.xxs }}>
-            <Icon name="qrcode" size={16} color="rgba(255,255,255,0.75)" />
-            <Text variant="caption" color="rgba(255,255,255,0.85)" style={{ textDecorationLine: 'underline' }}>Use demo QR</Text>
-          </PressableScale>
-        ) : (
-          /* Always visible (release too): live QR isn't switched on yet, so dealers continue the QR journey with a demo offer. */
-          <Button label="Simulate successful scan" variant="secondary" icon="qrcode-scan" onPress={() => resolve('MOCK_SIGNED_TOKEN')}
-            accessibilityHint="Continues with a demo offer, as if the customer's QR was read" />
-        )}
+        {/* v1.5.13: the big "Simulate successful scan" button is back in every build (v1.5.9-demo had swapped it for a
+            small "Use demo QR" link). Always under "Search by mobile instead", with the camera on, off, denied or absent
+            (web export, emulator). It resolves the demo token: in the demo, the signed-in dealer's own QR customer
+            (4444 → Elisha · Activa 6G, 1111 → Ramesh · Splendor+). Demo: gold glass primary (demoScanQrSimulate). */}
+        <Button label="Simulate successful scan" variant={demoScanQrSimulate().variant} icon="qrcode-scan" onPress={() => resolve('MOCK_SIGNED_TOKEN')}
+          accessibilityHint={`Continues with ${demoSession.dealer ? 'this dealer\'s demo customer\'s' : 'a demo'} offer, as if the customer's QR was read`} />
       </View>
     </View>
   );

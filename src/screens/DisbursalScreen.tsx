@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { Platform, View } from 'react-native';
 import Animated, { FadeInLeft, FadeInUp, useReducedMotion } from 'react-native-reanimated';
 import { DisbursalHero } from '../components/motion/DisbursalMotion';
@@ -12,11 +12,7 @@ import { Button, Card, Icon, IconName, PressableScale, Text } from '../component
 import { Milestone, useApp } from '../state/AppState';
 import { colors, radius, space, touch } from '../theme/tokens';
 import { charges, fmtDuration, inr } from '../utils/finance';
-import { AlertCard } from '../components/library';
-import { ensureDemoDeliveryConsent, nowIso, useDelivery } from '../state/deliveryStore';
-import { disbursalCard } from '../services/deliveryCreatives';
-import { withDemoConsent } from '../services/deliveryEntry';
-import { DEMO_DELIVERY_ENTRY, DEMO_HIDE_DELIVERY, DEMO_HIDE_QUICK_LIST, DEMO_HIDE_SCAN_QR } from '../config/demo';
+import { DEMO_HIDE_QUICK_LIST, DEMO_HIDE_SCAN_QR } from '../config/demo';
 
 const STEPS: { key: Milestone; label: string; icon: IconName }[] = [
   { key: 'offer', label: 'Offer', icon: 'tag-check-outline' },
@@ -50,44 +46,19 @@ export default function DisbursalScreen() {
   const [cardW, setCardW] = useState(320);
   const sec = useSectionTracker<'receipt' | 'timeline'>('receipt');
   const utrToast = useToast();
-  // v1.5.0 Feature 12: the delivery creative's state for this loan. The journey is never held up by it.
-  const delivery = useDelivery(session);
-  const loanId = journey.offer.loanApplicationNumber;
-  // v1.5.6-demo hid the delivery-video card and CTA; v1.5.7-demo shows them again (DEMO_SHOWN 'delivery').
-  // v1.5.12-demo: the demo ALWAYS offers "Make delivery video" here: a loan with no / a declined consent is treated as
-  // consented (a demo consent is recorded, like startQrDelivery's demoTreatsQrAsConsented). Full app: unchanged.
-  const always = DEMO_DELIVERY_ENTRY.disbursalAlways && !DEMO_HIDE_DELIVERY;
-  useEffect(() => { if (always) ensureDemoDeliveryConsent(session, loanId); }, [always, loanId]); // eslint-disable-line react-hooks/exhaustive-deps
-  const dvState = useMemo(() => (always ? withDemoConsent(delivery, loanId, nowIso()) : delivery), [always, delivery, loanId]);
-  const dv = DEMO_HIDE_DELIVERY ? null : disbursalCard(dvState, loanId);
-  // hero-template-153: consent on and no video yet → lead the dealer into the video step (photo first if none on file).
-  const makeVideo = dv?.action ? () => (dv.action === 'photo' ? nav.navigate('DeliveryPhoto', { loanId }) : nav.navigate('DeliveryCreative', { loanId })) : undefined;
-
+  // v1.5.13 (Gaurav: "let the make video functionality not come in loan on-boarding flow let it be separate from loan
+  // onboarding"): no "Make delivery video" CTA and no delivery-video card here, in the demo and the full app. The video
+  // has its own doors outside the loan journey (Home "Delivery video" card, Profile → Delivery videos, voice).
   return (
     <JourneyScreen step="disbursal" assistant="disbursal" showTerms={false} onScroll={sec.onScroll} toast={utrToast.toast?.text} toastTone={utrToast.toast?.tone} footer={
-      makeVideo ? (
-        <View style={{ gap: space.xs }}>
-          <Button label="Make delivery video" icon="movie-open-play" onPress={makeVideo} />
-          <Button label="Start next loan" icon={DEMO_HIDE_SCAN_QR ? 'plus' : 'qrcode-scan'} variant="secondary" onPress={() => nav.navigate('Home')} />
-          {DEMO_HIDE_QUICK_LIST
-            ? <Button label="View cases done" variant="ghost" onPress={() => nav.navigate('Cases')} />
-            : <Button label="View all applications" variant="ghost" onPress={() => nav.navigate('QuickList', { kind: 'loans' })} />}
-        </View>
-      ) : (
-        <View style={{ gap: space.xs }}>
-          <Button label="Start next loan" icon={DEMO_HIDE_SCAN_QR ? 'plus' : 'qrcode-scan'} onPress={() => nav.navigate('Home')} />
-          {/* v1.5.6-demo: the Quick list is hidden; Cases done (one of the 4 Home tiles) lists the disbursed loans. */}
-          {DEMO_HIDE_QUICK_LIST
-            ? <Button label="View cases done" variant="ghost" onPress={() => nav.navigate('Cases')} />
-            : <Button label="View all applications" variant="ghost" onPress={() => nav.navigate('QuickList', { kind: 'loans' })} />}
-        </View>
-      )}>
+      <View style={{ gap: space.xs }}>
+        <Button label="Start next loan" icon={DEMO_HIDE_SCAN_QR ? 'plus' : 'qrcode-scan'} onPress={() => nav.navigate('Home')} />
+        {/* v1.5.6-demo: the Quick list is hidden; Cases done (one of the 4 Home tiles) lists the disbursed loans. */}
+        {DEMO_HIDE_QUICK_LIST
+          ? <Button label="View cases done" variant="ghost" onPress={() => nav.navigate('Cases')} />
+          : <Button label="View all applications" variant="ghost" onPress={() => nav.navigate('QuickList', { kind: 'loans' })} />}
+      </View>}>
       <DisbursalHero totalSec={totalSec} />
-      {dv ? (
-        <AlertCard tone={dv.tone} title={dv.title.split('. ')[0]!.replace(/\.$/, '')} caption={dv.title.split('. ').slice(1).join('. ') || undefined} icon={dv.tone === 'warning' ? 'camera-off' : 'movie-open-play'}
-          onPress={dv.tone === 'success' && dv.creativeId ? () => nav.navigate('VideoPlayer', { id: dv.creativeId, at: Date.now() })
-            : makeVideo} />
-      ) : null}
       <Animated.View entering={reduce ? undefined : FadeInUp.delay(500).springify().damping(16)}>
         {/* The time is in the hero timer above, so the sentence does not repeat it. */}
         <Text variant="body" color={colors.textSecondary} style={{ textAlign: 'center' }}>

@@ -1,5 +1,5 @@
 /**
- * v1.5.12-demo — the delivery video door (Home card, Profile row, voice, Disbursal). Pure Node.
+ * v1.5.12-demo — the delivery video door (Home card, Profile row, voice; v1.5.13: no longer Disbursal). Pure Node.
  *  - gate: demoDeliveryEntry(true) all on; (false) all off (full app unchanged).
  *  - resolver: every demo dealer → a valid loan + step with NO loan done; the consent gate never blocks the target.
  *  - newest pending journey loan first; a declined / missing consent is made active (demo consent).
@@ -79,7 +79,7 @@ test('a disbursed journey loan waiting for its video comes first (newest)', () =
   assert.equal(afterCapture(s2, '90039765432').kind, 'review');
 });
 
-test('declined / missing consent → demo consent makes the target pass the gate (Disbursal always offers the video)', () => {
+test('declined / missing consent → demo consent makes the target pass the gate (the Home card / Profile row target always works)', () => {
   const d = DEMO_DEALERS[0]!;
   let s = seedDemoDeliveryState(d);
   const loan = '90039765432';

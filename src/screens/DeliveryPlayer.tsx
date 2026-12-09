@@ -31,6 +31,7 @@ import { useVoiceStep } from '../voice/useAutoAdvance';
 import { creativePropsFor } from './DeliveryCreativeScreen';
 import { DEMO_MODE } from '../config/phases';
 import { downloadDeliveryVideo, shareDeliveryVideo } from '../components/library/deliveryExport';
+import { useDeliveryExit } from '../components/DeliveryEntryCard';
 
 /** Consent sheet copy: which name the creative shows. */
 const NAME_SHOWN: Record<NameLevel, string> = { first: 'first name only', initial: 'first name + initial only', full: 'full name (the customer allowed it)' };
@@ -155,7 +156,8 @@ export function DeliveryPlayer() {
   // v1.5.7-demo: My creatives is hidden in the demo, so "back to the list" goes Home there (full app: My creatives).
   const listLabel = DEMO_HIDE_CREATIVES ? 'Back to Home' : FEATURES.creatives ? 'Back to My creatives' : 'Back to Delivery videos';
   const toList = () => (DEMO_HIDE_CREATIVES ? nav.navigate('Home') : nav.navigate('MyCreatives'));
-  const back = () => { if (nav.canGoBack()) nav.goBack(); else toList(); };
+  const exit = useDeliveryExit();
+  const back = () => { if (nav.canGoBack()) exit(); else toList(); };
 
   if (!c) {
     return (

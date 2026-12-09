@@ -55,6 +55,7 @@
     "src/voice/__tests__/glass1511.test.ts",
     "src/voice/__tests__/glass1512.test.ts",
     "src/voice/__tests__/deliveryEntry1512.test.ts",
+    "src/voice/__tests__/loanFlowNoVideo1513.test.ts",
     "src/tutorial/__tests__/stuckDetector.test.ts",
     "src/tutorial/__tests__/catalog.test.ts",
     "src/tutorial/__tests__/feed.test.ts",

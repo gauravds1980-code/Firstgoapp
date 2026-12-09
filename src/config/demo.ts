@@ -199,13 +199,30 @@ export const DEMO_HIDE_HOME_EXTRAS = demoHidden('homeExtras');
  * path). Off (full app) / delivery hidden: false, exactly as before.
  */
 export const demoTreatsQrAsConsented = (demo: boolean = DEMO_MODE): boolean => demo && !demoHidden('delivery', demo);
-/** Initial state of the "photo / video" consent box at the customer OTP (Search by mobile). */
+/**
+ * Initial state of the "photo / video" consent box at the customer OTP (Search by mobile).
+ * v1.5.13: no longer read by any screen: the box is gone from the loan OTP step (demo and full app). Kept for the tests.
+ */
 export const demoDeliveryConsentDefault = (demo: boolean = DEMO_MODE): boolean => demo && !demoHidden('delivery', demo);
 /**
  * Demo-only camera fallback: with the camera unavailable / denied (web export, emulator, a phone that said no), the
- * scanner's "Use demo QR" and the delivery photo's "Use demo photo" let the presenter finish the step.
+ * delivery photo's "Use demo photo" lets the presenter finish the step. (v1.5.9–v1.5.12 also used it to swap the
+ * scanner's "Simulate successful scan" for a small "Use demo QR" link; v1.5.13 reads demoScanQrSimulate instead.)
  */
 export const demoCameraFallback = (demo: boolean = DEMO_MODE): boolean => demo;
+
+/* ---------------- v1.5.13: Scan QR "Simulate successful scan" ---------------- */
+
+/**
+ * v1.5.13-demo RCA: v1.5.9-demo (commit 6962b45) wrapped the scanner footer's "Simulate successful scan" Button in
+ * `demoCameraFallback() ? <small "Use demo QR" link> : <Button>`; demoCameraFallback() is DEMO_MODE, so every demo build
+ * since v1.5.9 showed only the small link. Now the full-width Button is always drawn (the link is gone, same handler).
+ * - variant: demo → `primary` (the gold glass CTA, ink label; clearly the main action on the dark scanner, under the
+ *   frost "Search by mobile instead"). Full app → `secondary`, exactly as before v1.5.9.
+ */
+export function demoScanQrSimulate(demo: boolean = DEMO_MODE): { variant: 'primary' | 'secondary' } {
+  return { variant: demo ? 'primary' : 'secondary' };
+}
 
 /* ---------------- v1.5.10: Home Scan QR entry ---------------- */
 
@@ -286,16 +303,16 @@ export function routeMood<M extends string>(mood: M | undefined, demo: boolean =
  * new doors (demo with the delivery feature shown; full app: all false, nothing changes):
  * - homeCard: a glass "Make a delivery video" card on Home (all 4 demo dealers, no loan needed).
  * - toolsRow: a "Delivery videos" row in Profile → Tools, same target.
- * - disbursalAlways: the Disbursal success screen always offers "Make delivery video" (the loan is treated as
- *   consented, like startQrDelivery's demoTreatsQrAsConsented).
+ * - (v1.5.13: `disbursalAlways` removed. Gaurav: "let the make video functionality not come in loan on-boarding flow
+ *   let it be separate from loan onboarding". The Disbursal screen has no video CTA / card in any build.)
  * - demoPhoto: "Use demo photo" is offered on the live camera even when the camera works (presenters may not shoot).
  * - voice: "delivery video" / "make delivery video" / "instagram video" open the same target.
  * - ensureConsent: the entry target always has an active, agreed consent (so checkGate / afterCapture never block).
  */
-export interface DemoDeliveryEntry { homeCard: boolean; toolsRow: boolean; disbursalAlways: boolean; demoPhoto: boolean; voice: boolean; ensureConsent: boolean }
+export interface DemoDeliveryEntry { homeCard: boolean; toolsRow: boolean; demoPhoto: boolean; voice: boolean; ensureConsent: boolean }
 export function demoDeliveryEntry(demo: boolean = DEMO_MODE): DemoDeliveryEntry {
   const on = demo && !demoHidden('delivery', demo);
-  return { homeCard: on, toolsRow: on, disbursalAlways: on, demoPhoto: on, voice: on, ensureConsent: on };
+  return { homeCard: on, toolsRow: on, demoPhoto: on, voice: on, ensureConsent: on };
 }
 export const DEMO_DELIVERY_ENTRY = demoDeliveryEntry();
 

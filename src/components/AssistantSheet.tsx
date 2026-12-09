@@ -33,7 +33,7 @@ const SUGGESTIONS: Record<AssistantContext, { q: string; a: string }[]> = {
   creatives: !FEATURES.creatives ? [
     { q: 'Why does a video need consent?', a: 'The customer appears in it. They agree once, on their phone, and can withdraw any time; every post, share and download is logged against that consent.' },
     { q: 'Why is my dealership name on every video?', a: 'It is required: viewers must always know who is advertising. It comes from your dealer profile and cannot be removed.' },
-    { q: 'Where do delivery videos come from?', a: 'From the live delivery photo on the Docs step. With consent, a video, banner and poster are made for you.' },
+    { q: 'Where do delivery videos come from?', a: 'From the Delivery video card on Home (or Profile → Delivery videos), not from the loan steps. With consent, a video, banner and poster are made for you.' },
   ] : [
     { q: 'Can I change the rate or EMI?', a: 'No. Rates, EMI and the bank text come from the approved scheme and are added for you. You write the headline, offer line and sub-text.' },
     { q: 'Why is my dealership name on every creative?', a: 'It is required: viewers must always know who is advertising. It comes from your dealer profile and cannot be removed.' },

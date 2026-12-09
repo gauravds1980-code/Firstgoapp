@@ -2,8 +2,9 @@
  * v1.5.0 Feature 12 — delivery creatives by voice (spec 12-delivery-videos.md (f)). Pure (no React Native): unit-tested
  * in Node (voice/__tests__/deliveryVoice.test.ts). Decided on the phone (useVoiceCommand.handleText), like alerts.
  *
- *   "consent sunao"                         → Listen (SearchMobile, OTP step only). The consent TICK is never set by voice.
- *   "photo lo" / "delivery photo lo"        → DeliveryPhoto: take the shot (opens the camera from Docs / anywhere for "delivery photo")
+ *   "consent sunao"                         → (v1.5.13: no consent box at the loan OTP step any more → never acts)
+ *   "photo lo" / "delivery photo lo"        → DeliveryPhoto: take the shot, only while the delivery camera is open
+ *                                             (v1.5.13: never opens the camera from Docs or any other screen)
  *   "dobara lo" / "photo theek hai"         → Retake / Use photo (camera review)
  *   "naam sirf pehla" / "naam ke saath initial" / "pura naam" → Name shown (review step; full only if consent allows)
  *   "banner banao" / "poster print karo"    → Format Banner (review) / PrintExportSheet (banner player)
@@ -17,6 +18,7 @@ import { parseResponse } from './sttClient';
 import type { CommandResponse } from './types';
 import { mifNorm } from './moneyVoice';
 import { demoDeliveryEntry } from '../config/demo';
+import { isLoanJourneyRoute } from '../services/deliveryEntry';
 
 export type DeliveryVoiceKind =
   | 'listen' | 'shoot' | 'retake' | 'use' | 'nameFirst' | 'nameInitial' | 'nameFull' | 'banner' | 'print'
@@ -62,8 +64,10 @@ export function parseDeliveryQuery(text: string, demoEntry: boolean = demoDelive
 
 /** Where each phrase may act: the screen it needs (null = anywhere), and where it navigates. */
 const SCOPE: Record<DeliveryVoiceKind, { on: readonly string[] | null; to: string }> = {
-  listen: { on: ['SearchMobile'], to: 'SearchMobile' },
-  shoot: { on: ['DeliveryPhoto', 'Docs'], to: 'DeliveryPhoto' },
+  // v1.5.13: the photo / video consent box left the loan OTP step, so "consent sunao" has no screen to act on.
+  listen: { on: [], to: 'SearchMobile' },
+  // v1.5.13: only on the open delivery camera (no Docs, no "delivery photo lo" from anywhere).
+  shoot: { on: ['DeliveryPhoto'], to: 'DeliveryPhoto' },
   retake: { on: ['DeliveryPhoto'], to: 'DeliveryPhoto' },
   use: { on: ['DeliveryPhoto'], to: 'DeliveryPhoto' },
   nameFirst: { on: ['DeliveryCreative'], to: 'DeliveryCreative' },
@@ -85,9 +89,10 @@ export function deliveryTarget(q: DeliveryVoiceQuery, screen: string | undefined
   // v1.5.12-demo: "delivery video" / "instagram video" → Home, which opens the delivery card's target.
   if (q.kind === 'entry') return demoEntry ? { route: 'Home', filter: 'dv_entry' } : null;
   const sc = SCOPE[q.kind];
-  // "delivery photo lo" opens the camera from any journey screen; plain "photo lo" only on Docs / the camera.
-  const anywhere = sc.on === null || (q.kind === 'shoot' && q.delivery);
-  if (!anywhere && !sc.on!.includes(screen ?? '')) return null;
+  // v1.5.13: said on a loan onboarding step (Scan QR … Docs, Disbursal), no phrase opens the video flow (the "anywhere"
+  // ones — "meri videos dikhao", "Ramesh ka video" — included). The phrase is left to the other voice paths.
+  if (isLoanJourneyRoute(screen)) return null;
+  if (sc.on !== null && !sc.on.includes(screen ?? '')) return null;
   return { route: sc.to, filter: `dv_${q.kind}`, ...(q.name ? { name: q.name } : {}) };
 }
 

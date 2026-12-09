@@ -457,7 +457,7 @@ export default function HomeScreen() {
         {(showCreativesCard || !!dvNudge) && (
         <View onLayout={sec.at('creatives')}>
           <HomeSummaryCard overline={FEATURES.creatives ? 'Creatives' : 'Delivery videos'} onPress={() => nav.navigate('MyCreatives', { filter: crSum.readyJobs ? 'ready' : 'all', at: Date.now() })} onViewAll={() => nav.navigate('MyCreatives', { filter: 'all', at: Date.now() })}
-            empty={creatives.length ? undefined : FEATURES.creatives ? 'Make your first offer video' : 'No delivery videos yet. Take the delivery photo on the Docs step.'}
+            empty={creatives.length ? undefined : FEATURES.creatives ? 'Make your first offer video' : 'No delivery videos yet.'}
             hero={`${crSum.readyJobs} ready to post`}
             lines={crSum.blocked ? [{ text: `${crSum.blocked} blocked`, tone: 'calm' }] : [{ text: FEATURES.creatives ? 'Offer videos, banners and print' : 'Videos, banners and posters', tone: 'calm' }]}
             alert={crSum.newestReady || dvNudge ? <>{dvNudge}{crSum.newestReady ? <AlertCard tone="success" icon="movie-check-outline" title={(() => { const dv = delivery.creatives.find((x) => x.id === crSum.newestReady!.id); return dv ? readyAlertTitle(delivery, dv) : `Your ${crSum.newestReady.title} ${crSum.newestReady.format === 'banner' ? 'banner' : 'video'} is ready`; })()} onPress={() => openCreative(crSum.newestReady!.id)} /> : null}</> : undefined}

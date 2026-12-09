@@ -8,6 +8,7 @@ import { BrandLockup, CustomerNameControl, DeliveryFrame, DeliveryVideoFrame, Di
 import type { RootStackParamList } from '../navigation/types';
 import { useApp } from '../state/AppState';
 import { startCreative, useDelivery } from '../state/deliveryStore';
+import { useDeliveryExit } from '../components/DeliveryEntryCard';
 import {
   BACKGROUND_OPTIONS, checkGate, consentActive, creativePhoto, DEFAULT_NAME_LEVEL, DEFAULT_SLOTS, displayName, FIXED_SLOTS, fileCategory, fmtShort, FOREGROUND_OPTIONS,
   GATE_MESSAGE, GENERAL_LINE, headline, kickerFor, modelLine, nameLevelAllowed, nameOptions, oemFor, sanitiseSpokenName,
@@ -57,6 +58,7 @@ export function creativePropsFor(s: DeliveryState, loanId: string, nameLevel: Na
  */
 export default function DeliveryCreativeScreen() {
   const nav = useNavigation();
+  const exit = useDeliveryExit();
   const route = useRoute<RouteProp<RootStackParamList, 'DeliveryCreative'>>();
   const { session, journey } = useApp();
   const state = useDelivery(session);
@@ -94,15 +96,15 @@ export default function DeliveryCreativeScreen() {
     haptic.success();
     // v1.5.12-demo: Make video goes straight to the player (it shows "Making video…" until ready). Full app: back.
     if (DEMO_DELIVERY_ENTRY.homeCard) { nav.dispatch(StackActions.replace('VideoPlayer', { id: r.creative.id, at: Date.now() })); return; }
-    if (nav.canGoBack()) nav.goBack(); else if (DEMO_HIDE_CREATIVES) nav.navigate('Home'); else nav.navigate('MyCreatives');
+    if (nav.canGoBack()) exit(); else if (DEMO_HIDE_CREATIVES) nav.navigate('Home'); else nav.navigate('MyCreatives');
   };
   const label = format === 'video' ? 'Make video' : 'Make banner';
   useVoiceStep(focused ? { route: 'DeliveryCreative', cta: { id: 'make', label, destructive: false, enabled: gate.ok, hint: gate.ok ? undefined : GATE_MESSAGE[gate.reason], press: make } } : null);
 
   if (!file || !props) {
     return (
-      <JourneyScreen title="Delivery creative" assistant="docs" footer={<Button label="Back" variant="secondary" onPress={() => nav.goBack()} />}>
-        <Banner tone="warning" title="No delivery photo for this loan yet" body="Take the delivery photo from the Documents step first." />
+      <JourneyScreen title="Delivery creative" assistant="creatives" footer={<Button label="Back" variant="secondary" onPress={exit} />}>
+        <Banner tone="warning" title="No delivery photo for this loan yet" body="Take the delivery photo from the Delivery video card on Home first." />
       </JourneyScreen>
     );
   }
@@ -110,7 +112,7 @@ export default function DeliveryCreativeScreen() {
   // v1.5.8-demo: the Honda demo dealer's video is the fixed Elisha video (no name / slot choices apply to it).
   const fixedVideo = format === 'video' ? props.prerendered ?? null : null;
   return (
-    <JourneyScreen title="Delivery creative" assistant="docs" footer={<Button label={label} icon={format === 'video' ? 'movie-open-play' : 'image'} onPress={make} disabled={!gate.ok} />}>
+    <JourneyScreen title="Delivery creative" assistant="creatives" footer={<Button label={label} icon={format === 'video' ? 'movie-open-play' : 'image'} onPress={make} disabled={!gate.ok} />}>
       <View style={{ gap: space.xs }}>
         <Text variant="h1">Check delivery creative</Text>
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.xs }}>

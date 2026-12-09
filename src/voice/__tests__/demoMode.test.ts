@@ -78,7 +78,8 @@ test('flag off: no voice command is blocked or rewritten, no chip is dropped', (
   for (const t of ['money in flight dikhao', 'alerts dikhao', 'upgrade leads dikhao', 'meri videos dikhao', 'open trade advance', 'scan qr']) {
     assert.equal(demoBlocksCommand(phoneReading(t), 'Home', OFF), false, t);
   }
-  const shoot = deliveryLocalCommand('photo lo', deliveryTarget(parseDeliveryQuery('photo lo')!, 'Docs')!);
+  // v1.5.13: "photo lo" makes a dv_shoot command only on the open delivery camera (Docs: none any more).
+  const shoot = deliveryLocalCommand('photo lo', deliveryTarget(parseDeliveryQuery('photo lo')!, 'DeliveryPhoto')!);
   assert.equal(demoRewriteCommand(shoot, 'Docs', OFF), shoot);
   const chips = [{ intent: 'SHOW_ALERTS' }, { intent: 'OPEN_TA_INF' }, { intent: 'OPEN_PORTFOLIO' }];
   assert.deepEqual(demoVisibleCandidates(chips, 'Home', OFF), chips);
@@ -151,14 +152,15 @@ test('demo: journey and tile phrases still work', () => {
   assert.equal(demoBlocksCommand(catalogCmd('RAISE_QUERY'), 'Home', ON), true);
 });
 
-test('demo v1.5.7: delivery video voice works again ("photo lo" opens the live camera, "Ramesh ka video" plays, TAKE_DELIVERY_PHOTO kept)', () => {
-  const shoot = deliveryLocalCommand('photo lo', deliveryTarget(parseDeliveryQuery('photo lo')!, 'Docs')!);
+test('demo: delivery video voice works ("photo lo" on the open camera, "Ramesh ka video" plays, TAKE_DELIVERY_PHOTO kept)', () => {
+  // v1.5.13: "photo lo" / "delivery photo lo" no longer open the camera from Docs / Home (the video flow is separate from
+  // loan onboarding); they take the shot on the open delivery camera, not blocked, not rewritten.
+  assert.equal(deliveryTarget(parseDeliveryQuery('photo lo')!, 'Docs'), null);
+  assert.equal(deliveryTarget(parseDeliveryQuery('delivery photo lo')!, 'Home'), null);
+  const shoot = deliveryLocalCommand('photo lo', deliveryTarget(parseDeliveryQuery('photo lo')!, 'DeliveryPhoto')!);
   assert.equal(shoot.action.type === 'navigate' && shoot.action.route, 'DeliveryPhoto');
-  // No rewrite to the plain upload any more: the full-app camera route, not blocked.
-  assert.equal(demoRewriteCommand(shoot, 'Docs', ON), shoot);
-  assert.equal(demoBlocksCommand(shoot, 'Docs', ON), false);
-  const anywhere = deliveryLocalCommand('delivery photo lo', deliveryTarget(parseDeliveryQuery('delivery photo lo')!, 'Home')!);
-  assert.equal(demoBlocksCommand(anywhere, 'Home', ON), false);
+  assert.equal(demoRewriteCommand(shoot, 'DeliveryPhoto', ON), shoot);
+  assert.equal(demoBlocksCommand(shoot, 'DeliveryPhoto', ON), false);
   const ramesh = phoneReading('Ramesh ka video');
   assert.equal(demoBlocksCommand(ramesh, 'Home', ON), false, `${ramesh.intent} ${JSON.stringify(ramesh.action)}`);
   for (const intent of ['TAKE_DELIVERY_PHOTO', 'DELIVERY_CREATIVE']) assert.equal(demoBlocksCommand(catalogCmd(intent), 'Docs', ON), false, intent);

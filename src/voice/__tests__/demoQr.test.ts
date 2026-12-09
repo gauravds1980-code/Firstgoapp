@@ -25,6 +25,7 @@ import {
 } from '../../services/deliveryCreatives';
 import { emi, maxLoan } from '../../utils/finance';
 import { COMMAND_CATALOG } from '../commandCatalog.generated';
+import { withDemoConsent } from '../../services/deliveryEntry';
 import { localCommand, matchCommand } from '../intentMatcher';
 
 const ON = true;
@@ -173,11 +174,13 @@ function deliveryPath(d: (typeof DEMO_DEALERS)[number], start: (s: DeliveryState
   return { card, after, render: made.gate, ready, gates };
 }
 
-test('demo v1.5.9: after a QR journey every dealer gets "Make delivery video" → photo → video → Instagram / Share / Download', () => {
+// v1.5.13: no loan screen shows disbursalCard any more (Disbursal has no video CTA / card). These tests keep checking the
+// delivery STATE a journey leaves behind, which the separate video doors (Home card / Profile row / voice) pick up.
+test('demo v1.5.9: after a QR journey every dealer\'s loan can go photo → video → Instagram / Share / Download', () => {
   assert.equal(demoTreatsQrAsConsented(ON), true);
   for (const d of DEMO_DEALERS) {
     const p = deliveryPath(d, (s) => qrDeliveryState(s, LOAN, demoTreatsQrAsConsented(ON), AT));
-    assert.equal(p.card?.action, 'photo', `${d.key} Disbursal CTA`);
+    assert.equal(p.card?.action, 'photo', `${d.key} first video step`);
     assert.match(p.card!.title, /^Make .*delivery video$/, d.key);
     assert.deepEqual(p.after, { kind: 'review' }, d.key);
     assert.deepEqual(p.render, { ok: true }, d.key);
@@ -196,10 +199,13 @@ test('demo v1.5.9: the QR consent is "agreed", first name / initial only, record
   assert.ok(c.scope.formats.includes('video'));
 });
 
-test('demo v1.5.9: after a Search-by-mobile journey (box ticked by default in the demo) the same path is reachable', () => {
-  assert.equal(demoDeliveryConsentDefault(ON), true);
+test('v1.5.13: after a Search-by-mobile journey (no photo / video box at the OTP → no consent recorded) the separate door still reaches the video', () => {
+  // Was: "box ticked by default in the demo" recorded an agreed consent at the OTP. The box is gone (demo and full app);
+  // the separate door records the demo consent itself (withDemoConsent / ensureDemoDeliveryConsent).
   for (const d of DEMO_DEALERS) {
-    const p = deliveryPath(d, (s) => withConsent(s, buildConsentRecord({ loanId: LOAN, dealerId: s.dealer.dealerId, otpTxnId: 'CNS-1', agreed: demoDeliveryConsentDefault(ON), fullName: false, at: AT })));
+    const none = seedDemoDeliveryState(d, d.name);
+    assert.equal(none.consents[LOAN], undefined, `${d.key}: nothing recorded at the OTP`);
+    const p = deliveryPath(d, (s) => withDemoConsent(s, LOAN, AT));
     assert.equal(p.card?.action, 'photo', d.key);
     for (const g of p.gates) assert.deepEqual(g, { ok: true }, d.key);
   }

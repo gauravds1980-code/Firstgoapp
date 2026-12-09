@@ -88,3 +88,28 @@ export function deliveryEntryRoute(e: DeliveryEntry, now: number): { route: 'Del
   if (e.step === 'creative') return { route: 'DeliveryCreative', params: { loanId: e.loanId } };
   return { route: 'DeliveryPhoto', params: { loanId: e.loanId } };
 }
+
+/* ---------------- v1.5.13: the video flow is separate from loan onboarding ---------------- */
+
+/**
+ * The loan onboarding journey's routes (scan / search → offer → Vehicle & EMI → KYC → mandate → e-sign → Docs →
+ * Disbursal). v1.5.13 (Gaurav: "let the make video functionality not come in loan on-boarding flow let it be separate
+ * from loan onboarding"), demo and full app: no screen here opens the delivery video flow, no voice phrase said on one of
+ * them opens it, and Back / Close from the video flow never lands on one of them.
+ */
+export const LOAN_JOURNEY_ROUTES: readonly string[] = [
+  'ScanQr', 'SearchMobile', 'Offer', 'OfferReveal', 'Asset', 'FaceKyc', 'Mandate', 'Esign', 'Docs', 'Disbursal',
+];
+/** The delivery video flow's own screens. */
+export const DELIVERY_VIDEO_ROUTES: readonly string[] = ['DeliveryPhoto', 'DeliveryCreative', 'VideoPlayer'];
+export const isLoanJourneyRoute = (route: string | undefined): boolean => !!route && LOAN_JOURNEY_ROUTES.includes(route);
+
+/**
+ * Back / Close (and DeliveryPhoto's "Use photo" without consent) from a delivery video screen, given the stack's route
+ * names bottom → top (the current screen last): `back` when the screen below is outside the loan journey (Home, Profile,
+ * My creatives, another video screen), else `Home` (navigate('Home') pops to the root Home). Never a loan step.
+ */
+export function deliveryExit(stack: readonly string[]): 'back' | 'Home' {
+  const below = stack.length >= 2 ? stack[stack.length - 2] : undefined;
+  return below && !isLoanJourneyRoute(below) ? 'back' : 'Home';
+}

@@ -66,14 +66,15 @@ export function startCreative(session: SessionLike, a: { loanId: string; format:
 /**
  * A QR-started journey never passes the OTP screen: no consent record, so its delivery starts Blocked (spec (b), (i)).
  * v1.5.9-demo: in the demo build (delivery shown) the demo QR customer is treated as having agreed (first name /
- * initial only), so Disbursal offers "Make delivery video" after a QR journey too. Full app: unchanged.
+ * initial only). v1.5.13: no screen of the loan journey reads it any more (Disbursal has no video CTA); it is only data
+ * the separate video doors (Home card / Profile row / voice) may pick up later. Full app: unchanged.
  */
 export function startQrDelivery(session: SessionLike, loanId: string, consented: boolean = demoTreatsQrAsConsented()) {
   updateDelivery(session, (s) => qrDeliveryState(s, loanId, consented, nowIso()));
 }
 
 /**
- * v1.5.12-demo: give the delivery entry's loan (Home card, Profile row, voice, Disbursal) an active, agreed consent so
+ * v1.5.12-demo: give the delivery entry's loan (Home card, Profile row, voice; v1.5.13: not Disbursal) an active, agreed consent so
  * the consent gate never blocks the demo. No-op in the full app (gate off) or when the loan already has one.
  */
 export function ensureDemoDeliveryConsent(session: SessionLike, loanId: string, on: boolean = demoDeliveryEntry().ensureConsent) {

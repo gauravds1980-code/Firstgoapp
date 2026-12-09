@@ -30,7 +30,7 @@ export function MyCreativesList({ list, dealer, today, filter, onFilter, format,
       {!list.length ? (
         <Card>{onMake
           ? <EmptyState icon="movie-open-plus-outline" title="No creatives yet" body="Make your first offer video." action={{ label: 'Make offer video', icon: 'plus', onPress: onMake }} />
-          : <EmptyState icon="movie-open-outline" title="No delivery videos yet" body="Take the delivery photo on the Docs step. With the customer's consent, a video is made for you." />}</Card>
+          : <EmptyState icon="movie-open-outline" title="No delivery videos yet" body="Start one from the Delivery video card on Home. With the customer's consent, a video is made for you." />}</Card>
       ) : !rows.length ? (
         <Card><EmptyState icon="filter-off-outline" title={`No ${filter === 'all' ? '' : filter + ' '}creatives here`} body="Try another filter." action={{ label: 'Show all', onPress: () => { onFilter('all'); onFormat('all'); } }} /></Card>
       ) : (

@@ -5,7 +5,7 @@ import { View } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import { useApp } from '../state/AppState';
 import { ensureDemoDeliveryConsent, getDelivery, useDelivery } from '../state/deliveryStore';
-import { deliveryEntryRoute, resolveDeliveryEntry, type DeliveryEntry } from '../services/deliveryEntry';
+import { deliveryEntryRoute, deliveryExit, resolveDeliveryEntry, type DeliveryEntry } from '../services/deliveryEntry';
 import { colors, fontScaleCap, radius, space, touch } from '../theme/tokens';
 import { FrostSurface, GlassSurface } from './Glass';
 import { Icon, PressableScale, Text } from './ui';
@@ -37,6 +37,19 @@ export function useDeliveryEntry() {
     nav.navigate('DeliveryPhoto', { loanId: e.loanId });
   }, [nav, session, journeyLoan]);
   return { entry, open, makeNew };
+}
+
+/**
+ * v1.5.13: Back / Close out of the delivery video flow (DeliveryPhoto, DeliveryCreative, the player). The flow is
+ * separate from loan onboarding: it goes back to where it was opened from (Home, Profile, My creatives) and never
+ * lands on a loan step (Scan QR, Offer, Vehicle & EMI, KYC, Mandate, e-sign, Docs, Disbursal): then it goes Home.
+ */
+export function useDeliveryExit() {
+  const nav = useNavigation();
+  return useCallback(() => {
+    const names = nav.getState()?.routes.map((r) => r.name) ?? [];
+    if (deliveryExit(names) === 'back' && nav.canGoBack()) nav.goBack(); else nav.navigate('Home');
+  }, [nav]);
 }
 
 /**
