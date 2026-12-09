@@ -8,7 +8,8 @@ import { HeaderDockSlot } from '../assistant/HeaderDockSlot';
 import { useVoiceMicHidden } from '../../voice/VoiceMic';
 import { creativeChrome, darkSurface } from '../../theme/library';
 import { colors, radius, space, touch } from '../../theme/tokens';
-import { demoCameraFallback } from '../../config/demo';
+import { DEMO_DELIVERY_ENTRY, DEMO_GLASS, demoCameraFallback } from '../../config/demo';
+import { FrostSurface, GlassSurface } from '../Glass';
 
 export interface CapturedPhoto { uri?: string; width: number; height: number; capturedAtMs: number }
 export type CaptureVoice = { kind: 'shoot' | 'retake' | 'use'; at: number } | null;
@@ -114,10 +115,12 @@ export function LivePhotoCapture({ consent, stampPlace, icon, onUse, onClose, vo
             {denied && <Button label="Open settings" icon="cog-outline" onPress={() => { Linking.openSettings().catch(() => {}); }} style={{ alignSelf: 'stretch' }} />}
             <Button label={denied ? 'Try again' : 'Allow camera'} variant={denied ? 'secondary' : 'primary'} icon="camera" onPress={() => { void requestPerm(); }} style={{ alignSelf: 'stretch' }} />
             {demoCameraFallback() ? (
+              DEMO_GLASS.controls ? <DemoPhotoPill onPress={() => setNoCam(true)} light /> : (
               <PressableScale onPress={() => setNoCam(true)} accessibilityRole="button" accessibilityLabel="Use demo photo"
                 style={{ minHeight: touch.min, justifyContent: 'center', paddingHorizontal: space.md }}>
                 <Text variant="caption" color={colors.textSecondary} style={{ textDecorationLine: 'underline' }}>Use demo photo</Text>
               </PressableScale>
+              )
             ) : null}
           </View>
         </View>
@@ -157,16 +160,42 @@ export function LivePhotoCapture({ consent, stampPlace, icon, onUse, onClose, vo
               </>
             ) : (
               <>
+                {DEMO_GLASS.controls ? (
+                  // v1.5.12-demo: the gold shutter as gold glass (same 72dp disc, white ring as the rim).
+                  <PressableScale onPress={shoot} disabled={busy} accessibilityRole="button" accessibilityLabel="Take photo" style={{ borderRadius: touch.heroCta / 2 }}>
+                    <GlassSurface width={touch.heroCta} height={touch.heroCta} radius={touch.heroCta / 2} tint={colors.cta} rimWidth={4} rimColor={darkSurface.shutterRing}
+                      contentStyle={{ alignItems: 'center', justifyContent: 'center' }}>
+                      {busy ? <ActivityIndicator color={colors.onCta} /> : null}
+                    </GlassSurface>
+                  </PressableScale>
+                ) : (
                 <PressableScale onPress={shoot} disabled={busy} accessibilityRole="button" accessibilityLabel="Take photo"
                   style={{ width: touch.heroCta, height: touch.heroCta, borderRadius: touch.heroCta / 2, backgroundColor: darkSurface.shutter, borderWidth: 4, borderColor: darkSurface.shutterRing, alignItems: 'center', justifyContent: 'center' }}>
                   {busy ? <ActivityIndicator color={colors.onCta} /> : null}
                 </PressableScale>
+                )}
                 <Text variant="caption" color={darkSurface.fg}>{placeholder ? 'Camera preview not available here: a placeholder photo is used.' : 'Say “photo lo” or tap the button'}</Text>
+                {/* v1.5.12-demo: presenters may not want to shoot: the stand-in photo is offered even when the camera works. */}
+                {DEMO_DELIVERY_ENTRY.demoPhoto ? <DemoPhotoPill onPress={() => { if (!busy) setShot({ ...PLACEHOLDER, capturedAtMs: Date.now() }); }} /> : null}
               </>
             )}
           </View>
         </>
       )}
     </View>
+  );
+}
+
+/** v1.5.12-demo "Use demo photo": a frost glass pill (on the ink camera or on the white permission card). */
+function DemoPhotoPill({ onPress, light }: { onPress: () => void; light?: boolean }) {
+  return (
+    <PressableScale onPress={onPress} accessibilityRole="button" accessibilityLabel="Use demo photo" hitSlop={{ top: 4, bottom: 4 }}
+      style={{ minHeight: touch.min, justifyContent: 'center', borderRadius: radius.pill }}>
+      <FrostSurface radius={radius.pill} rim={light ? 'light' : 'dark'} shadow={light ? 'none' : 'card'} sheen
+        style={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: space.md, paddingVertical: space.xs }}>
+        <Icon name="image-outline" size={18} color={colors.primary} />
+        <Text variant="label" color={colors.primary}>Use demo photo</Text>
+      </FrostSurface>
+    </PressableScale>
   );
 }

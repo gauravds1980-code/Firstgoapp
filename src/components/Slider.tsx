@@ -13,7 +13,7 @@ export function Slider({ value, min, max, step, onChange, label }: { value: numb
   const bump = (d: number) => { haptic.select(); onChange(clamp(value + d)); };
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs }}>
-      <PressableScale accessibilityRole="button" accessibilityLabel={`Decrease ${label}`} onPress={() => bump(-step * 5)} disabled={value <= min} style={btn}>
+      <PressableScale accessibilityRole="button" accessibilityLabel={`Decrease ${label}`} onPress={() => bump(-step * 5)} disabled={value <= min} style={btn} glass="secondary">
         <Icon name="minus" size={22} color={colors.primary} />
       </PressableScale>
       <View
@@ -34,7 +34,7 @@ export function Slider({ value, min, max, step, onChange, label }: { value: numb
         </View>
         <View pointerEvents="none" style={{ position: 'absolute', left: Math.max(0, pct * w - 14), width: 28, height: 28, borderRadius: 14, backgroundColor: colors.primary, borderWidth: 4, borderColor: colors.surface, shadowColor: '#000', shadowOpacity: 0.2, shadowRadius: 4, elevation: 3, ...(Platform.OS === 'ios' ? { shadowOffset: { width: 0, height: 2 } } : null) }} />
       </View>
-      <PressableScale accessibilityRole="button" accessibilityLabel={`Increase ${label}`} onPress={() => bump(step * 5)} disabled={value >= max} style={btn}>
+      <PressableScale accessibilityRole="button" accessibilityLabel={`Increase ${label}`} onPress={() => bump(step * 5)} disabled={value >= max} style={btn} glass="secondary">
         <Icon name="plus" size={22} color={colors.primary} />
       </PressableScale>
     </View>

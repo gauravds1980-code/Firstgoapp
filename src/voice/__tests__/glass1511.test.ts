@@ -29,7 +29,7 @@ const MAROON = '#9D1D27', MAROON_DARK = '#6E0A0F', HERO_TOP = '#B43140', GOLD = 
 
 test('gate: demo → every glass surface on (incl. the gold Search by mobile CTA); flag off → all off', () => {
   const on = demoGlass(true);
-  assert.deepEqual(on, { mic: true, zippy: true, tiles: true, logo: true, oemBadge: true, namePlate: true, taInfClear: homeScanQrEntry(true).fab, searchCta: true });
+  assert.deepEqual(on, { mic: true, zippy: true, tiles: true, logo: true, oemBadge: true, namePlate: true, taInfClear: homeScanQrEntry(true).fab, searchCta: true, controls: true });
   const off = demoGlass(false);
   for (const [k, v] of Object.entries(off)) assert.equal(v, false, k);
   assert.equal(DEMO_GLASS.searchCta, DEMO_MODE);

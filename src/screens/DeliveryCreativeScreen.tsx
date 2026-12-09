@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { View, useWindowDimensions } from 'react-native';
-import { RouteProp, useIsFocused, useNavigation, useRoute } from '@react-navigation/native';
+import { RouteProp, StackActions, useIsFocused, useNavigation, useRoute } from '@react-navigation/native';
 import { JourneyScreen } from '../components/Screen';
 import { Banner, Button, Field, Icon, Pill, Segmented, Text } from '../components/ui';
 import { Chip, ExampleTag } from '../components/business';
@@ -21,7 +21,7 @@ import { haptic } from '../utils/haptics';
 import { useVoiceDraft, voiceDraft } from '../voice/voiceDraft';
 import { useVoiceStep } from '../voice/useAutoAdvance';
 import { voiceSay } from '../voice/voiceAsk';
-import { DEMO_HIDE_CREATIVES } from '../config/demo';
+import { DEMO_DELIVERY_ENTRY, DEMO_HIDE_CREATIVES } from '../config/demo';
 
 /** Template props for a loan's delivery creative (the same props make the video, banner and poster). */
 export function creativePropsFor(s: DeliveryState, loanId: string, nameLevel: NameLevel, slots: DeliverySlots): CreativeProps | null {
@@ -77,7 +77,7 @@ export default function DeliveryCreativeScreen() {
   const draft = useVoiceDraft();
   const focused = useIsFocused();
   useEffect(() => {
-    if (!draft || !focused || !draft.filter?.startsWith('dv_')) return;
+    if (!draft || !focused || !draft.filter?.startsWith('dv_') || draft.filter === 'dv_entry') return;
     const k = voiceDraft.consume()?.filter;
     if (k === 'dv_banner') setFormat('banner');
     else if (k === 'dv_nameFirst') setNameLevel('first');
@@ -92,6 +92,8 @@ export default function DeliveryCreativeScreen() {
     const r = startCreative(session, { loanId, format, nameLevel, slots });
     if (!r.gate.ok) { haptic.error(); return; }
     haptic.success();
+    // v1.5.12-demo: Make video goes straight to the player (it shows "Making video…" until ready). Full app: back.
+    if (DEMO_DELIVERY_ENTRY.homeCard) { nav.dispatch(StackActions.replace('VideoPlayer', { id: r.creative.id, at: Date.now() })); return; }
     if (nav.canGoBack()) nav.goBack(); else if (DEMO_HIDE_CREATIVES) nav.navigate('Home'); else nav.navigate('MyCreatives');
   };
   const label = format === 'video' ? 'Make video' : 'Make banner';

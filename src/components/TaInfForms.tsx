@@ -59,7 +59,7 @@ export function EnhanceChip({ l, onPress }: { l: Limit; onPress: () => void }) {
     );
   }
   return (
-    <PressableScale onPress={onPress} accessibilityRole="button" accessibilityLabel="Enhance my limit"
+    <PressableScale glass={`soft:${colors.primaryTint}`} glassKeepBorder onPress={onPress} accessibilityRole="button" accessibilityLabel="Enhance my limit"
       style={{ minHeight: touch.min, flexDirection: 'row', alignItems: 'center', gap: space.xs, alignSelf: 'flex-start', paddingHorizontal: space.md, borderRadius: radius.pill, backgroundColor: colors.primaryTint, borderWidth: 1.5, borderColor: colors.primarySoft }}>
       <Icon name="trending-up" size={18} color={colors.primary} />
       <Text variant="label" color={colors.primary}>Enhance my limit</Text>

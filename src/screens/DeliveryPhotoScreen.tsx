@@ -58,7 +58,7 @@ export default function DeliveryPhotoScreen() {
   const draft = useVoiceDraft();
   const focused = useIsFocused();
   useEffect(() => {
-    if (!draft || !focused || !draft.filter?.startsWith('dv_')) return;
+    if (!draft || !focused || !draft.filter?.startsWith('dv_') || draft.filter === 'dv_entry') return;
     const k = voiceDraft.consume()?.filter;
     if (k === 'dv_shoot') setVoice({ kind: 'shoot', at: Date.now() });
     else if (k === 'dv_retake') setVoice({ kind: 'retake', at: Date.now() });

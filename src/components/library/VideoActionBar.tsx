@@ -1,6 +1,9 @@
 import React from 'react';
 import { ActivityIndicator, View } from 'react-native';
-import { Banner, Button, Icon, PressableScale, Text, type IconName } from '../ui';
+import { Banner, Button, GLASS_CONTROLS, Icon, PressableScale, Text, type IconName } from '../ui';
+import { GlassSurface } from '../Glass';
+import { InstagramMark } from '../InstagramMark';
+import { DEMO_INSTAGRAM_ICON } from '../../config/demo';
 import { darkSurface } from '../../theme/library';
 import { colors, fontScaleCap, space, touch } from '../../theme/tokens';
 
@@ -36,9 +39,19 @@ export function VideoActionBar({ format, blockedReason, onPost, onShare, onDownl
           {items.map((it) => (
             <PressableScale key={it.key} onPress={it.onPress} disabled={off || it.loading} accessibilityRole="button" accessibilityLabel={it.a11y} accessibilityState={{ disabled: off, busy: !!it.loading }} dimDisabled={false}
               style={{ flex: 1, alignItems: 'center', gap: space.xxs, minHeight: touch.min, paddingVertical: space.xxs, opacity: off ? 0.4 : 1 }}>
+              {/* v1.5.12-demo: glass wells on the dark bar — gold glass for Instagram, white-tinted glass for Share / Download / Print. */}
+              {GLASS_CONTROLS ? (
+                <GlassSurface width={touch.min + 8} height={touch.min - 4} radius={(touch.min - 4) / 2} tint={it.gold ? colors.cta : '#3A3A40'} shadow="none" sheen="soft" rimWidth={1}
+                  rimColor={it.gold ? 'rgba(255,255,255,0.8)' : 'rgba(255,255,255,0.35)'} contentStyle={{ alignItems: 'center', justifyContent: 'center' }}>
+                  {it.loading ? <ActivityIndicator color={it.gold ? colors.onCta : darkSurface.fg} />
+                    : it.key === 'post' && DEMO_INSTAGRAM_ICON ? <InstagramMark size={28} />
+                    : <Icon name={it.icon} size={26} color={it.gold ? colors.onCta : darkSurface.fg} />}
+                </GlassSurface>
+              ) : (
               <View style={{ width: touch.min + 8, height: touch.min - 4, borderRadius: (touch.min - 4) / 2, backgroundColor: it.gold ? colors.cta : darkSurface.well, alignItems: 'center', justifyContent: 'center' }}>
                 {it.loading ? <ActivityIndicator color={darkSurface.fg} /> : <Icon name={it.icon} size={26} color={it.gold ? colors.onCta : darkSurface.fg} />}
               </View>
+              )}
               <Text variant="label" color={it.gold ? colors.cta : darkSurface.fg} numberOfLines={1} maxFontSizeMultiplier={fontScaleCap.control}>{it.label}</Text>
             </PressableScale>
           ))}

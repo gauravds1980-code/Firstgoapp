@@ -140,7 +140,7 @@ export function DeliveryPlayer() {
 
   // Voice: "post karo" / "share karo" / "download karo" / "poster print karo" / "banner banao".
   useEffect(() => {
-    if (!draft || !focused || !draft.filter?.startsWith('dv_') || draft.filter === 'dv_openVideo' || !c) return;
+    if (!draft || !focused || !draft.filter?.startsWith('dv_') || draft.filter === 'dv_openVideo' || !c || draft.filter === 'dv_entry') return;
     const k = voiceDraft.consume()?.filter;
     if (k === 'dv_post') { if (c.format === 'print') toast.show('A poster is never posted to Instagram.', 'error'); else openPost(); }
     else if (k === 'dv_share') shareOrDownload('share');

@@ -1,6 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { View } from 'react-native';
 import { Sheet } from '../Sheet';
+import { InstagramMark } from '../InstagramMark';
+import { DEMO_INSTAGRAM_ICON } from '../../config/demo';
 import { Banner, Button, Field, ReadOnlyRow, Text } from '../ui';
 import { ConsentCheckbox } from './ConsentCheckbox';
 import { Timeline, type TimelineItem } from './Timeline';
@@ -58,7 +60,7 @@ export function InstagramPublishSheet({ visible, creative, dealer, acked, onAck,
   else footer = <Button label="Post to Instagram" icon="instagram" onPress={post} disabled={!tick || !caption.trim()} />;
 
   return (
-    <Sheet visible={visible} onClose={phase === 'posting' ? () => undefined : onClose} title="Post to Instagram" subtitle={`${creative.title} · ${kindWord}`} footer={footer}>
+    <Sheet visible={visible} onClose={phase === 'posting' ? () => undefined : onClose} title="Post to Instagram" subtitle={`${creative.title} · ${kindWord}`} footer={footer} titleIcon={DEMO_INSTAGRAM_ICON ? <InstagramMark size={36} /> : undefined}>
       {!dealer.name ? <Banner tone="danger" icon="alert-circle" title="Dealer name missing" body="A caption without your dealership name cannot be posted. Contact IDFC to fix your profile." /> : null}
       <ReadOnlyRow label="Posting as" value={ig.handle ? `@${ig.handle}` : 'Not connected'} />
       <ReadOnlyRow label="Account" value={ig.state === 'connected' ? `Connected${ig.renewsOn ? ` · renews by ${fmtDay(ig.renewsOn)}` : ''}` : ig.state === 'reconnect' ? 'Needs reconnect' : 'Not connected'} />

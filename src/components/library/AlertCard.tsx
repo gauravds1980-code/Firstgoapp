@@ -1,7 +1,8 @@
 import React from 'react';
 import { View } from 'react-native';
-import { Icon, IconName, PressableScale, Text } from '../ui';
+import { GLASS_CONTROLS, GlassBox, Icon, IconName, PressableScale, Text } from '../ui';
 import { alertTone, inboxTone } from '../../theme/library';
+import { glassInk } from '../../theme/glass';
 import { colors, radius, space, touch } from '../../theme/tokens';
 
 const ICON: Record<keyof typeof alertTone, IconName> = { success: 'check-circle', info: 'information', warning: 'alert', danger: 'alert-circle' };
@@ -16,7 +17,9 @@ const ICON: Record<keyof typeof alertTone, IconName> = { success: 'check-circle'
 export function AlertCard({ tone, title, caption, note, onPress, icon, unread, variant = 'card' }: {
   tone: keyof typeof alertTone; title: string; caption?: string; note?: string; onPress?: () => void; icon?: IconName; unread?: boolean; variant?: 'card' | 'row';
 }) {
-  const t = alertTone[tone];
+  const t0 = alertTone[tone];
+  // v1.5.12-demo: the deeper ink on glass where the flat pair was under 4.5:1 (success).
+  const t = GLASS_CONTROLS ? { ...t0, fg: glassInk(t0.fg) } : t0;
   const row = variant === 'row';
   const dot = unread ? <View style={{ position: 'absolute', top: -2, right: -2, width: 10, height: 10, borderRadius: 5, backgroundColor: inboxTone.unreadDot, borderWidth: 2, borderColor: row ? inboxTone.rowBg : t.bg }} /> : null;
   const body = (
@@ -44,7 +47,9 @@ export function AlertCard({ tone, title, caption, note, onPress, icon, unread, v
     ? { flexDirection: 'row' as const, alignItems: 'center' as const, gap: space.sm, paddingVertical: space.sm, minHeight: touch.min }
     : { flexDirection: 'row' as const, alignItems: 'center' as const, gap: space.sm, padding: space.sm, borderRadius: radius.md, backgroundColor: t.bg, minHeight: touch.min };
   const a11y = [unread ? 'Unread' : undefined, title, caption, note].filter(Boolean).join('. ');
+  // v1.5.12-demo: the card variant is tone-tinted glass (the row variant stays a plain inbox row).
+  const gk = GLASS_CONTROLS && !row ? (`soft:${t.bg}` as const) : null;
   return onPress
-    ? <PressableScale onPress={onPress} accessibilityRole="button" accessibilityLabel={a11y} style={style}>{body}</PressableScale>
-    : <View accessible accessibilityLabel={a11y} style={style}>{body}</View>;
+    ? <PressableScale onPress={onPress} accessibilityRole="button" accessibilityLabel={a11y} style={style} glass={gk}>{body}</PressableScale>
+    : <GlassBox kind={gk} accessible accessibilityLabel={a11y} style={style}>{body}</GlassBox>;
 }

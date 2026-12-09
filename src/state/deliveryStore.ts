@@ -6,7 +6,8 @@
 import { useSyncExternalStore } from 'react';
 import type { DealerSession } from '../services/auth';
 import { demoDealerFor } from '../config/demoDealers';
-import { demoTreatsQrAsConsented } from '../config/demo';
+import { demoDeliveryEntry, demoTreatsQrAsConsented } from '../config/demo';
+import { withDemoConsent } from '../services/deliveryEntry';
 import {
   buildConsentRecord, finishRender, isoIst, makeCreative, qrDeliveryState, seedDemoDeliveryState, seedDeliveryState, withConsent, withdrawConsent,
   type CreativeFormat, type DeliveryCreative, type DeliverySlots, type DeliveryState, type NameLevel,
@@ -69,6 +70,17 @@ export function startCreative(session: SessionLike, a: { loanId: string; format:
  */
 export function startQrDelivery(session: SessionLike, loanId: string, consented: boolean = demoTreatsQrAsConsented()) {
   updateDelivery(session, (s) => qrDeliveryState(s, loanId, consented, nowIso()));
+}
+
+/**
+ * v1.5.12-demo: give the delivery entry's loan (Home card, Profile row, voice, Disbursal) an active, agreed consent so
+ * the consent gate never blocks the demo. No-op in the full app (gate off) or when the loan already has one.
+ */
+export function ensureDemoDeliveryConsent(session: SessionLike, loanId: string, on: boolean = demoDeliveryEntry().ensureConsent) {
+  if (!on) return;
+  const s = getDelivery(session);
+  if (withDemoConsent(s, loanId, nowIso()) === s) return;
+  updateDelivery(session, (x) => withDemoConsent(x, loanId, nowIso()));
 }
 
 export function withdrawDeliveryConsent(session: SessionLike, loanId: string) {

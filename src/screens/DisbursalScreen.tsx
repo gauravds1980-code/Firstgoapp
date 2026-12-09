@@ -13,9 +13,10 @@ import { Milestone, useApp } from '../state/AppState';
 import { colors, radius, space, touch } from '../theme/tokens';
 import { charges, fmtDuration, inr } from '../utils/finance';
 import { AlertCard } from '../components/library';
-import { useDelivery } from '../state/deliveryStore';
+import { ensureDemoDeliveryConsent, nowIso, useDelivery } from '../state/deliveryStore';
 import { disbursalCard } from '../services/deliveryCreatives';
-import { DEMO_HIDE_DELIVERY, DEMO_HIDE_QUICK_LIST, DEMO_HIDE_SCAN_QR } from '../config/demo';
+import { withDemoConsent } from '../services/deliveryEntry';
+import { DEMO_DELIVERY_ENTRY, DEMO_HIDE_DELIVERY, DEMO_HIDE_QUICK_LIST, DEMO_HIDE_SCAN_QR } from '../config/demo';
 
 const STEPS: { key: Milestone; label: string; icon: IconName }[] = [
   { key: 'offer', label: 'Offer', icon: 'tag-check-outline' },
@@ -53,7 +54,12 @@ export default function DisbursalScreen() {
   const delivery = useDelivery(session);
   const loanId = journey.offer.loanApplicationNumber;
   // v1.5.6-demo hid the delivery-video card and CTA; v1.5.7-demo shows them again (DEMO_SHOWN 'delivery').
-  const dv = DEMO_HIDE_DELIVERY ? null : disbursalCard(delivery, loanId);
+  // v1.5.12-demo: the demo ALWAYS offers "Make delivery video" here: a loan with no / a declined consent is treated as
+  // consented (a demo consent is recorded, like startQrDelivery's demoTreatsQrAsConsented). Full app: unchanged.
+  const always = DEMO_DELIVERY_ENTRY.disbursalAlways && !DEMO_HIDE_DELIVERY;
+  useEffect(() => { if (always) ensureDemoDeliveryConsent(session, loanId); }, [always, loanId]); // eslint-disable-line react-hooks/exhaustive-deps
+  const dvState = useMemo(() => (always ? withDemoConsent(delivery, loanId, nowIso()) : delivery), [always, delivery, loanId]);
+  const dv = DEMO_HIDE_DELIVERY ? null : disbursalCard(dvState, loanId);
   // hero-template-153: consent on and no video yet → lead the dealer into the video step (photo first if none on file).
   const makeVideo = dv?.action ? () => (dv.action === 'photo' ? nav.navigate('DeliveryPhoto', { loanId }) : nav.navigate('DeliveryCreative', { loanId })) : undefined;
 

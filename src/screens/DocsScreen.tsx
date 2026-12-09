@@ -97,7 +97,7 @@ export default function DocsScreen() {
           const fail = failed[d.key];
           return (
             <View key={d.key} onLayout={sec.at(d.key, 'docs')} style={{ gap: space.xxs }}>
-            <PressableScale onPress={() => !done && upload(d.key)} disabled={busy !== null && busy !== d.key}
+            <PressableScale glass="frost" glassKeepBorder onPress={() => !done && upload(d.key)} disabled={busy !== null && busy !== d.key}
               accessibilityRole="button" accessibilityLabel={`${d.title}. ${done ? 'Uploaded' : d.key === 'deliveryPhoto' && LIVE_PHOTO ? 'Tap to take the live photo' : 'Tap to upload'}`}
               style={{ minHeight: 72, flexDirection: 'row', alignItems: 'center', gap: space.sm, padding: space.sm, borderRadius: radius.lg, backgroundColor: colors.surface, borderWidth: 1.5, borderColor: done ? colors.successBright : fail ? colors.danger : colors.border }}>
               <View style={{ width: 48, height: 48, borderRadius: radius.md, backgroundColor: done ? colors.successSoft : colors.primaryTint, alignItems: 'center', justifyContent: 'center' }}>

@@ -196,7 +196,7 @@ export function AssistantSheet({ visible, onClose, context, route, product, dock
         {(short || canOpenHelp()) && (
         <View style={{ flexDirection: 'row', gap: space.xs }}>
           {short && (
-            <PressableScale onPress={watchHowTo} accessibilityRole="button"
+            <PressableScale glass="maroon" onPress={watchHowTo} accessibilityRole="button"
               accessibilityLabel={`Watch a how-to for this screen, ${formatShortLength(short.durationSec)}`}
               style={{ flex: 1.4, minHeight: touch.min, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, paddingHorizontal: space.sm, borderRadius: radius.pill, backgroundColor: colors.primary }}>
               <Icon name="play-circle" size={20} color={colors.onPrimary} />
@@ -204,7 +204,7 @@ export function AssistantSheet({ visible, onClose, context, route, product, dock
             </PressableScale>
           )}
           {canOpenHelp() && (
-            <PressableScale onPress={openHelp} accessibilityRole="button" accessibilityLabel="All tutorials"
+            <PressableScale glass="secondary" onPress={openHelp} accessibilityRole="button" accessibilityLabel="All tutorials"
               style={{ flex: 1, minHeight: touch.min, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, paddingHorizontal: space.sm, borderRadius: radius.pill, borderWidth: 1.5, borderColor: colors.primary, backgroundColor: colors.surface }}>
               <Icon name="play-box-multiple-outline" size={20} color={colors.primary} />
               <Text variant="label" color={colors.primary} numberOfLines={1}>All tutorials</Text>
@@ -224,7 +224,7 @@ export function AssistantSheet({ visible, onClose, context, route, product, dock
                     {p.detail ? <Text variant="caption" color={colors.textSecondary}>{p.detail}</Text> : null}
                   </View>
                   {p.actionLabel && p.onAction ? (
-                    <PressableScale onPress={() => act(p)} accessibilityRole="button" accessibilityLabel={p.actionLabel}
+                    <PressableScale glass="gold" onPress={() => act(p)} accessibilityRole="button" accessibilityLabel={p.actionLabel}
                       style={{ minHeight: touch.min, justifyContent: 'center', paddingHorizontal: space.sm, borderRadius: radius.pill, backgroundColor: colors.cta }}>
                       <Text variant="label" color={colors.onCta} numberOfLines={1}>{p.actionLabel}</Text>
                     </PressableScale>
@@ -255,7 +255,7 @@ export function AssistantSheet({ visible, onClose, context, route, product, dock
           ))}
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.xs, justifyContent: 'flex-end', marginTop: space.xs }}>
             {sugs.map((sug) => asked.has(sug.q) ? null : (
-              <PressableScale key={sug.q} onPress={() => ask(sug)} accessibilityRole="button" accessibilityLabel={`Ask: ${sug.q}`}
+              <PressableScale glass="secondary" key={sug.q} onPress={() => ask(sug)} accessibilityRole="button" accessibilityLabel={`Ask: ${sug.q}`}
                 style={{ minHeight: touch.min, justifyContent: 'center', paddingHorizontal: space.md, borderRadius: radius.pill, borderWidth: 1.5, borderColor: colors.primary, backgroundColor: colors.surface }}>
                 <Text variant="label" color={colors.primary}>{sug.q}</Text>
               </PressableScale>

@@ -16,7 +16,8 @@ import { HeaderDockSlot } from './assistant/HeaderDockSlot';
 import { scrollZippyAvoid } from './assistant/zippyAvoid';
 import { ZIPPY_SAFE_GUTTER } from './assistant/ZippyBubble';
 import { MIC_DISC, MIC_GAP } from '../voice/micDock';
-import { Icon, PressableScale, Text } from './ui';
+import { GLASS_CONTROLS, Icon, PressableScale, Text } from './ui';
+import { GlassSurface } from './Glass';
 import { ToastView, type ToastTone } from './Toast';
 import { KeyboardRevealProvider, useKeyboardForm } from './keyboard';
 
@@ -65,9 +66,16 @@ export function HeaderCircleButton({ icon, label, onPress, children }: { icon?: 
   return (
     <PressableScale accessibilityRole="button" accessibilityLabel={label} onPress={onPress} hitSlop={headerBtn.hitSlop}
       style={{ width: headerBtn.box, height: headerBtn.box, flexShrink: 0, alignItems: 'center', justifyContent: 'center' }}>
+      {/* v1.5.12-demo: a small glass disc like the Scan QR FAB (maroon glass, white rim, soft sheen, white glyph). */}
+      {GLASS_CONTROLS ? (
+        <GlassSurface width={headerBtn.disc} height={headerBtn.disc} radius={headerBtn.disc / 2} shadow="card" sheen="soft" rimWidth={1.25} contentStyle={{ alignItems: 'center', justifyContent: 'center' }}>
+          {icon ? <Icon name={icon} size={22} color={colors.onPrimary} /> : null}
+        </GlassSurface>
+      ) : (
       <View style={{ width: headerBtn.disc, height: headerBtn.disc, borderRadius: headerBtn.disc / 2, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.primaryTint, borderWidth: 1.5, borderColor: colors.primary }}>
         {icon ? <Icon name={icon} size={22} color={colors.primary} /> : null}
       </View>
+      )}
       {children}
     </PressableScale>
   );

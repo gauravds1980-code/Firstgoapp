@@ -4,7 +4,8 @@ import Animated, { FadeInDown, FadeOut } from 'react-native-reanimated';
 import { colors, elevation, radius, space } from '../theme/tokens';
 import { copyToClipboard } from '../utils/clipboard';
 import { haptic } from '../utils/haptics';
-import { Icon, Text } from './ui';
+import { GLASS_CONTROLS, Icon, Text } from './ui';
+import { GlassFill } from './Glass';
 
 export type ToastTone = 'success' | 'error';
 export type ToastMsg = { text: string; tone: ToastTone };
@@ -24,6 +25,8 @@ export function ToastView({ text, tone = 'success', bottom, side }: { text: stri
       style={{ position: 'absolute', left: side, right: side, bottom }}>
       <View accessibilityRole="alert" accessibilityLiveRegion="polite"
         style={[{ flexDirection: 'row', alignItems: 'center', gap: space.xs, backgroundColor: colors.textStrong, borderRadius: radius.md, paddingHorizontal: space.md, paddingVertical: space.sm }, elevation.raised as object]}>
+        {/* v1.5.12-demo: ink glass with a faint rim + edge sheen (the tone icon carries success / error). */}
+        {GLASS_CONTROLS ? <GlassFill kind="dark" radius={radius.md} rim /> : null}
         <Icon name={tone === 'error' ? 'alert-circle' : 'check-circle'} size={20} color={tone === 'error' ? '#FF8A80' : colors.successBright} />
         <Text variant="bodyStrong" color={colors.onPrimary} style={{ flex: 1 }}>{text}</Text>
       </View>

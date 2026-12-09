@@ -152,7 +152,7 @@ export default function FaceKycScreen() {
 
 function MethodCard({ on, icon, title, sub, onPress, disabled }: { on: boolean; icon: React.ComponentProps<typeof Icon>['name']; title: string; sub: string; onPress: () => void; disabled?: boolean }) {
   return (
-    <PressableScale onPress={onPress} disabled={disabled} accessibilityRole="radio" accessibilityState={{ selected: on, disabled }} accessibilityLabel={`${title}, ${sub}`}
+    <PressableScale glass={on ? `soft:${colors.primaryTint}` : "frost"} glassKeepBorder={on} onPress={onPress} disabled={disabled} accessibilityRole="radio" accessibilityState={{ selected: on, disabled }} accessibilityLabel={`${title}, ${sub}`}
       style={{ flex: 1, minHeight: 72, borderRadius: radius.lg, borderWidth: on ? 2 : 1, borderColor: on ? colors.primary : colors.border, backgroundColor: on ? colors.primaryTint : colors.surface, padding: space.sm, flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
       <Icon name={icon} size={28} color={on ? colors.primary : colors.textSecondary} />
       <View style={{ flex: 1 }}>

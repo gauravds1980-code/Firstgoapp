@@ -95,3 +95,87 @@ export function effectiveSamples(stops: readonly string[], bg: string, sheenTop 
   const body = [0.3, 0.5, 0.7].map((t) => over(stopAt(stops, t), bg));
   return sheenTop > 0 ? [...body, over(`rgba(255,255,255,${sheenTop})`, body[0]!)] : body;
 }
+
+/* ---------------- v1.5.12-demo: glass on every tile and button ---------------- */
+
+/**
+ * Gaurav: "Make every tile and button glassy". The SAME recipe as v1.5.11 (translucent gradient body, white rim, soft
+ * sheen, soft shadow), applied centrally by components/Glass.tsx `GlassFill` (an absolute layer drawn under a control's
+ * own content, so sizes / padding / layout never change). Gate: `demoGlass().controls` (config/demo.ts).
+ *
+ * Kinds (all pure values, so glass1512.test.ts can composite them and check contrast):
+ * - `frost`: white glass for cards / tiles / rows / inputs (ink + secondary text).
+ * - `gold`: bright gold glass for the primary CTA (`Button` primary), ink label — GLASS_GOLD, as "Search by mobile".
+ * - `maroon`: deep maroon glass (`text` strength) for brand buttons, selected chips / segments; white label.
+ * - `secondary`: frost body + a maroon-tinted rim; maroon label.
+ * - `success`: deep green glass for a Button's success state; white label.
+ * - `dark`: ink glass for toasts; white text.
+ * - `inverse`: light white glass on the maroon hero (Segmented inverse track); white text.
+ * - `sheet`: near-opaque frost for bottom sheets (sits over the dim scrim).
+ * - `soft:<hex>`: a tinted frost from a soft tone wash (Pill / Banner / AlertCard / tone cards); the tone ink on top.
+ * Disabled controls keep their solid grey (no glass) so "disabled" stays unmistakable.
+ */
+export type ControlGlassKind = 'frost' | 'gold' | 'maroon' | 'secondary' | 'success' | 'dark' | 'inverse' | 'sheet' | `soft:${string}`;
+export type GlassSheenKind = 'top' | 'edge' | 'none';
+export interface ControlGlass { stops: readonly [string, string, string]; rim: string; inner: string; sheen: GlassSheenKind }
+
+export const GLASS_FROST_BODY = ['rgba(255,255,255,0.96)', 'rgba(255,255,255,0.84)', 'rgba(255,245,240,0.92)'] as const;
+export const GLASS_SHEET_BODY = ['rgba(255,255,255,0.985)', 'rgba(255,252,250,0.96)', 'rgba(253,245,240,0.975)'] as const;
+export const GLASS_SUCCESS = ['rgba(40,128,98,0.96)', 'rgba(32,114,86,0.97)', 'rgba(22,90,67,0.98)'] as const;
+export const GLASS_DARK = ['rgba(60,60,66,0.95)', 'rgba(34,34,34,0.96)', 'rgba(18,18,18,0.97)'] as const;
+export const GLASS_INVERSE = ['rgba(255,255,255,0.24)', 'rgba(255,255,255,0.15)', 'rgba(255,255,255,0.10)'] as const;
+/** Hairline outer rim for frost on the light canvas (a white rim alone vanishes on cream). */
+export const FROST_EDGE = 'rgba(110,10,15,0.13)';
+/** Maroon-tinted rim of the secondary button. */
+export const SECONDARY_RIM = 'rgba(157,29,39,0.62)';
+/** Top sheen ('top'): white from SHEEN_TOP_A at the top edge to 0 at SHEEN_TOP_H of the height. */
+export const SHEEN_TOP_A = 0.5;
+export const SHEEN_TOP_H = 0.5;
+
+/** A tinted frost from a soft tone wash (e.g. #E3F5EF success wash): lighter top, the wash, a touch deeper bottom. */
+export function softGlassStops(tint: string): readonly [string, string, string] {
+  const c = hexRgb(tint);
+  return [rgba(mix(c, [255, 255, 255], 0.45), 0.94), rgba(c, 0.9), rgba(mix(c, [0, 0, 0], 0.04), 0.95)];
+}
+
+export function controlGlass(kind: ControlGlassKind): ControlGlass {
+  const white = (a: number) => `rgba(255,255,255,${a})`;
+  switch (kind) {
+    case 'frost': return { stops: GLASS_FROST_BODY, rim: FROST_EDGE, inner: white(0.95), sheen: 'top' };
+    case 'gold': return { stops: GLASS_GOLD, rim: GLASS_RIM, inner: GLASS_INNER_RIM, sheen: 'top' };
+    case 'maroon': return { stops: GLASS_MAROON_TEXT, rim: GLASS_RIM, inner: GLASS_INNER_RIM, sheen: 'edge' };
+    case 'secondary': return { stops: GLASS_FROST_BODY, rim: SECONDARY_RIM, inner: white(0.95), sheen: 'top' };
+    case 'success': return { stops: GLASS_SUCCESS, rim: GLASS_RIM, inner: GLASS_INNER_RIM, sheen: 'edge' };
+    case 'dark': return { stops: GLASS_DARK, rim: white(0.22), inner: white(0.08), sheen: 'edge' };
+    case 'inverse': return { stops: GLASS_INVERSE, rim: white(0.45), inner: white(0.12), sheen: 'edge' };
+    case 'sheet': return { stops: GLASS_SHEET_BODY, rim: white(0.9), inner: white(0.9), sheen: 'top' };
+    default: return { stops: softGlassStops(kind.slice(5)), rim: white(0.9), inner: white(0.7), sheen: 'top' };
+  }
+}
+
+/**
+ * Effective colours behind text on a control glass over `bg`: the body at t = 0.3 / 0.5 / 0.7 plus, for a 'top' sheen,
+ * the sheen alpha left at the text's top edge (≈ 30 % down the control → SHEEN_TOP_A × 0.4). 'edge' sheens never sit
+ * under text. Used by glass1512.test.ts and the NOTES-1512.md contrast table.
+ */
+export function controlSamples(kind: ControlGlassKind, bg: string): string[] {
+  const g = controlGlass(kind);
+  return effectiveSamples(g.stops, bg, g.sheen === 'top' ? SHEEN_TOP_A * (1 - 0.3 / SHEEN_TOP_H) : 0);
+}
+
+/** Opaque base under a control's glass (so Android's elevation shadow never shows through the translucent body, and
+ * the effective colour is the one the contrast test composites: glass over the cream canvas). Dark / inverse glass sits
+ * over its own dark or maroon surface (transparent base). */
+export const GLASS_CREAM = '#FDF4EF';
+export const glassBase = (kind: ControlGlassKind): string => (kind === 'dark' || kind === 'inverse' ? 'transparent' : GLASS_CREAM);
+/** A soft tint as a glass kind, or plain frost when the colour is not a #RRGGBB wash (or is white). */
+export function softKind(bg: unknown): ControlGlassKind {
+  return typeof bg === 'string' && /^#[0-9a-f]{6}$/i.test(bg) && bg.toUpperCase() !== '#FFFFFF' ? `soft:${bg}` : 'frost';
+}
+
+/**
+ * Tone inks that were under 4.5:1 on their flat washes in the full app (success #2B8767 on #E3F5EF = 3.90, gold-dark
+ * #A26B00 on #FDF0D9 = 4.02): on soft glass (demo) they are drawn one step deeper so every glass text is ≥ 4.5:1.
+ */
+export const GLASS_INK_FIX: Readonly<Record<string, string>> = { '#2B8767': '#1E6B51', '#A26B00': '#7A5000' };
+export const glassInk = (fg: string): string => GLASS_INK_FIX[fg.toUpperCase()] ?? fg;

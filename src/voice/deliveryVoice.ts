@@ -16,10 +16,13 @@
 import { parseResponse } from './sttClient';
 import type { CommandResponse } from './types';
 import { mifNorm } from './moneyVoice';
+import { demoDeliveryEntry } from '../config/demo';
 
 export type DeliveryVoiceKind =
   | 'listen' | 'shoot' | 'retake' | 'use' | 'nameFirst' | 'nameInitial' | 'nameFull' | 'banner' | 'print'
-  | 'myCreatives' | 'post' | 'share' | 'download' | 'openVideo';
+  | 'myCreatives' | 'post' | 'share' | 'download' | 'openVideo'
+  /** v1.5.12-demo: "delivery video" / "make delivery video" / "instagram video" → the Home delivery card's target. */
+  | 'entry';
 export interface DeliveryVoiceQuery { kind: DeliveryVoiceKind; name?: string; delivery?: boolean }
 
 const KARO = '(?:karo|kar do|kardo|kijiye|karna|kariye|please)';
@@ -44,10 +47,14 @@ const OPEN_RE = new RegExp(`^(?:open |show )?([a-z]{3,20})(?: [a-z]\\.?)? (?:ka|
 const STOP_NAMES = new Set(['meri', 'mere', 'my', 'sab', 'saari', 'sari', 'delivery', 'offer', 'festive', 'naya', 'nayi', 'is', 'us', 'the', 'aaj']);
 
 /** A delivery-creative phrase; null when it is not one. Short commands only (≤ 8 words). */
-export function parseDeliveryQuery(text: string): DeliveryVoiceQuery | null {
+/** v1.5.12-demo: the delivery video door by voice (checked after every other delivery phrase). Demo only. */
+const ENTRY_RE = /\b(?:delivery|insta|instagram) (?:video|videos|vidio|reel|reels)\b|\binstagram (?:pe )?(?:video|reel) (?:banao|bana do|banaiye)\b/;
+
+export function parseDeliveryQuery(text: string, demoEntry: boolean = demoDeliveryEntry().voice): DeliveryVoiceQuery | null {
   const n = mifNorm(text);
   if (!n || n.split(' ').length > 8) return null;
   for (const [kind, re] of RULES) if (re.test(n)) return kind === 'shoot' ? { kind, delivery: /\bdelivery\b/.test(n) } : { kind };
+  if (demoEntry && ENTRY_RE.test(n)) return { kind: 'entry' };
   const m = OPEN_RE.exec(n);
   if (m && !STOP_NAMES.has(m[1]!)) return { kind: 'openVideo', name: m[1]![0]!.toUpperCase() + m[1]!.slice(1) };
   return null;
@@ -69,11 +76,14 @@ const SCOPE: Record<DeliveryVoiceKind, { on: readonly string[] | null; to: strin
   share: { on: ['VideoPlayer'], to: 'VideoPlayer' },
   download: { on: ['VideoPlayer'], to: 'VideoPlayer' },
   openVideo: { on: null, to: 'VideoPlayer' },
+  entry: { on: null, to: 'Home' },
 };
 
 /** The navigate target for a phrase on this screen, or null (the phrase is left to the other voice paths). */
-export function deliveryTarget(q: DeliveryVoiceQuery, screen: string | undefined, signedIn = true): { route: string; filter: string; name?: string } | null {
+export function deliveryTarget(q: DeliveryVoiceQuery, screen: string | undefined, signedIn = true, demoEntry: boolean = demoDeliveryEntry().voice): { route: string; filter: string; name?: string } | null {
   if (!signedIn) return null;
+  // v1.5.12-demo: "delivery video" / "instagram video" → Home, which opens the delivery card's target.
+  if (q.kind === 'entry') return demoEntry ? { route: 'Home', filter: 'dv_entry' } : null;
   const sc = SCOPE[q.kind];
   // "delivery photo lo" opens the camera from any journey screen; plain "photo lo" only on Docs / the camera.
   const anywhere = sc.on === null || (q.kind === 'shoot' && q.delivery);
@@ -85,6 +95,7 @@ export const DELIVERY_REPLY: Record<DeliveryVoiceKind, string> = {
   listen: 'Consent padh ke suna rahe hain.', shoot: 'Photo le rahe hain.', retake: 'Dobara photo lijiye.', use: 'Photo use kar rahe hain.',
   nameFirst: 'Sirf pehla naam.', nameInitial: 'Naam ke saath initial.', nameFull: 'Pura naam.', banner: 'Banner.', print: 'Print.',
   myCreatives: 'Aapke creatives.', post: 'Post karne ke liye haan boliye.', share: 'Share kar rahe hain.', download: 'Download kar rahe hain.', openVideo: 'Video khol rahe hain.',
+  entry: 'Delivery video khol rahe hain.',
 };
 
 /** The phone's own reading as a command (same shape the server sends). */

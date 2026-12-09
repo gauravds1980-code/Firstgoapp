@@ -206,7 +206,7 @@ export default function RcPendencyScreen() {
           const on = selected.includes(c.lan);
           return (
             <Animated.View key={c.lan} entering={FadeInDown.delay(Math.min(i, 8) * 40)} exiting={FadeOut} layout={LinearTransition.springify().damping(18)}>
-              <PressableScale onPress={() => (c.status === 'Pending' ? (selecting ? toggle(c.lan) : openSheet([c.lan])) : undefined)} onLongPress={() => c.status === 'Pending' && toggle(c.lan)}
+              <PressableScale glass={on ? `soft:${colors.primaryTint}` : "frost"} glassKeepBorder={on} onPress={() => (c.status === 'Pending' ? (selecting ? toggle(c.lan) : openSheet([c.lan])) : undefined)} onLongPress={() => c.status === 'Pending' && toggle(c.lan)}
                 accessibilityRole="button" accessibilityLabel={`${c.customer}, ${c.vehicle}, ${c.daysPending} days pending${c.regNo ? `, ${c.regNo}` : ''}`}
                 style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm, padding: space.md, borderRadius: radius.lg, backgroundColor: colors.surface, borderWidth: on ? 2 : 1, borderColor: on ? colors.primary : colors.border, overflow: 'hidden' }}>
                 <View style={{ position: 'absolute', left: 0, top: 0, bottom: 0, width: 5, backgroundColor: c.status === 'Submitted' ? colors.primary : ageTone(c.daysPending) }} />
@@ -275,7 +275,7 @@ function RcEntry({ c, d, onChange, onCapture, compact }: { c: RcCase; d: Draft; 
 
 function PhotoButton({ icon, label, onPress }: { icon: React.ComponentProps<typeof Icon>['name']; label: string; onPress: () => void }) {
   return (
-    <PressableScale onPress={onPress} accessibilityRole="button" accessibilityLabel={label}
+    <PressableScale glass="secondary" onPress={onPress} accessibilityRole="button" accessibilityLabel={label}
       style={{ flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: touch.min, paddingHorizontal: space.md, borderRadius: radius.pill, borderWidth: 1.5, borderColor: colors.primary, backgroundColor: colors.primaryTint }}>
       <Icon name={icon} size={18} color={colors.primary} />
       <Text variant="label" color={colors.primary}>{label}</Text>

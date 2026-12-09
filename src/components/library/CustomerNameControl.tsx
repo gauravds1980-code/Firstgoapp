@@ -2,6 +2,7 @@ import React from 'react';
 import { View } from 'react-native';
 import { Icon, PressableScale, Text } from '../ui';
 import { choiceTone } from '../../theme/library';
+import { softKind } from '../../theme/glass';
 import { colors, fontScaleCap, radius, space, touch } from '../../theme/tokens';
 import type { NameLevel, NameOption } from '../../services/deliveryCreatives';
 
@@ -19,7 +20,7 @@ export function CustomerNameControl({ options, value, onChange }: { options: Nam
           const on = value === o.level && !o.locked;
           const t = o.locked ? choiceTone.locked : on ? choiceTone.on : choiceTone.off;
           return (
-            <PressableScale key={o.level} disabled={o.locked} dimDisabled={false} onPress={() => onChange(o.level)}
+            <PressableScale glass={softKind(t.bg)} glassKeepBorder key={o.level} disabled={o.locked} dimDisabled={false} onPress={() => onChange(o.level)}
               accessibilityRole="radio" accessibilityState={{ checked: on, disabled: o.locked }} accessibilityLabel={`${o.title}. ${o.caption}`}
               style={{ flex: 1, minWidth: 0, minHeight: touch.min + space.lg, padding: space.sm, borderRadius: radius.md, borderWidth: 1.5, borderColor: t.border, backgroundColor: t.bg, gap: 2 }}>
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>

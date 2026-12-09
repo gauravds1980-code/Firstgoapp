@@ -3,6 +3,7 @@ import { DimensionValue, StyleProp, View, ViewStyle } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { colors, elevation } from '../theme/tokens';
 import {
+  controlGlass, type ControlGlassKind, SHEEN_TOP_A, SHEEN_TOP_H,
   FROST_RIM, GLASS_FROST, GLASS_GLOW, GLASS_INNER_RIM, GLASS_LOCATIONS, GLASS_RIM, GLASS_RIM_W, GLASS_SHEEN, GLASS_SHEEN_SOFT, glassStops, type GlassStrength,
 } from '../theme/glass';
 
@@ -89,3 +90,34 @@ export function GlassSheenOverlay({ radius }: { radius: number }) {
 function shadowStyle(s: Shadow): object | null {
   return s === 'raised' ? (elevation.raised as object) : s === 'card' ? (elevation.card as object) : null;
 }
+
+/**
+ * v1.5.12-demo: the glass layer for every tile and button (gate: `demoGlass().controls`). An ABSOLUTE layer drawn as the
+ * FIRST child of an existing control, so the control keeps its own size, padding, layout and children; only its fill
+ * changes. Layers: translucent gradient body (theme/glass.ts `controlGlass`), a top sheen ('top') or a thin strip along
+ * the top rim ('edge', for white-text glass), a faint inner rim, and the outer rim when the control has no border of its
+ * own (`rim`). Static gradients only (no blur, no animation), cheap enough for long lists on mid-range Android.
+ */
+export function GlassFill({ kind, radius, rim = false, inset = 0 }: { kind: ControlGlassKind; radius: number; rim?: boolean; inset?: number }) {
+  const g = controlGlass(kind);
+  const r = Math.max(0, radius - inset);
+  return (
+    <View pointerEvents="none" style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, borderRadius: r, overflow: 'hidden' }}>
+      <LinearGradient pointerEvents="none" colors={g.stops as unknown as Grad} locations={GLASS_LOCATIONS as unknown as [number, number, number]} start={{ x: 0.25, y: 0 }} end={{ x: 0.75, y: 1 }}
+        style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }} />
+      {g.sheen === 'top' && (
+        <LinearGradient pointerEvents="none" colors={[`rgba(255,255,255,${SHEEN_TOP_A})`, 'rgba(255,255,255,0)']}
+          style={{ position: 'absolute', top: 0, left: 0, right: 0, height: `${SHEEN_TOP_H * 100}%` }} />
+      )}
+      {g.sheen === 'edge' && (
+        <LinearGradient pointerEvents="none" colors={['rgba(255,255,255,0.42)', 'rgba(255,255,255,0)']}
+          style={{ position: 'absolute', top: 1, left: Math.min(14, r), right: Math.min(14, r), height: 7, borderTopLeftRadius: r, borderTopRightRadius: r }} />
+      )}
+      <View pointerEvents="none" style={{ position: 'absolute', top: 1, left: 1, right: 1, bottom: 1, borderRadius: Math.max(0, r - 1), borderWidth: 1, borderColor: g.inner, borderBottomColor: 'transparent' }} />
+      {rim && <View pointerEvents="none" style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, borderRadius: r, borderWidth: 1, borderColor: g.rim }} />}
+    </View>
+  );
+}
+
+/** The outer rim colour a control with its own border should use for a glass kind. */
+export const glassRim = (kind: ControlGlassKind): string => controlGlass(kind).rim;

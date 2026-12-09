@@ -9,6 +9,13 @@ import { haptic } from '../utils/haptics';
 import { reportActivity } from '../tutorial/tutorialStore';
 import { useRevealOnFocus } from './keyboard';
 import { ZippyAvoid } from './assistant/zippyAvoid';
+import { GlassFill, glassRim } from './Glass';
+import { FROST_EDGE, glassBase, glassInk, softKind, type ControlGlassKind } from '../theme/glass';
+import { DEMO_GLASS, DEMO_INSTAGRAM_ICON } from '../config/demo';
+import { InstagramMark } from './InstagramMark';
+
+/** v1.5.12-demo: glass on every tile and button (config/demo.ts demoGlass().controls). Off: the old flat rendering. */
+export const GLASS_CONTROLS = DEMO_GLASS.controls;
 
 export type IconName = React.ComponentProps<typeof MaterialCommunityIcons>['name'];
 export const Icon = MaterialCommunityIcons;
@@ -39,9 +46,19 @@ const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
  * `pressedStyle` is merged while the finger is down (e.g. a darker CTA fill). Disabled dims to 50% unless
  * `dimDisabled={false}` (the caller draws its own disabled look, e.g. <Button>).
  */
-export function PressableScale({ style, pressedStyle, children, onPress, disabled, haptics = true, dimDisabled = true, ...rest }: PressableProps & { style?: StyleProp<ViewStyle>; pressedStyle?: StyleProp<ViewStyle>; haptics?: boolean; dimDisabled?: boolean; children?: React.ReactNode }) {
+export function PressableScale({ style, pressedStyle, children, onPress, disabled, haptics = true, dimDisabled = true, glass, glassKeepBorder, ...rest }: PressableProps & {
+  style?: StyleProp<ViewStyle>; pressedStyle?: StyleProp<ViewStyle>; haptics?: boolean; dimDisabled?: boolean; children?: React.ReactNode;
+  /**
+   * v1.5.12-demo: draw this tile / row / button on glass (GlassFill as the first child; its radius comes from the
+   * style). Ignored unless demoGlass().controls is on, so the full app renders exactly as before.
+   */
+  glass?: ControlGlassKind | null;
+  /** Keep the caller's border colour (e.g. a selected state) instead of the glass rim. */
+  glassKeepBorder?: boolean;
+}) {
   const scale = useRef(new Animated.Value(1)).current;
   const [pressed, setPressed] = useState(false);
+  const g = glassProps(glass, style, glassKeepBorder);
   const to = (v: number) => Animated.timing(scale, { toValue: v, duration: motion.fast, useNativeDriver: true }).start();
   return (
     <AnimatedPressable
@@ -51,11 +68,34 @@ export function PressableScale({ style, pressedStyle, children, onPress, disable
       onPressOut={() => { to(1); if (pressedStyle) setPressed(false); }}
       onPress={(e) => { if (haptics) haptic.tap(); onPress?.(e); }}
       accessibilityState={{ disabled: !!disabled, ...(rest.accessibilityState ?? {}) }}
-      style={[style, pressed ? pressedStyle : null, { transform: [{ scale }] }, disabled && dimDisabled ? { opacity: 0.5 } : null]}
+      style={[style, g?.style, pressed ? pressedStyle : null, { transform: [{ scale }] }, disabled && dimDisabled ? { opacity: 0.5 } : null]}
     >
+      {g ? g.fill : null}
       {children}
     </AnimatedPressable>
   );
+}
+
+/**
+ * v1.5.12-demo: glass for an existing styled box (PressableScale `glass`, GlassBox): an opaque base (theme/glass.ts
+ * glassBase), the rim on the box's own border (or drawn by the fill when it has none) and the GlassFill layer.
+ * null when the gate is off or no kind is given.
+ */
+export function glassProps(kind: ControlGlassKind | null | undefined, style: StyleProp<ViewStyle>, keepBorder = false): { style: ViewStyle; fill: React.ReactElement } | null {
+  if (!GLASS_CONTROLS || !kind) return null;
+  const flat = (StyleSheet.flatten(style) ?? {}) as ViewStyle;
+  const r = typeof flat.borderRadius === 'number' ? flat.borderRadius : 0;
+  const bw = typeof flat.borderWidth === 'number' ? flat.borderWidth : 0;
+  return {
+    style: { backgroundColor: glassBase(kind), ...(bw > 0 && !keepBorder ? { borderColor: glassRim(kind) } : null) },
+    fill: <GlassFill key="glass" kind={kind} radius={r} inset={bw} rim={bw === 0} />,
+  };
+}
+
+/** v1.5.12-demo: a plain View drawn on glass (same gate). */
+export function GlassBox({ kind, style, children, keepBorder, ...rest }: React.ComponentProps<typeof View> & { kind: ControlGlassKind | null | undefined; keepBorder?: boolean }) {
+  const g = glassProps(kind, style, keepBorder);
+  return <View {...rest} style={[style, g?.style]}>{g ? g.fill : null}{children}</View>;
 }
 
 /** Ignore a second tap on the same CTA within this window (double-tap protection). */
@@ -82,6 +122,10 @@ export function Button({ label, onPress, variant = 'primary', icon, iconRight, l
   const bg = off ? (variant === 'ghost' ? 'transparent' : colors.disabledBg) : success ? colors.successBright : variant === 'primary' ? colors.cta : variant === 'brand' ? colors.primary : variant === 'secondary' ? colors.surface : 'transparent';
   const pressedBg = variant === 'primary' ? colors.ctaPressed : variant === 'brand' ? colors.primaryPressed : variant === 'secondary' ? colors.primaryTint : colors.surfaceMuted;
   const fg = off ? colors.onDisabled : success ? colors.onPrimary : fgOverride ?? (variant === 'primary' ? colors.onCta : variant === 'brand' ? colors.onPrimary : colors.primary);
+  // v1.5.12-demo: primary → bright gold glass, brand → maroon glass, secondary → frost with a maroon rim, success → green
+  // glass. Disabled keeps the solid grey; ghost stays text-only (a faint frost while pressed). Same size and layout.
+  const gk: ControlGlassKind | null = !GLASS_CONTROLS || off ? null : success ? 'success' : variant === 'primary' ? 'gold' : variant === 'brand' ? 'maroon' : variant === 'secondary' ? 'secondary' : null;
+  const glassPressed = GLASS_CONTROLS && !off ? (gk ? { opacity: 0.86 } : { backgroundColor: 'rgba(255,255,255,0.72)' }) : null;
   const press = () => {
     const now = Date.now();
     if (busy || success || now - lastTap.current < PRESS_LOCK_MS) return;
@@ -96,9 +140,10 @@ export function Button({ label, onPress, variant = 'primary', icon, iconRight, l
     <PressableScale
       accessibilityRole="button" accessibilityLabel={label} accessibilityHint={accessibilityHint}
       accessibilityState={{ busy, disabled: !!disabled || busy, checked: success ? true : undefined }}
-      onPress={press} disabled={disabled || busy} dimDisabled={busy} pressedStyle={success ? undefined : { backgroundColor: pressedBg }}
+      onPress={press} disabled={disabled || busy} dimDisabled={busy} pressedStyle={success ? undefined : glassPressed ?? { backgroundColor: pressedBg }}
+      glass={gk}
       style={[s.btn, { backgroundColor: bg }, variant === 'secondary' && s.btnSecondary, variant === 'ghost' && s.btnGhost, success && { borderColor: colors.successBright },
-        off && variant === 'secondary' && { borderColor: colors.disabledBorder }, style]}
+        off && variant === 'secondary' && { borderColor: colors.disabledBorder }, gk && (gk === 'gold' || gk === 'maroon' || gk === 'success') ? elevation.card as object : null, style]}
     >
       {busy ? (
         <>
@@ -107,7 +152,10 @@ export function Button({ label, onPress, variant = 'primary', icon, iconRight, l
         </>
       ) : (
         <>
-          {success ? <Icon name="check-circle" size={20} color={fg} style={s.btnIcon} /> : icon && <Icon name={icon} size={20} color={fg} style={s.btnIcon} />}
+          {success ? <Icon name="check-circle" size={20} color={fg} style={s.btnIcon} />
+            // v1.5.12-demo: the real Instagram app icon instead of the glyph (dimmed when the button is disabled).
+            : icon === 'instagram' && DEMO_INSTAGRAM_ICON ? <InstagramMark size={22} dim={off} />
+            : icon && <Icon name={icon} size={20} color={fg} style={s.btnIcon} />}
           <ButtonLabel color={fg}>{label}</ButtonLabel>
           {!success && iconRight && <Icon name={iconRight} size={20} color={fg} style={s.btnIcon} />}
         </>
@@ -117,13 +165,22 @@ export function Button({ label, onPress, variant = 'primary', icon, iconRight, l
 }
 
 export function Card({ children, style, tone }: { children: React.ReactNode; style?: StyleProp<ViewStyle>; tone?: string }) {
+  if (GLASS_CONTROLS) {
+    // v1.5.12-demo: frost glass; a tinted card (tone / style backgroundColor) keeps its tint as the glass tint, and a
+    // caller's own border colour is kept.
+    const flat = (StyleSheet.flatten([tone ? { backgroundColor: tone } : null, style]) ?? {}) as ViewStyle;
+    const kind = softKind(flat.backgroundColor);
+    const keep = flat.borderColor != null && flat.borderColor !== colors.border && flat.borderColor !== 'transparent';
+    return <GlassBox kind={kind} keepBorder={keep} style={[s.card, tone ? { backgroundColor: tone } : null, style, keep ? null : { borderColor: FROST_EDGE }]}>{children}</GlassBox>;
+  }
   return <View style={[s.card, tone ? { backgroundColor: tone, borderColor: 'transparent' } : null, style]}>{children}</View>;
 }
 
 export function Badge({ count, style }: { count: number; style?: StyleProp<ViewStyle> }) {
   if (!count) return null;
   return (
-    <View style={[s.badge, style]} accessibilityLabel={`${count} pending`}>
+    <View style={[s.badge, style, GLASS_CONTROLS ? { backgroundColor: glassBase('maroon') } : null]} accessibilityLabel={`${count} pending`}>
+      {GLASS_CONTROLS ? <GlassFill kind="maroon" radius={10} inset={2} /> : null}
       <Text variant="caption" color={colors.onPrimary} maxFontSizeMultiplier={fontScaleCap.control} style={s.badgeText}>{count > 99 ? '99+' : count}</Text>
     </View>
   );
@@ -144,8 +201,9 @@ export function Pill({ label, tone = 'neutral' }: { label: string; tone?: PillTo
   } as const;
   const [bg, fg] = map[tone];
   return (
-    <View style={[s.pill, { backgroundColor: bg }]}>
-      <Text variant="label" color={fg} maxFontSizeMultiplier={fontScaleCap.control} style={s.pillText}>{label}</Text>
+    <View style={[s.pill, { backgroundColor: GLASS_CONTROLS ? glassBase('frost') : bg }]}>
+      {GLASS_CONTROLS ? <GlassFill kind={softKind(bg)} radius={12} rim /> : null}
+      <Text variant="label" color={GLASS_CONTROLS ? glassInk(fg) : fg} maxFontSizeMultiplier={fontScaleCap.control} style={s.pillText}>{label}</Text>
     </View>
   );
 }
@@ -172,10 +230,11 @@ export function Banner({ tone, icon, title, body, style }: { tone: 'info' | 'war
   } as const;
   const [bg, fg, def] = map[tone];
   return (
-    <View style={[s.banner, { backgroundColor: bg }, style]} accessibilityRole="alert">
-      <Icon name={icon ?? (def as IconName)} size={20} color={fg} />
+    <View style={[s.banner, { backgroundColor: GLASS_CONTROLS ? glassBase('frost') : bg }, style]} accessibilityRole="alert">
+      {GLASS_CONTROLS ? <GlassFill kind={softKind(bg)} radius={radius.md} rim /> : null}
+      <Icon name={icon ?? (def as IconName)} size={20} color={GLASS_CONTROLS ? glassInk(fg) : fg} />
       <View style={{ flex: 1 }}>
-        <Text variant="bodyStrong" color={fg}>{title}</Text>
+        <Text variant="bodyStrong" color={GLASS_CONTROLS ? glassInk(fg) : fg}>{title}</Text>
         {body ? <Text variant="caption" color={colors.text} style={{ marginTop: 2 }}>{body}</Text> : null}
       </View>
     </View>
@@ -210,10 +269,14 @@ export function Field({ label, prefix, error, hint, right, leading, hideLabel, .
   // v1.3.1: the enclosing form (Sheet / JourneyScreen / AuthScaffold) scrolls the whole field — label to hint — above the keyboard.
   // v1.4.6 (SearchBar): `hideLabel` keeps the label as the accessibility name only; `leading` is an icon slot before the input.
   const reveal = useRevealOnFocus();
+  // v1.5.12-demo: a frost glass input with a maroon focus ring (error stays danger).
+  const [focused, setFocused] = useState(false);
+  const glass = GLASS_CONTROLS ? { backgroundColor: glassBase('frost'), borderColor: error ? colors.danger : focused ? colors.primary : FROST_EDGE } : null;
   return (
     <View ref={reveal.ref} collapsable={false} style={{ gap: space.xs }}>
       {hideLabel ? null : <Text variant="label">{label}</Text>}
-      <View style={[s.field, error ? { borderColor: colors.danger } : null, leading ? { paddingLeft: space.md } : null]}>
+      <View style={[s.field, error ? { borderColor: colors.danger } : null, leading ? { paddingLeft: space.md } : null, glass]}>
+        {GLASS_CONTROLS ? <GlassFill kind={error ? `soft:${colors.dangerSoft}` : 'frost'} radius={radius.md} inset={1.5} /> : null}
         {leading}
         {prefix && <Text variant="bodyStrong" color={colors.textSecondary} maxFontSizeMultiplier={fontScaleCap.compact} style={s.prefix}>{prefix}</Text>}
         <TextInput
@@ -221,11 +284,12 @@ export function Field({ label, prefix, error, hint, right, leading, hideLabel, .
           accessibilityLabel={label}
           maxFontSizeMultiplier={fontScaleCap.compact}
           {...input}
-          onFocus={(e) => { reveal.onFocus(); input.onFocus?.(e); }}
-          onBlur={(e) => { reveal.onBlur(); input.onBlur?.(e); }}
+          onFocus={(e) => { reveal.onFocus(); if (GLASS_CONTROLS) setFocused(true); input.onFocus?.(e); }}
+          onBlur={(e) => { reveal.onBlur(); if (GLASS_CONTROLS) setFocused(false); input.onBlur?.(e); }}
           // Typing is activity for Zippy's idle nudge (soft-keyboard keys are not root touches).
           onChangeText={input.onChangeText ? (t) => { reportActivity(); input.onChangeText?.(t); } : undefined}
-          style={[inputText, s.input, { outlineStyle: 'none' } as object]}
+          // position relative: on web an un-positioned input would paint under the absolute glass layer (native: default).
+          style={[inputText, s.input, { outlineStyle: 'none' } as object, GLASS_CONTROLS ? { position: 'relative' } : null]}
         />
         {right}
       </View>
@@ -249,7 +313,8 @@ export function Segmented<T extends string>({ options, value, onChange, inverse 
   options: { value: T; label: string; icon?: IconName }[]; value: T; onChange: (v: T) => void; inverse?: boolean;
 }) {
   return (
-    <View style={[s.seg, inverse && { backgroundColor: 'rgba(255,255,255,0.16)' }]} accessibilityRole="tablist">
+    <View style={[s.seg, inverse && { backgroundColor: 'rgba(255,255,255,0.16)' }, GLASS_CONTROLS ? { backgroundColor: inverse ? 'transparent' : glassBase('frost') } : null]} accessibilityRole="tablist">
+      {GLASS_CONTROLS ? <GlassFill kind={inverse ? 'inverse' : 'frost'} radius={radius.md} rim /> : null}
       {options.map((o) => {
         const on = o.value === value;
         const fg = on ? (inverse ? colors.primary : colors.onPrimary) : inverse ? colors.onPrimary : colors.text;
@@ -257,8 +322,9 @@ export function Segmented<T extends string>({ options, value, onChange, inverse 
           <Pressable
             key={o.value} accessibilityRole="tab" accessibilityState={{ selected: on }} accessibilityLabel={o.label}
             onPress={() => { haptic.select(); onChange(o.value); }}
-            style={[s.segItem, on && { backgroundColor: inverse ? colors.surface : colors.primary }]}
+            style={[s.segItem, on && { backgroundColor: inverse ? colors.surface : colors.primary }, on && GLASS_CONTROLS ? { backgroundColor: glassBase(inverse ? 'frost' : 'maroon') } : null]}
           >
+            {on && GLASS_CONTROLS ? <GlassFill kind={inverse ? 'frost' : 'maroon'} radius={radius.sm} rim /> : null}
             {o.icon && <Icon name={o.icon} size={18} color={fg} />}
             <Text variant="label" color={fg} numberOfLines={1} maxFontSizeMultiplier={fontScaleCap.compact} style={s.segLabel}>{o.label}</Text>
           </Pressable>
@@ -279,7 +345,8 @@ export function OtpInput({ value, onChange, length = 6, error, disabled, label =
       {Array.from({ length }).map((_, i) => {
         const active = i === value.length;
         return (
-          <View key={i} style={[s.otpBox, active && !disabled && { borderColor: colors.primary, borderWidth: 2 }, error && { borderColor: colors.danger, backgroundColor: colors.dangerSoft }, disabled && { backgroundColor: colors.surfaceMuted }]}>
+          <View key={i} style={[s.otpBox, GLASS_CONTROLS ? { backgroundColor: glassBase('frost'), borderColor: FROST_EDGE } : null, active && !disabled && { borderColor: colors.primary, borderWidth: 2 }, error && { borderColor: colors.danger, backgroundColor: colors.dangerSoft }, disabled && { backgroundColor: colors.surfaceMuted }]}>
+            {GLASS_CONTROLS ? <GlassFill kind={error ? `soft:${colors.dangerSoft}` : disabled ? `soft:${colors.surfaceMuted}` : 'frost'} radius={radius.md} inset={active && !disabled ? 2 : 1.5} /> : null}
             <Text variant="h2" maxFontSizeMultiplier={fontScaleCap.control} style={s.otpDigit}>{value[i] ?? ''}</Text>
           </View>
         );

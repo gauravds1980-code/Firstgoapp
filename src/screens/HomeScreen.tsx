@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { Platform, RefreshControl, ScrollView, View } from 'react-native';
-import { useNavigation, useRoute } from '@react-navigation/native';
+import { useIsFocused, useNavigation, useRoute } from '@react-navigation/native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ADVANCE_MIN, availableOf, casesFor, rcCasesFor, taInfFor } from '../services/business';
@@ -8,7 +8,7 @@ import { homePayoutCard, statementInvoicesFor } from '../services/payoutStatemen
 import { inRange, useAdvance, useDateRange, useInvoices, useRcCases, useTaInf, useWcApplication } from '../state/stores';
 import { ExampleTag, inrShort } from '../components/business';
 import type { RootStackParamList } from '../navigation/types';
-import { Button, ButtonLabel, Card, EmptyState, ErrorState, Icon, IconName, Pill, PressableScale, Segmented, Skeleton, Text } from '../components/ui';
+import { Button, ButtonLabel, Card, EmptyState, ErrorState, GLASS_CONTROLS, GlassBox, Icon, IconName, Pill, PressableScale, Segmented, Skeleton, Text } from '../components/ui';
 import { reportFooterHeight, useSectionTracker, useZippyPending } from '../components/assistant/zippySection';
 import { scrollZippyAvoid, ZippyAvoid } from '../components/assistant/zippyAvoid';
 import { Condition, CONDITION_LABEL, PRODUCTS, ProductId } from '../config/products';
@@ -18,7 +18,9 @@ import { OemBadge } from '../components/OemBadge';
 import { useApp } from '../state/AppState';
 import { creativeKindVisible, FEATURES, USED_VEHICLES_ENABLED } from '../config/phases';
 import { demoDealerFor } from '../config/demoDealers';
-import { DEMO_HIDE_ALERTS, DEMO_HIDE_CREATIVES, DEMO_HIDE_DELIVERY, DEMO_HIDE_HELP, DEMO_HIDE_HOME_EXTRAS, DEMO_HIDE_MONEY_IN_FLIGHT, DEMO_HIDE_QUICK_LIST, DEMO_HIDE_SCAN_QR, DEMO_HIDE_TAINF, DEMO_HIDE_UPGRADE_LEADS, DEMO_GLASS, homeScanQrEntry } from '../config/demo';
+import { DEMO_HIDE_ALERTS, DEMO_HIDE_CREATIVES, DEMO_HIDE_DELIVERY, DEMO_HIDE_HELP, DEMO_HIDE_HOME_EXTRAS, DEMO_HIDE_MONEY_IN_FLIGHT, DEMO_HIDE_QUICK_LIST, DEMO_HIDE_SCAN_QR, DEMO_HIDE_TAINF, DEMO_HIDE_UPGRADE_LEADS, DEMO_GLASS, DEMO_DELIVERY_ENTRY, homeScanQrEntry } from '../config/demo';
+import { DeliveryEntryCard, useDeliveryEntry } from '../components/DeliveryEntryCard';
+import { useVoiceDraft, voiceDraft } from '../voice/voiceDraft';
 import { colors, elevation, fontScaleCap, gutter, headerBtn, radius, space, touch } from '../theme/tokens';
 import { inr } from '../utils/finance';
 import { haptic } from '../utils/haptics';
@@ -133,6 +135,16 @@ export default function HomeScreen() {
   // hero-template-153: delivered loans with active consent and no video yet → "Make {name}'s delivery video" (photo first
   // when none is on file). Declined / withdrawn / no consent are never listed.
   const pendingDv = React.useMemo(() => pendingDeliveryVideos(delivery), [delivery]);
+  // v1.5.12-demo: the delivery video door on Home (all 4 demo dealers, no loan needed) + the voice "delivery video".
+  const dvEntry = useDeliveryEntry();
+  const vDraft = useVoiceDraft();
+  const homeFocused = useIsFocused();
+  useEffect(() => {
+    if (!DEMO_DELIVERY_ENTRY.voice || vDraft?.filter !== 'dv_entry' || !homeFocused) return;
+    // After the voice command's own (deferred) navigate to Home has landed, then open the delivery target.
+    const tm = setTimeout(() => { if (!nav.isFocused() || voiceDraft.peek()?.filter !== 'dv_entry') return; voiceDraft.consume(); dvEntry.open(); }, 420);
+    return () => clearTimeout(tm);
+  }, [vDraft, homeFocused]); // eslint-disable-line react-hooks/exhaustive-deps
   const dvNudge = pendingDv[0] && !DEMO_HIDE_DELIVERY && !DEMO_HIDE_HOME_EXTRAS ? (
     <AlertCard tone="info" icon="movie-open-play" title={pendingDv[0].title}
       caption={pendingDv.length > 1 ? `${pendingDv.length - 1} more ${pendingDv.length === 2 ? 'delivery' : 'deliveries'} waiting for a video` : 'The customer agreed to a delivery video.'}
@@ -294,9 +306,10 @@ export default function HomeScreen() {
         {/* v1.5.6-demo: no bell (Alerts inbox is not part of the demo; see NOTES-156.md). */}
         {!DEMO_HIDE_ALERTS && <BellBadge count={alerts.unread} onPress={() => nav.navigate('Alerts', { at: Date.now() })} />}
         <PressableScale accessibilityRole="button" accessibilityLabel={`Profile and settings, ${session?.name ?? 'Dealer'}`} onPress={() => nav.navigate('Profile')} hitSlop={headerBtn.hitSlop} style={iconBtn}>
-          <View style={{ width: headerBtn.disc, height: headerBtn.disc, borderRadius: headerBtn.disc / 2, backgroundColor: colors.primarySoft, alignItems: 'center', justifyContent: 'center', borderWidth: 1.5, borderColor: colors.primary }}>
+          {/* v1.5.12-demo: frost glass disc with the maroon rim (GlassBox is a plain View when the gate is off). */}
+          <GlassBox kind={GLASS_CONTROLS ? 'frost' : null} keepBorder style={{ width: headerBtn.disc, height: headerBtn.disc, borderRadius: headerBtn.disc / 2, backgroundColor: colors.primarySoft, alignItems: 'center', justifyContent: 'center', borderWidth: 1.5, borderColor: colors.primary }}>
             <Text variant="label" color={colors.primary} maxFontSizeMultiplier={fontScaleCap.control}>{initials(session?.name ?? 'Dealer')}</Text>
-          </View>
+          </GlassBox>
         </PressableScale>
       </View>
 
@@ -515,6 +528,13 @@ export default function HomeScreen() {
             ))}
           </ZippyAvoid>
           </View>
+          {/* v1.5.12-demo: "Make a delivery video" glass card right under the tiles (below the TA / INF card, so the
+              v1.5.11 first-open spacing above the Scan QR FAB is unchanged). Full app: not rendered. */}
+          {DEMO_DELIVERY_ENTRY.homeCard && data ? (
+            <ZippyAvoid style={{ marginTop: space.xs }}>
+              <DeliveryEntryCard entry={dvEntry.entry} onOpen={dvEntry.open} onMakeNew={dvEntry.makeNew} />
+            </ZippyAvoid>
+          ) : null}
           {/* v1.3.0: Help & tutorials — a slim row under the tiles (the 2x2 grid stays intact on a 360dp phone). */}
           {!DEMO_HIDE_HELP && <HelpRow onPress={() => nav.navigate('Help')} />}
           {SHOW_DEV_UI && <Text variant="caption" color={colors.textSecondary}>Example data in Actions screens</Text>}
@@ -684,7 +704,7 @@ function ActionTile({ action, onPress }: { action: Tile | null; onPress: () => v
   const a11y = [action.label, action.hero ? `${action.hero} ${action.heroNote ?? ''}`.trim() : '', action.sub ?? '', action.sub2 ?? '',
     action.count ? `${action.count} pending` : '', action.chip ?? ''].filter(Boolean).join(', ');
   return (
-    <PressableScale onPress={onPress} accessibilityRole="button" accessibilityLabel={a11y}
+    <PressableScale glass="frost" onPress={onPress} accessibilityRole="button" accessibilityLabel={a11y}
       style={[{ width: '48%', flexGrow: 1, minHeight: 136, backgroundColor: colors.surface, borderRadius: radius.lg, borderWidth: 1, borderColor: colors.border, padding: space.md, gap: space.xs }, elevation.card as object]}>
       <View style={{ flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', gap: space.xs }}>
         <IconWell name={action.icon} bg={action.color} glass={DEMO_GLASS.tiles} />

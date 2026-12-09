@@ -7,7 +7,7 @@ import { inr } from '../utils/finance';
 import { Sheet } from './Sheet';
 import { ZippyAvoid } from './assistant/zippyAvoid';
 import { SHOW_DEV_UI } from '../config/devFlags';
-import { Button, Icon, IconName, PressableScale, Text } from './ui';
+import { Button, GLASS_CONTROLS, GlassBox, Icon, IconName, PressableScale, Text } from './ui';
 
 /** "Example data" chip — tester-only, hidden in release builds (SHOW_DEV_UI). */
 export function ExampleTag() {
@@ -23,7 +23,7 @@ export function ExampleTag() {
 /** Filter chip. `compact` tightens the side padding so a row of three fits one line at 360dp. */
 export function Chip({ label, on, onPress, icon, count, compact }: { label: string; on: boolean; onPress: () => void; icon?: IconName; count?: string; compact?: boolean }) {
   return (
-    <PressableScale onPress={onPress} accessibilityRole="button" accessibilityState={{ selected: on }} accessibilityLabel={label}
+    <PressableScale onPress={onPress} accessibilityRole="button" accessibilityState={{ selected: on }} accessibilityLabel={label} glass={on ? 'maroon' : 'frost'}
       style={{ minHeight: 44, paddingHorizontal: compact ? space.sm : space.md, paddingVertical: space.xxs, borderRadius: radius.pill, flexDirection: 'row', alignItems: 'center', gap: 6, borderWidth: 1.5, borderColor: on ? colors.primary : colors.border, backgroundColor: on ? colors.primary : colors.surface }}>
       {icon ? <Icon name={icon} size={16} color={on ? colors.onPrimary : colors.textSecondary} /> : null}
       <Text variant="label" color={on ? colors.onPrimary : colors.text} numberOfLines={1} maxFontSizeMultiplier={fontScaleCap.compact} style={{ flexShrink: 1, textAlign: 'center' }}>{label}</Text>
@@ -102,18 +102,18 @@ function DateStepper({ label, value, onChange, max }: { label: string; value: Da
     onChange(max && n > max ? new Date(max) : n);
   };
   return (
-    <View style={{ alignSelf: 'stretch', minWidth: 0, gap: space.xs, padding: space.sm, borderRadius: radius.lg, borderWidth: 1, borderColor: colors.border }}>
+    <GlassBox kind={GLASS_CONTROLS ? 'frost' : null} style={{ alignSelf: 'stretch', minWidth: 0, gap: space.xs, padding: space.sm, borderRadius: radius.lg, borderWidth: 1, borderColor: colors.border }}>
       <Text variant="label" color={colors.textSecondary}>{label}</Text>
       {/* Month and day stacked, each full width, so neither stepper can run off a 360dp screen. */}
       <Stepper a11y={`${label} month`} value={`${MONTHS[m]} ${y}`} onPrev={() => set(m === 0 ? y - 1 : y, (m + 11) % 12, d)} onNext={() => set(m === 11 ? y + 1 : y, (m + 1) % 12, d)} />
       <Stepper a11y={`${label} day`} value={`Day ${String(d).padStart(2, '0')}`} onPrev={() => set(y, m, d <= 1 ? new Date(y, m + 1, 0).getDate() : d - 1)} onNext={() => set(y, m, d >= new Date(y, m + 1, 0).getDate() ? 1 : d + 1)} />
-    </View>
+    </GlassBox>
   );
 }
 
 function Stepper({ value, onPrev, onNext, a11y }: { value: string; onPrev: () => void; onNext: () => void; a11y: string }) {
   return (
-    <View style={{ alignSelf: 'stretch', minWidth: 0, flexDirection: 'row', alignItems: 'center', backgroundColor: colors.surfaceMuted, borderRadius: radius.pill }} accessibilityLabel={`${a11y}: ${value}`}>
+    <GlassBox kind={GLASS_CONTROLS ? 'frost' : null} style={{ alignSelf: 'stretch', minWidth: 0, flexDirection: 'row', alignItems: 'center', backgroundColor: colors.surfaceMuted, borderRadius: radius.pill }} accessibilityLabel={`${a11y}: ${value}`}>
       <PressableScale onPress={onPrev} accessibilityRole="button" accessibilityLabel={`Previous ${a11y}`} style={{ width: touch.min, height: touch.min, alignItems: 'center', justifyContent: 'center' }}>
         <Icon name="chevron-left" size={24} color={colors.primary} />
       </PressableScale>
@@ -121,19 +121,19 @@ function Stepper({ value, onPrev, onNext, a11y }: { value: string; onPrev: () =>
       <PressableScale onPress={onNext} accessibilityRole="button" accessibilityLabel={`Next ${a11y}`} style={{ width: touch.min, height: touch.min, alignItems: 'center', justifyContent: 'center' }}>
         <Icon name="chevron-right" size={24} color={colors.primary} />
       </PressableScale>
-    </View>
+    </GlassBox>
   );
 }
 
 /** design-a: white card on the cream canvas — hairline border + the brand soft card shadow (same language as Home's Action tiles). */
 export function StatCard({ label, value, sub, tone = colors.text, compact }: { label: string; value: string; sub?: string; tone?: string; compact?: boolean }) {
   return (
-    <View style={[{ flex: 1, minWidth: compact ? 96 : 140, backgroundColor: colors.surface, borderRadius: radius.lg, borderWidth: 1, borderColor: colors.border, padding: compact ? space.sm : space.md, gap: 2 }, elevation.card as object]}>
+    <GlassBox kind={GLASS_CONTROLS ? 'frost' : null} style={[{ flex: 1, minWidth: compact ? 96 : 140, backgroundColor: colors.surface, borderRadius: radius.lg, borderWidth: 1, borderColor: colors.border, padding: compact ? space.sm : space.md, gap: 2 }, elevation.card as object]}>
       {/* design-151: the label may take 2 lines ("Credited today" was cut to "Credited tod…" in a 3-up row). */}
       <Text variant="caption" color={colors.textSecondary} numberOfLines={2}>{label}</Text>
       <Text variant={compact ? 'h3' : 'h2'} color={tone} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} maxFontSizeMultiplier={fontScaleCap.compact}>{value}</Text>
       {sub ? <Text variant="caption" color={colors.textSecondary}>{sub}</Text> : null}
-    </View>
+    </GlassBox>
   );
 }
 

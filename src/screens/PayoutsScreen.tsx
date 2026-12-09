@@ -211,7 +211,7 @@ export default function PayoutsScreen() {
                 {inv.status === 'Not claimed' && (
                   <ZippyAvoid>
                   {/* Busy = disabled: cool grey fill + dark-grey label (≥ 4.5:1), not a 50%-faded gold pill. */}
-                  <PressableScale onPress={() => claim(inv.id)} disabled={busy === inv.id} dimDisabled={false} accessibilityRole="button" accessibilityLabel={`Claim ${inv.id}`}
+                  <PressableScale glass={busy === inv.id ? null : "gold"} onPress={() => claim(inv.id)} disabled={busy === inv.id} dimDisabled={false} accessibilityRole="button" accessibilityLabel={`Claim ${inv.id}`}
                     style={{ minHeight: touch.min, borderRadius: radius.pill, backgroundColor: busy === inv.id ? colors.disabledBg : colors.cta, alignItems: 'center', justifyContent: 'center', flexDirection: 'row', gap: 6 }}>
                     <Icon name={busy === inv.id ? 'loading' : 'hand-coin-outline'} size={18} color={busy === inv.id ? colors.onDisabled : colors.onCta} />
                     <Text variant="label" color={busy === inv.id ? colors.onDisabled : colors.onCta}>{busy === inv.id ? 'Claiming…' : 'Claim now'}</Text>

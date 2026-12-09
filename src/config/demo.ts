@@ -238,10 +238,18 @@ export function homeScanQrEntry(demo: boolean = DEMO_MODE): { fab: boolean; glas
  * - searchCta: the Home hero's gold "Search by mobile" CTA as bright gold glass ("Search by mobile button also make it
  *   glassy"). Same size / position / shape; flag off: the solid gold pill.
  */
-export interface DemoGlass { mic: boolean; zippy: boolean; tiles: boolean; logo: boolean; oemBadge: boolean; namePlate: boolean; taInfClear: boolean; searchCta: boolean }
+/*
+ * v1.5.12-demo (Gaurav: "Make every tile and button glassy"):
+ * - controls: every shared control and tile on the demo screens draws the same glass recipe (components/Glass.tsx
+ *   GlassFill, palette theme/glass.ts controlGlass): Button (primary gold glass, brand maroon glass, secondary frost with a
+ *   maroon rim, ghost faint frost on press), Card / StatCard / HomeSummaryCard / AlertCard, Pill / Badge / Chip /
+ *   Segmented, Sheet (surface + handle), Field / OtpInput, Banner / Toast, the header Home disc, StepProgress, and
+ *   tappable tiles / rows (`PressableScale glass=…`). Off: the old flat rendering, untouched.
+ */
+export interface DemoGlass { mic: boolean; zippy: boolean; tiles: boolean; logo: boolean; oemBadge: boolean; namePlate: boolean; taInfClear: boolean; searchCta: boolean; controls: boolean }
 export function demoGlass(demo: boolean = DEMO_MODE): DemoGlass {
   const on = demo;
-  return { mic: on, zippy: on, tiles: on, logo: on, oemBadge: on, namePlate: on, taInfClear: on && homeScanQrEntry(demo).fab, searchCta: on };
+  return { mic: on, zippy: on, tiles: on, logo: on, oemBadge: on, namePlate: on, taInfClear: on && homeScanQrEntry(demo).fab, searchCta: on, controls: on };
 }
 export const DEMO_GLASS = demoGlass();
 
@@ -268,3 +276,35 @@ export const nudgeClockRuns = (demo: boolean = DEMO_MODE): boolean => !demoHidde
 export function routeMood<M extends string>(mood: M | undefined, demo: boolean = DEMO_MODE): M | 'idle' | undefined {
   return demoHidden('proactiveZippy', demo) ? 'idle' : mood;
 }
+
+/* ---------------- v1.5.12: delivery video entry on Home + glass on every tile and button ---------------- */
+
+/**
+ * v1.5.12-demo (Gaurav: "Delivery feature still not there — the Insta video one"). RCA: in the demo the only door to the
+ * delivery Instagram video was the Disbursal success screen, and only when the loan had an active consent (the Home
+ * creatives card is gated by DEMO_HIDE_CREATIVES, the pending-video nudge by DEMO_HIDE_HOME_EXTRAS). ONE gate for the
+ * new doors (demo with the delivery feature shown; full app: all false, nothing changes):
+ * - homeCard: a glass "Make a delivery video" card on Home (all 4 demo dealers, no loan needed).
+ * - toolsRow: a "Delivery videos" row in Profile → Tools, same target.
+ * - disbursalAlways: the Disbursal success screen always offers "Make delivery video" (the loan is treated as
+ *   consented, like startQrDelivery's demoTreatsQrAsConsented).
+ * - demoPhoto: "Use demo photo" is offered on the live camera even when the camera works (presenters may not shoot).
+ * - voice: "delivery video" / "make delivery video" / "instagram video" open the same target.
+ * - ensureConsent: the entry target always has an active, agreed consent (so checkGate / afterCapture never block).
+ */
+export interface DemoDeliveryEntry { homeCard: boolean; toolsRow: boolean; disbursalAlways: boolean; demoPhoto: boolean; voice: boolean; ensureConsent: boolean }
+export function demoDeliveryEntry(demo: boolean = DEMO_MODE): DemoDeliveryEntry {
+  const on = demo && !demoHidden('delivery', demo);
+  return { homeCard: on, toolsRow: on, disbursalAlways: on, demoPhoto: on, voice: on, ensureConsent: on };
+}
+export const DEMO_DELIVERY_ENTRY = demoDeliveryEntry();
+
+
+/**
+ * v1.5.12-demo addendum (Gaurav: "Use the insta logo from screenshot"): every Instagram button / row / sheet in the
+ * delivery flow shows the real Instagram app icon cropped from his phone screenshot (assets/brand/instagram-icon.png,
+ * a byte-derived crop, rounded-square alpha mask, no redraw / recolour) instead of the MaterialCommunityIcons glyph.
+ * Full app: the old glyph.
+ */
+export const demoInstagramIcon = (demo: boolean = DEMO_MODE): boolean => demo;
+export const DEMO_INSTAGRAM_ICON = demoInstagramIcon();

@@ -199,7 +199,7 @@ export default function AssetScreen() {
         {catalogue.map((a) => {
           const on = a.id === journey.asset.id;
           return (
-            <PressableScale key={a.id} onPress={() => update({ asset: a, loan: maxLoan(product, journey.offer.amount, a.onRoadPrice, journey.condition) })}
+            <PressableScale glass={on ? `soft:${colors.primaryTint}` : "frost"} glassKeepBorder={on} key={a.id} onPress={() => update({ asset: a, loan: maxLoan(product, journey.offer.amount, a.onRoadPrice, journey.condition) })}
               accessibilityRole="radio" accessibilityState={{ selected: on }} accessibilityLabel={`${a.brand} ${a.model} ${a.variant}, on-road ${inr(a.onRoadPrice)}`}
               style={{ width: 168, minHeight: 112, borderRadius: radius.lg, borderWidth: on ? 2 : 1, borderColor: on ? colors.primary : colors.border, backgroundColor: on ? colors.primaryTint : colors.surface, padding: space.sm, gap: space.xxs }}>
               <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
@@ -230,7 +230,7 @@ export default function AssetScreen() {
             const on = t === journey.tenure;
             const fix = blocked && t === fixTenure;
             return (
-              <PressableScale key={t} onPress={() => { haptic.select(); update({ tenure: t }); }} accessibilityRole="radio" accessibilityState={{ selected: on }} accessibilityLabel={`${t} months`}
+              <PressableScale glass={on ? "maroon" : "frost"} glassKeepBorder={!on} key={t} onPress={() => { haptic.select(); update({ tenure: t }); }} accessibilityRole="radio" accessibilityState={{ selected: on }} accessibilityLabel={`${t} months`}
                 style={{ width: '31%', flexGrow: 0, minHeight: touch.min, borderRadius: radius.md, borderWidth: fix ? 2 : 1.5, borderColor: on ? (blocked ? colors.danger : colors.primary) : fix ? colors.successBright : colors.border, backgroundColor: on ? colors.primary : colors.surface, alignItems: 'center', justifyContent: 'center', paddingHorizontal: space.sm }}>
                 <Text variant="bodyStrong" color={on ? colors.onPrimary : colors.text} maxFontSizeMultiplier={fontScaleCap.compact} style={{ textAlign: 'center' }}>{t}</Text>
               </PressableScale>

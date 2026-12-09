@@ -102,7 +102,7 @@ function DemoDealerPicker({ selected, onPick }: { selected?: string; onPick: (d:
         {DEMO_DEALERS.map((d) => {
           const on = selected === d.key;
           return (
-            <PressableScale key={d.key} onPress={() => onPick(d)} accessibilityRole="radio" accessibilityState={{ selected: on }}
+            <PressableScale glass={on ? `soft:${colors.primaryTint}` : "frost"} glassKeepBorder={on} key={d.key} onPress={() => onPick(d)} accessibilityRole="radio" accessibilityState={{ selected: on }}
               accessibilityLabel={`${d.chip}: ${d.name}, ${d.branch}. New ${d.productNoun} loans only`}
               style={{ flexGrow: 1, flexBasis: '45%', minHeight: touch.min * 2, borderRadius: radius.lg, borderWidth: on ? 2 : 1, borderColor: on ? colors.primary : colors.border,
                 backgroundColor: on ? colors.primaryTint : colors.surface, paddingHorizontal: space.xs, paddingVertical: space.sm, alignItems: 'center', gap: 4 }}>

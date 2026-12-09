@@ -36,7 +36,7 @@ export function HeroVehiclePair({ vehicles, onChange, onRemove, notes }: {
           <Text variant="caption" color={colors.textSecondary}>Official {OEMS[v.oemId].name} image</Text>
           {notes?.[i] ? <Text variant="caption" color={colors.danger}>{notes[i]}</Text> : null}
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs, flexWrap: 'wrap' }}>
-            <PressableScale onPress={() => onChange(i)} accessibilityRole="button" accessibilityLabel={`Change vehicle ${i + 1}, ${v.name}`}
+            <PressableScale glass="secondary" onPress={() => onChange(i)} accessibilityRole="button" accessibilityLabel={`Change vehicle ${i + 1}, ${v.name}`}
               style={{ minHeight: touch.min, paddingHorizontal: space.sm, borderRadius: radius.pill, borderWidth: 1.5, borderColor: colors.primary, flexDirection: 'row', alignItems: 'center', gap: 4 }}>
               <Icon name="swap-horizontal" size={18} color={colors.primary} />
               <Text variant="label" color={colors.primary}>Change</Text>

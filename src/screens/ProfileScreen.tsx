@@ -1,8 +1,11 @@
 import { FEATURES } from '../config/phases';
+import { InstagramMark } from '../components/InstagramMark';
+import { DEMO_INSTAGRAM_ICON } from '../config/demo';
 import { OemBadge } from '../components/OemBadge';
 import { dealerOemMark } from '../config/oemBrand';
 import { DEMO_MODE } from '../config/phases';
-import { DEMO_HIDE_ALERTS, DEMO_HIDE_BRANDING, DEMO_HIDE_COMING_SOON, DEMO_HIDE_CONNECTED_ACCOUNTS, DEMO_HIDE_CREATIVES, DEMO_HIDE_DELIVERY, DEMO_HIDE_DEV_PHASE, DEMO_HIDE_HELP, DEMO_HIDE_SUPPORT, DEMO_GLASS } from '../config/demo';
+import { DEMO_HIDE_ALERTS, DEMO_HIDE_BRANDING, DEMO_HIDE_COMING_SOON, DEMO_HIDE_CONNECTED_ACCOUNTS, DEMO_HIDE_CREATIVES, DEMO_HIDE_DELIVERY, DEMO_HIDE_DEV_PHASE, DEMO_HIDE_HELP, DEMO_HIDE_SUPPORT, DEMO_GLASS, DEMO_DELIVERY_ENTRY } from '../config/demo';
+import { useDeliveryEntry } from '../components/DeliveryEntryCard';
 import React, { useState } from 'react';
 import { logout } from '../services/auth';
 import { Switch, View } from 'react-native';
@@ -36,11 +39,14 @@ export default function ProfileScreen() {
   const crDealer = useCreativeDealer(session?.mobile, session?.dealerId ?? 'anon');
   // Every row with a chevron opens a real screen (tutorials, FAQs, Privacy) or an honest coming-soon screen.
   // v1.5.6-demo: every row opens a hidden feature, so the demo renders none of them (and no empty card).
+  // v1.5.12-demo: "Delivery videos" opens the same place as the Home delivery card (My creatives stays hidden).
+  const dvEntry = useDeliveryEntry();
   const rows: { icon: IconName; label: string; go: () => void; hide?: boolean }[] = ([
     { icon: 'account-group-outline', label: 'Manage staff logins', go: () => nav.navigate('ComingSoon', { kind: 'staff' }), hide: DEMO_HIDE_COMING_SOON },
     { icon: 'bell-outline', label: 'Notification settings', go: () => nav.navigate('AlertSettings'), hide: DEMO_HIDE_ALERTS },
     // v1.5.0 Feature 4: creatives and the dealership branding used on them.
     { icon: 'filmstrip-box-multiple', label: FEATURES.creatives ? 'My creatives' : 'Delivery videos', go: () => nav.navigate('MyCreatives'), hide: DEMO_HIDE_DELIVERY || DEMO_HIDE_CREATIVES },
+    { icon: 'instagram', label: 'Delivery videos', go: dvEntry.open, hide: !DEMO_DELIVERY_ENTRY.toolsRow },
     { icon: 'storefront-outline', label: 'Dealership branding', go: () => nav.navigate('DealerBranding'), hide: DEMO_HIDE_BRANDING },
     { icon: 'play-box-multiple-outline', label: 'Help & tutorials', go: () => nav.navigate('Help'), hide: DEMO_HIDE_HELP },
     { icon: 'lifebuoy', label: 'FAQs & support', go: () => nav.navigate('HelpSupport'), hide: DEMO_HIDE_SUPPORT },
@@ -133,7 +139,7 @@ export default function ProfileScreen() {
       <Card style={{ padding: 0 }}>
         {rows.map((r, i) => (
           <PressableScale key={r.label} onPress={r.go} accessibilityRole="button" accessibilityLabel={r.label} style={{ minHeight: 56, flexDirection: 'row', alignItems: 'center', gap: space.sm, paddingHorizontal: space.md, ...(i ? { borderTopWidth: 1, borderTopColor: colors.border } : {}) }}>
-            <Icon name={r.icon} size={22} color={colors.primary} />
+            {r.icon === 'instagram' && DEMO_INSTAGRAM_ICON ? <InstagramMark size={24} /> : <Icon name={r.icon} size={22} color={colors.primary} />}
             <Text variant="bodyStrong" style={{ flex: 1 }}>{r.label}</Text>
             {/* Trailing chevron column: floating Zippy keeps off it. */}
             <ZippyAvoid><Icon name="chevron-right" size={22} color={colors.textSecondary} /></ZippyAvoid>
