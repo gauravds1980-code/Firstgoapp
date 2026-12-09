@@ -11,7 +11,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   DEMO_FEATURES, DEMO_HIDDEN_ROUTES, DEMO_HIDE_SCAN_QR, DEMO_SHOWN, demoBlockedFeature, demoBlocksCommand, demoCameraFallback, demoDeliveryConsentDefault,
-  demoGuardAction, demoHidden, demoTreatsQrAsConsented, isDemoHiddenRoute,
+  demoGuardAction, demoHidden, demoTreatsQrAsConsented, homeScanQrEntry, isDemoHiddenRoute,
 } from '../../config/demo';
 import { DEMO_DEALERS, demoQrCustomerFor, demoSession, demoJourneyCustomer, type DemoDealerKey } from '../../config/demoDealers';
 import { catalogueFor, PRODUCTS } from '../../config/products';
@@ -47,6 +47,17 @@ test('demo v1.5.9: scanQr is shown — route registered, guard lets it through, 
     const a = { type, payload: { name: 'ScanQr' } };
     assert.equal(demoGuardAction(a, ON), a, type);
   }
+});
+
+test('demo v1.5.10: Home shows the circular Scan QR FAB (glass look) for every demo dealer; the hero QR button is dropped', () => {
+  // The gate is dealer-independent: one Home for 1111 / 2222 / 3333 / 4444.
+  assert.deepEqual(homeScanQrEntry(ON), { fab: true, glass: true, inHero: false });
+  assert.deepEqual(DEMO_DEALERS.map((d) => d.suffix).sort(), ['1111', '2222', '3333', '4444']);
+});
+
+test('flag off v1.5.10: Home keeps the full-app Scan QR FAB (solid maroon disc + gold ring), no glass, no hero button', () => {
+  assert.equal(demoHidden('scanQr', OFF), false);
+  assert.deepEqual(homeScanQrEntry(OFF), { fab: true, glass: false, inHero: false });
 });
 
 test('demo v1.5.9: voice SCAN_QR / START_QR_JOURNEY and "scan qr" are allowed', () => {

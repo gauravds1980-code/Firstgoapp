@@ -14,9 +14,9 @@ import { scrollZippyAvoid, ZippyAvoid } from '../components/assistant/zippyAvoid
 import { Condition, CONDITION_LABEL, PRODUCTS, ProductId } from '../config/products';
 import { dealerTagline, fetchDealerHome, initials, RecentApp } from '../services/dealer';
 import { useApp } from '../state/AppState';
-import { creativeKindVisible, DEMO_MODE, FEATURES, USED_VEHICLES_ENABLED } from '../config/phases';
+import { creativeKindVisible, FEATURES, USED_VEHICLES_ENABLED } from '../config/phases';
 import { demoDealerFor } from '../config/demoDealers';
-import { DEMO_HIDE_ALERTS, DEMO_HIDE_CREATIVES, DEMO_HIDE_DELIVERY, DEMO_HIDE_HELP, DEMO_HIDE_HOME_EXTRAS, DEMO_HIDE_MONEY_IN_FLIGHT, DEMO_HIDE_QUICK_LIST, DEMO_HIDE_SCAN_QR, DEMO_HIDE_TAINF, DEMO_HIDE_UPGRADE_LEADS } from '../config/demo';
+import { DEMO_HIDE_ALERTS, DEMO_HIDE_CREATIVES, DEMO_HIDE_DELIVERY, DEMO_HIDE_HELP, DEMO_HIDE_HOME_EXTRAS, DEMO_HIDE_MONEY_IN_FLIGHT, DEMO_HIDE_QUICK_LIST, DEMO_HIDE_SCAN_QR, DEMO_HIDE_TAINF, DEMO_HIDE_UPGRADE_LEADS, homeScanQrEntry } from '../config/demo';
 import { colors, elevation, fontScaleCap, gutter, headerBtn, radius, space, touch } from '../theme/tokens';
 import { inr } from '../utils/finance';
 import { haptic } from '../utils/haptics';
@@ -52,12 +52,16 @@ type HomeData = Awaited<ReturnType<typeof fetchDealerHome>>;
 /** Scan QR FAB: 72dp disc + gap + ~22dp label. The scroll content reserves this + ZIPPY_SAFE_GUTTER so the last rows clear it (and Zippy). */
 const FAB_H = 72 + space.xxs + 22;
 /**
- * v1.5.9-demo: Scan QR is back in the demo. The demo Home is the 2x2 tiles + the full-width TA / INF card, so a fixed
- * bottom FAB would sit on that card at rest; the demo shows the Scan QR entry inside the hero instead (under Search by
- * mobile, same size). Full app (flag off): the bottom-centre FAB exactly as before.
+ * v1.5.10-demo: the circular bottom-centre Scan QR FAB is back in the demo (all four dealers), in its full-app position
+ * and size, with a frosted-glass look (demo only; see GlassQrDisc). The scroll content already reserves the FAB + label
+ * + PAY_CLEAR / Zippy gutter at the bottom, so the TA / INF card scrolls fully clear of it. The v1.5.9 hero
+ * "Scan customer QR" button is dropped (same action twice); the hero shows the "or tap Scan QR below" hint again.
+ * Full app (flag off): the solid maroon FAB with the gold ring exactly as before. Gate: `homeScanQrEntry` (config/demo).
  */
-const QR_IN_HERO = DEMO_MODE && !DEMO_HIDE_SCAN_QR;
-const QR_FAB = !DEMO_HIDE_SCAN_QR && !QR_IN_HERO;
+const QR_ENTRY = homeScanQrEntry();
+const QR_IN_HERO = QR_ENTRY.inHero;
+const QR_FAB = QR_ENTRY.fab;
+const QR_GLASS = QR_ENTRY.glass;
 /** Compact loan preview row (id, then amount · time). Only as many rows as fit above the FAB are previewed. */
 const LOAN_ROW_H = 64;
 /** One "today's credit" row on the Home Payouts card (amount · LAN, time, UTR) + its top rule; re-measured on layout. */
@@ -540,12 +544,16 @@ export default function HomeScreen() {
         <PressableScale onPress={() => { haptic.success(); nav.navigate('ScanQr'); }} haptics={false}
           accessibilityRole="button" accessibilityLabel={`Scan QR. Scan the customer's QR to start a ${p.label} loan`}
           style={{ alignItems: 'center', gap: space.xxs }}>
+          {QR_GLASS ? <GlassQrDisc /> : (
           <View style={[{ width: 72, height: 72, borderRadius: 36, backgroundColor: colors.primary, borderWidth: 4, borderColor: colors.cta, alignItems: 'center', justifyContent: 'center' }, elevation.raised as object]}>
             <Icon name="qrcode-scan" size={32} color={colors.onPrimary} />
           </View>
+          )}
+          {QR_GLASS ? <GlassQrLabel /> : (
           <View style={{ backgroundColor: colors.primary, borderRadius: radius.pill, paddingHorizontal: space.sm, paddingVertical: 2 }}>
             <Text variant="label" color={colors.onPrimary}>Scan QR</Text>
           </View>
+          )}
         </PressableScale>
       </View>
       )}
@@ -556,6 +564,37 @@ export default function HomeScreen() {
 
 /** iOS draws shadows only on unclipped views (see hero + action tiles). */
 const IOS = Platform.OS === 'ios';
+
+/**
+ * v1.5.10-demo glass Scan QR disc (expo-blur is not in this build, so the frost is faked): a translucent maroon glass
+ * gradient (the cream page shows through a little), a thin white rim + faint inner rim, a soft white sheen over the top
+ * half and the raised shadow on an unclipped wrapper (iOS). Same 72dp box as the full-app disc; static (no motion).
+ */
+function GlassQrDisc() {
+  return (
+    <View style={[{ width: 72, height: 72, borderRadius: 36, backgroundColor: 'rgba(255,255,255,0.12)' }, elevation.raised as object]}>
+      <LinearGradient colors={['rgba(200,72,88,0.74)', 'rgba(158,24,36,0.82)', 'rgba(110,10,15,0.90)']} locations={[0, 0.55, 1]} start={{ x: 0.25, y: 0 }} end={{ x: 0.75, y: 1 }}
+        style={{ flex: 1, borderRadius: 36, borderWidth: 1.5, borderColor: 'rgba(255,255,255,0.80)', overflow: 'hidden', alignItems: 'center', justifyContent: 'center' }}>
+        <LinearGradient pointerEvents="none" colors={['rgba(255,255,255,0.62)', 'rgba(255,255,255,0.16)', 'rgba(255,255,255,0.02)']} locations={[0, 0.7, 1]}
+          style={{ position: 'absolute', top: 2, left: 9, right: 9, height: 30, borderTopLeftRadius: 27, borderTopRightRadius: 27, borderBottomLeftRadius: 27, borderBottomRightRadius: 27 }} />
+        <LinearGradient pointerEvents="none" colors={['rgba(255,255,255,0)', 'rgba(255,255,255,0.18)']}
+          style={{ position: 'absolute', bottom: 0, left: 0, right: 0, height: 22 }} />
+        <View pointerEvents="none" style={{ position: 'absolute', top: 3, left: 3, right: 3, bottom: 3, borderRadius: 33, borderWidth: 1, borderColor: 'rgba(255,255,255,0.22)' }} />
+        <Icon name="qrcode-scan" size={32} color={colors.onPrimary} />
+      </LinearGradient>
+    </View>
+  );
+}
+
+/** Matching frosted label pill under the glass disc: translucent white glass, thin rim, maroon text. */
+function GlassQrLabel() {
+  return (
+    <LinearGradient colors={['rgba(255,255,255,0.92)', 'rgba(255,246,240,0.80)']} start={{ x: 0.5, y: 0 }} end={{ x: 0.5, y: 1 }}
+      style={[{ borderRadius: radius.pill, paddingHorizontal: space.sm, paddingVertical: 2, borderWidth: 1, borderColor: 'rgba(110,10,15,0.22)' }, elevation.card as object]}>
+      <Text variant="label" color={colors.primary}>Scan QR</Text>
+    </LinearGradient>
+  );
+}
 
 const iconBtn = { width: headerBtn.box, height: headerBtn.box, flexShrink: 0, alignItems: 'center' as const, justifyContent: 'center' as const };
 

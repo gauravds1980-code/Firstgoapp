@@ -207,6 +207,22 @@ export const demoDeliveryConsentDefault = (demo: boolean = DEMO_MODE): boolean =
  */
 export const demoCameraFallback = (demo: boolean = DEMO_MODE): boolean => demo;
 
+/* ---------------- v1.5.10: Home Scan QR entry ---------------- */
+
+/**
+ * v1.5.10-demo (Gaurav: "Scan qr circular icon was there in bottom of the screen where is that" + "Make it glassy this
+ * time around"). Which Scan QR entry Home draws:
+ * - `fab`: the fixed bottom-centre 72dp circular button + "Scan QR" label (full app: always when Scan QR is not hidden;
+ *   demo: back for all four dealers, v1.5.9 had moved it into the hero).
+ * - `glass`: demo only — the FAB uses the frosted-glass look; the full app keeps the solid maroon disc + gold ring.
+ * - `inHero`: the v1.5.9 hero "Scan customer QR · fastest" button. Dropped: next to the circular button it repeated the
+ *   same action, so the hero goes back to "Search by mobile" + the "or tap Scan QR below · fastest" hint line.
+ */
+export function homeScanQrEntry(demo: boolean = DEMO_MODE): { fab: boolean; glass: boolean; inHero: boolean } {
+  const shown = !demoHidden('scanQr', demo);
+  return { fab: shown, glass: demo && shown, inHero: false };
+}
+
 /* ---------------- v1.5.7: Zippy answers only when asked ---------------- */
 
 /**
