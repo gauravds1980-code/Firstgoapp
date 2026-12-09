@@ -15,7 +15,8 @@
 import { Condition, PRODUCTS, ProductId } from '../config/products';
 import { delay, rid } from './mock';
 import type { ConsentOtpSession, PreQualifiedOffer, Result } from './types';
-import { demoCustomerFor, demoSession } from '../config/demoDealers';
+import { demoCustomerFor, demoQrCustomerFor, demoSession, type DemoDealer } from '../config/demoDealers';
+import { DEMO_MODE } from '../config/phases';
 
 const OFFER_AMOUNT: Record<ProductId, Record<Condition, number>> = {
   twoWheeler: { new: 150000, used: 100000 },
@@ -68,6 +69,7 @@ export async function verifyConsentAndFetchOffer(
   if (otp.length !== 6) return { ok: false, code: 'OTP_INVALID', message: 'Enter the 6-digit OTP.' };
   if (otp === '000000') return { ok: false, code: 'OTP_INVALID', message: 'Incorrect OTP. Ask the customer to read it again.' };
   if (mobile.endsWith('0000')) return { ok: true, data: null };
+  demoSession.setQrCustomer(null); // v1.5.9-demo: a Search-by-mobile offer is never the QR customer (unchanged path)
   return { ok: true, data: mockOffer(product, mobile, condition) };
 }
 
@@ -77,7 +79,24 @@ export async function resolveOfferFromQr(qrPayload: string, product: ProductId, 
   if (!qrPayload || !qrPayload.trim()) return { ok: false, code: 'QR_INVALID', message: 'QR not recognised. Ask the customer to refresh the offer QR in their IDFC FIRST app.' };
   // Mock: any QR is accepted. If it contains a 10-digit mobile, use it (lets testers hit the ETB waiver numbers).
   const m = qrPayload.match(/[6-9]\d{9}/);
+  const demo = demoQrOffer(qrPayload, demoSession.dealer);
+  if (demo) { demoSession.setQrCustomer(demoQrCustomerFor(demoSession.dealer)); return { ok: true, data: demo }; }
   return { ok: true, data: mockOffer(product, m ? m[0] : undefined, condition) };
+}
+
+/**
+ * v1.5.9-demo: in the demo build any QR (the scanner's "Use demo QR" sends MOCK_SIGNED_TOKEN) resolves to the signed-in
+ * demo dealer's own QR customer and ONE product, new vehicle: Honda → Elisha, 1111 → Ramesh Kulkarni (two-wheeler),
+ * 2222 → Priya Deshmukh (car), 3333 → Manoj Verma (CV). The waivers follow the usual mock rules (a QR carrying a
+ * …5555 / …6666 / …7777 mobile is ETB with KYC / mandate on file); the demo QR has none, so KYC and the UPI mandate are
+ * part of the journey. Null when the flag is off or no demo dealer is signed in (full-app behaviour).
+ */
+export function demoQrOffer(qrPayload: string, dealer: DemoDealer | null, demo: boolean = DEMO_MODE): PreQualifiedOffer | null {
+  const d = demo ? dealer ?? null : null;
+  const c = demoQrCustomerFor(d);
+  if (!d || !c) return null;
+  const m = qrPayload.match(/[6-9]\d{9}/);
+  return { ...mockOffer(d.product, m ? m[0] : undefined, 'new'), customerName: c.name, product: d.product, condition: 'new' };
 }
 
 export const productLabel = (p: ProductId) => PRODUCTS[p].label;

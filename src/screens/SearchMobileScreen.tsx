@@ -20,7 +20,7 @@ import { useUndoSource } from '../voice/voiceUndo';
 import { useAutoAdvance, useVoiceStep } from '../voice/useAutoAdvance';
 import { ConsentAtOtp } from '../components/library';
 import { recordDeliveryConsent } from '../state/deliveryStore';
-import { DEMO_HIDE_COMING_SOON, DEMO_HIDE_DELIVERY, DEMO_HIDE_SCAN_QR } from '../config/demo';
+import { DEMO_HIDE_COMING_SOON, DEMO_HIDE_DELIVERY, DEMO_HIDE_SCAN_QR, demoDeliveryConsentDefault } from '../config/demo';
 import { CONSENT_SAVE_NOTE, CONSENT_TEXT_VERSION, consentText, consentTextHinglish, DELIVERY_CONSENT_ID, FULL_NAME_EXTRA } from '../services/deliveryCreatives';
 import { speak } from '../voice/piper';
 
@@ -40,7 +40,8 @@ export default function SearchMobileScreen() {
   const [netErr, setNetErr] = useState<string | null>(null);
   const [resendIn, setResendIn] = useState(30);
   // v1.5.0 Feature 12: delivery photo / video consent (ConsentAtOtp). Unticked by default, touch only, never a condition.
-  const [dvAgree, setDvAgree] = useState(false);
+  // v1.5.9-demo: the photo / video box starts ticked in the demo (untick it to show the "did not agree" path); full app: unticked.
+  const [dvAgree, setDvAgree] = useState(demoDeliveryConsentDefault);
   const [dvFull, setDvFull] = useState(false);
   const [listening, setListening] = useState(false);
   const otpTxn = React.useRef<string | null>(null);

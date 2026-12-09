@@ -22,13 +22,15 @@ import { deliveryAsCreative } from '../services/deliveryLibrary';
 import type { PrintSizeId } from '../services/creatives';
 import { videoStatusTone } from '../theme/library';
 import { colors, space } from '../theme/tokens';
-import { MIC_GAP } from '../voice/micDock';
+import { MIC_DISC, MIC_GAP } from '../voice/micDock';
 import { useVoiceMicAnchor } from '../voice/VoiceMic';
 import { haptic } from '../utils/haptics';
 import { speak } from '../voice/piper';
 import { useVoiceDraft, voiceDraft } from '../voice/voiceDraft';
 import { useVoiceStep } from '../voice/useAutoAdvance';
 import { creativePropsFor } from './DeliveryCreativeScreen';
+import { DEMO_MODE } from '../config/phases';
+import { downloadDeliveryVideo, shareDeliveryVideo } from '../components/library/deliveryExport';
 
 /** Consent sheet copy: which name the creative shows. */
 const NAME_SHOWN: Record<NameLevel, string> = { first: 'first name only', initial: 'first name + initial only', full: 'full name (the customer allowed it)' };
@@ -112,6 +114,19 @@ export function DeliveryPlayer() {
     // Not acknowledged yet: ask once in a small sheet, then carry on with this action.
     if (!acked) { setPendingAct(kind); setSheet('ack'); return; }
     setBusy(kind);
+    if (DEMO_MODE && c) {
+      // v1.5.9-demo: Share opens the phone's share sheet with the caption; Download copies the bundled video (Elisha) out
+      // of the app. Gate first (no sheet for a blocked creative), the ledger row only when it went through.
+      const pre = gateFor(kind);
+      if (!pre.ok) { setBusy(null); haptic.error(); toast.show(GATE_MESSAGE[pre.reason], 'error'); return; }
+      const text = cap ? `${cap.opening}\n\n${cap.hashtags}\n\n${cap.locked.join('\n')}` : creativeTitle(state, c);
+      void (kind === 'share' ? shareDeliveryVideo(text) : downloadDeliveryVideo({ loanId: c.loanId, prerendered: !!props?.prerendered }))
+        .then((r) => {
+          setBusy(null);
+          if (r.ok && act(kind, detail)) { haptic.success(); toast.show(r.text); } else if (!r.ok) toast.show(r.text, r.tone);
+        });
+      return;
+    }
     setTimeout(() => {
       setBusy(null);
       if (act(kind, detail)) { haptic.success(); toast.show(kind === 'share' ? 'Shared. Saved against the customer’s consent.' : 'Saved to your phone. Saved against the customer’s consent.'); }
@@ -219,7 +234,8 @@ export function DeliveryPlayer() {
         initial={{ size: 'A4', file: 'pdf' }} onClose={() => setSheet(null)}
         onDownload={(size, file) => { if (act('print', `${size} ${file}`)) { haptic.success(); setSheet(null); toast.show(`${size} poster saved. Saved against the customer’s consent.`); } }}
         onShare={(size, file) => { if (act('print', `${size} ${file} share`)) { haptic.success(); setSheet(null); toast.show(`${size} poster shared.`); } }} />
-      {toast.toast ? <ToastView text={toast.toast.text} tone={toast.toast.tone} bottom={(bottomH || space.xl * 3) + space.sm} side={space.md} /> : null}
+      {/* v1.5.9-demo: the toast sits above the voice mic (it was drawn under the mic disc); full app: as before. */}
+      {toast.toast ? <ToastView text={toast.toast.text} tone={toast.toast.tone} bottom={(bottomH || space.xl * 3) + (DEMO_MODE && bottomH > 0 ? MIC_GAP + MIC_DISC + space.xs : space.sm)} side={space.md} /> : null}
     </View>
   );
 }

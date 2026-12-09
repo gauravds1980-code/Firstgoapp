@@ -6,8 +6,9 @@
 import { useSyncExternalStore } from 'react';
 import type { DealerSession } from '../services/auth';
 import { demoDealerFor } from '../config/demoDealers';
+import { demoTreatsQrAsConsented } from '../config/demo';
 import {
-  buildConsentRecord, finishRender, isoIst, makeCreative, seedDemoDeliveryState, seedDeliveryState, withConsent, withdrawConsent,
+  buildConsentRecord, finishRender, isoIst, makeCreative, qrDeliveryState, seedDemoDeliveryState, seedDeliveryState, withConsent, withdrawConsent,
   type CreativeFormat, type DeliveryCreative, type DeliverySlots, type DeliveryState, type NameLevel,
 } from '../services/deliveryCreatives';
 
@@ -61,14 +62,13 @@ export function startCreative(session: SessionLike, a: { loanId: string; format:
   return r;
 }
 
-/** A QR-started journey never passes the OTP screen: no consent record, so its delivery starts Blocked (spec (b), (i)). */
-export function startQrDelivery(session: SessionLike, loanId: string) {
-  updateDelivery(session, (s) => {
-    if (!s.consents[loanId] && !s.files[loanId]) return s;
-    const { [loanId]: _gone, ...consents } = s.consents;
-    const f = s.files[loanId];
-    return { ...s, consents, files: f ? { ...s.files, [loanId]: { ...f, source: 'qr', photo: undefined } } : s.files };
-  });
+/**
+ * A QR-started journey never passes the OTP screen: no consent record, so its delivery starts Blocked (spec (b), (i)).
+ * v1.5.9-demo: in the demo build (delivery shown) the demo QR customer is treated as having agreed (first name /
+ * initial only), so Disbursal offers "Make delivery video" after a QR journey too. Full app: unchanged.
+ */
+export function startQrDelivery(session: SessionLike, loanId: string, consented: boolean = demoTreatsQrAsConsented()) {
+  updateDelivery(session, (s) => qrDeliveryState(s, loanId, consented, nowIso()));
 }
 
 export function withdrawDeliveryConsent(session: SessionLike, loanId: string) {

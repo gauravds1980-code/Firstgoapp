@@ -14,7 +14,7 @@ import { scrollZippyAvoid, ZippyAvoid } from '../components/assistant/zippyAvoid
 import { Condition, CONDITION_LABEL, PRODUCTS, ProductId } from '../config/products';
 import { dealerTagline, fetchDealerHome, initials, RecentApp } from '../services/dealer';
 import { useApp } from '../state/AppState';
-import { creativeKindVisible, FEATURES, USED_VEHICLES_ENABLED } from '../config/phases';
+import { creativeKindVisible, DEMO_MODE, FEATURES, USED_VEHICLES_ENABLED } from '../config/phases';
 import { demoDealerFor } from '../config/demoDealers';
 import { DEMO_HIDE_ALERTS, DEMO_HIDE_CREATIVES, DEMO_HIDE_DELIVERY, DEMO_HIDE_HELP, DEMO_HIDE_HOME_EXTRAS, DEMO_HIDE_MONEY_IN_FLIGHT, DEMO_HIDE_QUICK_LIST, DEMO_HIDE_SCAN_QR, DEMO_HIDE_TAINF, DEMO_HIDE_UPGRADE_LEADS } from '../config/demo';
 import { colors, elevation, fontScaleCap, gutter, headerBtn, radius, space, touch } from '../theme/tokens';
@@ -51,6 +51,13 @@ type HomeData = Awaited<ReturnType<typeof fetchDealerHome>>;
 
 /** Scan QR FAB: 72dp disc + gap + ~22dp label. The scroll content reserves this + ZIPPY_SAFE_GUTTER so the last rows clear it (and Zippy). */
 const FAB_H = 72 + space.xxs + 22;
+/**
+ * v1.5.9-demo: Scan QR is back in the demo. The demo Home is the 2x2 tiles + the full-width TA / INF card, so a fixed
+ * bottom FAB would sit on that card at rest; the demo shows the Scan QR entry inside the hero instead (under Search by
+ * mobile, same size). Full app (flag off): the bottom-centre FAB exactly as before.
+ */
+const QR_IN_HERO = DEMO_MODE && !DEMO_HIDE_SCAN_QR;
+const QR_FAB = !DEMO_HIDE_SCAN_QR && !QR_IN_HERO;
 /** Compact loan preview row (id, then amount · time). Only as many rows as fit above the FAB are previewed. */
 const LOAN_ROW_H = 64;
 /** One "today's credit" row on the Home Payouts card (amount · LAN, time, UTR) + its top rule; re-measured on layout. */
@@ -321,7 +328,19 @@ export default function HomeScreen() {
             <ButtonLabel color={colors.text}>Search by mobile</ButtonLabel>
           </PressableScale>
           </ZippyAvoid>
-          {DEMO_HIDE_SCAN_QR ? (
+          {QR_IN_HERO ? (
+            <ZippyAvoid>
+            <PressableScale onPress={() => { haptic.success(); nav.navigate('ScanQr'); }} haptics={false}
+              accessibilityRole="button" accessibilityLabel={`Scan QR. Scan the customer's QR to start a ${p.label} loan`}
+              style={{ minHeight: touch.cta, borderRadius: radius.pill, borderWidth: 2, borderColor: colors.cta, backgroundColor: 'rgba(255,255,255,0.10)', flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: space.xs, paddingHorizontal: space.lg, paddingVertical: space.xs }}>
+              <Icon name="qrcode-scan" size={22} color={colors.onPrimary} style={{ flexShrink: 0 }} />
+              <ButtonLabel color={colors.onPrimary}>Scan customer QR</ButtonLabel>
+              <View style={{ backgroundColor: colors.cta, borderRadius: radius.pill, paddingHorizontal: space.xs, paddingVertical: 1, flexShrink: 0 }}>
+                <Text variant="caption" color={colors.text} maxFontSizeMultiplier={fontScaleCap.compact}>fastest</Text>
+              </View>
+            </PressableScale>
+            </ZippyAvoid>
+          ) : DEMO_HIDE_SCAN_QR ? (
             <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: space.xs }}>
               <Icon name="shield-lock-outline" size={16} color="rgba(255,255,255,0.85)" />
               <Text variant="caption" color="rgba(255,255,255,0.85)" numberOfLines={1} maxFontSizeMultiplier={fontScaleCap.compact} style={{ flexShrink: 1 }}>Customer OTP consent · offer in seconds</Text>
@@ -507,7 +526,7 @@ export default function HomeScreen() {
       </ScrollView>
 
       {/* Fade behind the Scan QR FAB (v1.5.6-demo: no FAB → no fade over the tiles). */}
-      {!DEMO_HIDE_SCAN_QR && <LinearGradient pointerEvents="none" colors={['rgba(253,244,239,0)', colors.bg]} style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: fabBottom + FAB_H }} />}
+      {QR_FAB && <LinearGradient pointerEvents="none" colors={['rgba(253,244,239,0)', colors.bg]} style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: fabBottom + FAB_H }} />}
 
       {/* Zippy's tip: anchored just above the Scan QR FAB, auto-dismisses. */}
       <ZippyTipSlot style={{ position: 'absolute', left: 0, right: 0, bottom: fabBottom + FAB_H + space.xs }} />
@@ -516,7 +535,7 @@ export default function HomeScreen() {
       {utrToast.toast ? <ToastView text={utrToast.toast.text} tone={utrToast.toast.tone} side={gutter.screen} bottom={fabBottom + FAB_H + space.sm} /> : null}
 
       {/* Fixed bottom-centre SCAN QR FAB (PhonePe/UPI mental model) — the dominant one-tap start. v1.5.6-demo: not rendered. */}
-      {!DEMO_HIDE_SCAN_QR && (
+      {QR_FAB && (
       <View pointerEvents="box-none" style={{ position: 'absolute', left: 0, right: 0, bottom: fabBottom, alignItems: 'center' }}>
         <PressableScale onPress={() => { haptic.success(); nav.navigate('ScanQr'); }} haptics={false}
           accessibilityRole="button" accessibilityLabel={`Scan QR. Scan the customer's QR to start a ${p.label} loan`}

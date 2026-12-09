@@ -30,7 +30,7 @@ export const DEMO_FEATURES = [
   'help', // Help & tutorials, how-to shorts, tutorial nudges
   'support', // FAQs & support, Privacy & terms rows
   'branding', // Dealership branding
-  'scanQr', // Scan QR (FAB, links, voice) — the demo starts loans with Search by mobile
+  'scanQr', // Scan QR (FAB, links, voice). v1.5.9: SHOWN (the No-FOS pitch is QR-led; the demo QR resolves per dealer)
   'quickList', // Quick list / "View all" loan lists
   'connectedAccounts', // Instagram connect (posting creatives)
   'homeExtras', // Home Loans preview + Payouts block (not one of the 4 tiles), pending-delivery-video card on Home
@@ -45,7 +45,13 @@ export type DemoFeature = (typeof DEMO_FEATURES)[number];
  * Gaurav (v1.5.7 addendum): TA / INF is ON again: the "Get working capital" 5th Home tile (a full-width card under the
  * 2x2 grid), the TaInf screen with its forms (compare, apply, enhance, disburse, repay) and the TA voice intents.
  */
-export const DEMO_SHOWN: readonly DemoFeature[] = ['delivery', 'taInf'];
+/*
+ * v1.5.9-demo (Gaurav: "Qr scan journey itself is missing"): Scan QR is back — the Home FAB, the ScanQr route, the
+ * "Start a new loan" links (Cases / Payouts), the Disbursal "Start next loan" QR icon and the SCAN_QR /
+ * START_QR_JOURNEY voice intents. The scanner's small "Use demo QR" link resolves the signed-in demo dealer's own QR
+ * customer (config/demoDealers.ts demoQrCustomerFor).
+ */
+export const DEMO_SHOWN: readonly DemoFeature[] = ['delivery', 'taInf', 'scanQr'];
 
 /** Is `feature` hidden? Every demo feature not in DEMO_SHOWN is hidden while the demo flag is on; nothing is hidden when it is off. */
 export function demoHidden(feature: DemoFeature, demo: boolean = DEMO_MODE): boolean {
@@ -181,6 +187,25 @@ export const DEMO_HIDE_SCAN_QR = demoHidden('scanQr');
 export const DEMO_HIDE_QUICK_LIST = demoHidden('quickList');
 export const DEMO_HIDE_CONNECTED_ACCOUNTS = demoHidden('connectedAccounts');
 export const DEMO_HIDE_HOME_EXTRAS = demoHidden('homeExtras');
+
+/* ---------------- v1.5.9: delivery video reachable after any demo journey ---------------- */
+
+/**
+ * v1.5.9-demo (Gaurav: "Delivery insta functionality also missing"). The delivery video needs the customer's photo /
+ * video consent on the loan. In the full app a QR journey never passes the customer OTP, so it has no consent and its
+ * Disbursal screen offers no "Make delivery video"; the consent box at the Search-by-mobile OTP starts unticked. In the
+ * demo (delivery shown) the demo QR customer is treated as having agreed (name: first name / initial only, as the
+ * default box), and the Search-by-mobile box starts ticked (the presenter can untick it to show the "did not agree"
+ * path). Off (full app) / delivery hidden: false, exactly as before.
+ */
+export const demoTreatsQrAsConsented = (demo: boolean = DEMO_MODE): boolean => demo && !demoHidden('delivery', demo);
+/** Initial state of the "photo / video" consent box at the customer OTP (Search by mobile). */
+export const demoDeliveryConsentDefault = (demo: boolean = DEMO_MODE): boolean => demo && !demoHidden('delivery', demo);
+/**
+ * Demo-only camera fallback: with the camera unavailable / denied (web export, emulator, a phone that said no), the
+ * scanner's "Use demo QR" and the delivery photo's "Use demo photo" let the presenter finish the step.
+ */
+export const demoCameraFallback = (demo: boolean = DEMO_MODE): boolean => demo;
 
 /* ---------------- v1.5.7: Zippy answers only when asked ---------------- */
 

@@ -32,8 +32,10 @@ const KEPT = ['DealerLogin', 'DealerOtp', 'Home', 'Profile', 'SearchMobile', 'Of
   // v1.5.7-demo: the delivery video feature ("insta feature") is back.
   'DeliveryPhoto', 'DeliveryCreative', 'VideoPlayer',
   // v1.5.7-demo addendum: TA / INF is ON (Get working capital tile → TaInf).
-  'TaInf'];
-const HIDDEN = ['MoneyInFlight', 'UpgradeLeads', 'Alerts', 'AlertSettings', 'OfferVideo', 'MyCreatives', 'DealerBranding', 'FestiveVideos', 'FestiveCustomise', 'FestivePlayer', 'Help', 'ShortsFeed', 'ComingSoon', 'QuickList', 'ScanQr', 'HelpSupport', 'PrivacyTerms'];
+  'TaInf',
+  // v1.5.9-demo: the QR scan journey is back.
+  'ScanQr'];
+const HIDDEN = ['MoneyInFlight', 'UpgradeLeads', 'Alerts', 'AlertSettings', 'OfferVideo', 'MyCreatives', 'DealerBranding', 'FestiveVideos', 'FestiveCustomise', 'FestivePlayer', 'Help', 'ShortsFeed', 'ComingSoon', 'QuickList', 'HelpSupport', 'PrivacyTerms'];
 
 const nav = (route: string, intent = 'NAV', filter?: string) =>
   parseResponse({ transcript: 'x', confidence: 1, intent, score: 1, status: 'ok', action: { type: 'navigate', route, ...(filter ? { filter } : {}) } });
@@ -89,7 +91,7 @@ test('demo: exactly the non-journey routes are hidden; the journey and the 4 til
   for (const r of HIDDEN) assert.equal(isDemoHiddenRoute(r, ON), true, r);
   assert.deepEqual([...DEMO_HIDDEN_ROUTES].sort(), [...HIDDEN].sort());
   for (const f of DEMO_FEATURES) assert.equal(demoHidden(f, ON), !DEMO_SHOWN.includes(f), f);
-  assert.deepEqual([...DEMO_SHOWN], ['delivery', 'taInf']);
+  assert.deepEqual([...DEMO_SHOWN], ['delivery', 'taInf', 'scanQr']);
   assert.equal(demoHidden('taInf', ON), false);
 });
 
@@ -124,9 +126,9 @@ test('demo: every catalogue intent that targets a hidden screen is blocked; jour
   }
 });
 
-test('demo: hidden phrases read on the phone are blocked (money in flight, alerts, leads, My creatives list, Scan QR, help)', () => {
+test('demo: hidden phrases read on the phone are blocked (money in flight, alerts, leads, My creatives list, help)', () => {
   for (const t of ['money in flight dikhao', 'open money in flight', 'paisa kahan atka hai', 'alerts dikhao', 'notification settings kholo', 'upgrade leads dikhao',
-    'meri videos dikhao', 'scan qr', 'open help']) {
+    'meri videos dikhao', 'open help']) {
     const cmd = phoneReading(t);
     assert.ok(demoBlocksCommand(cmd, 'Home', ON), `${t} → ${cmd.intent} ${JSON.stringify(cmd.action)}`);
   }
@@ -164,7 +166,8 @@ test('demo v1.5.7: delivery video voice works again ("photo lo" opens the live c
 
 test('demo: did-you-mean chips never advertise a hidden feature', () => {
   const chips = [{ intent: 'SHOW_ALERTS' }, { intent: 'OPEN_TA_INF' }, { intent: 'OPEN_PORTFOLIO' }, { intent: 'SHOW_MONEY_IN_FLIGHT' }, { intent: 'OPEN_PAYOUTS' }, { intent: 'START_QR_JOURNEY' }];
-  assert.deepEqual(demoVisibleCandidates(chips, 'Home', ON).map((c) => c.intent), ['OPEN_TA_INF', 'OPEN_PORTFOLIO', 'OPEN_PAYOUTS']);
+  // v1.5.9-demo: START_QR_JOURNEY is a shown feature again.
+  assert.deepEqual(demoVisibleCandidates(chips, 'Home', ON).map((c) => c.intent), ['OPEN_TA_INF', 'OPEN_PORTFOLIO', 'OPEN_PAYOUTS', 'START_QR_JOURNEY']);
 });
 
 test('demo v1.5.7 addendum: TA / INF is ON (route kept, TA voice intents and phrases go through)', () => {

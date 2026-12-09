@@ -108,9 +108,27 @@ export const DEMO_DEALERS: readonly DemoDealer[] = [
  * v1.5.8-demo: the journey's customer for a demo dealer (offer, e-KYC). The Honda dealer's disbursed demo case is
  * Elisha (Bengaluru), the customer of the Elisha video; the other demo dealers keep the app's mock customer.
  */
-export interface DemoCustomer { name: string; addressLine: string }
+export interface DemoCustomer { name: string; addressLine: string; gender?: 'M' | 'F'; dob?: string }
 export function demoCustomerFor(d: DemoDealer | null | undefined): DemoCustomer | null {
   return d?.key === 'honda' ? { name: 'Elisha', addressLine: 'Koramangala, Bengaluru 560034' } : null;
+}
+
+/**
+ * v1.5.9-demo: the customer behind each demo dealer's demo QR ("Use demo QR" on the scanner, or any scanned QR in the
+ * demo build). Each one is the dealer's own existing delivery customer (services/deliveryCreatives.ts
+ * seedDemoDeliveryState): Honda → Elisha (Honda Activa 6G, the Elisha video), 1111 → Ramesh Kulkarni (two-wheeler),
+ * 2222 → Priya Deshmukh (Maruti car), 3333 → Manoj Verma (Tata CV). `vehicle` is the dealer's default (first) vehicle
+ * on the asset step, which the QR journey opens with. The product is always the dealer's one product. Pure data.
+ */
+export interface DemoQrCustomer extends DemoCustomer { dealer: DemoDealerKey; product: ProductId; vehicle: string }
+const DEMO_QR_CUSTOMERS: Readonly<Record<DemoDealerKey, Omit<DemoQrCustomer, 'dealer' | 'product'>>> = {
+  honda: { name: 'Elisha', addressLine: 'Koramangala, Bengaluru 560034', vehicle: 'Honda Activa 6G DLX', gender: 'F', dob: '14-08-1996' },
+  tw: { name: 'Ramesh Kulkarni', addressLine: 'Baner, Pune 411045', vehicle: 'Hero MotoCorp Splendor+ XTEC 2.0', gender: 'M', dob: '02-03-1988' },
+  car: { name: 'Priya Deshmukh', addressLine: 'Kothrud, Pune 411038', vehicle: 'Maruti Suzuki Swift VXi', gender: 'F', dob: '21-11-1990' },
+  cv: { name: 'Manoj Verma', addressLine: 'Chakan, Pune 410501', vehicle: 'Tata Motors Ace Gold Petrol CX', gender: 'M', dob: '09-06-1985' },
+};
+export function demoQrCustomerFor(d: DemoDealer | null | undefined): DemoQrCustomer | null {
+  return d ? { ...DEMO_QR_CUSTOMERS[d.key], dealer: d.key, product: d.product } : null;
 }
 
 /** The demo dealer a login mobile signs in as (by its last 4 digits), or null (not a demo dealer / flag off). */
@@ -171,7 +189,15 @@ export function demoProductReply(cmd: Parameters<typeof spokenProductOf>[0], d: 
 
 /** Signed-in demo dealer, for the voice layer (set by RootNavigator from the session; null when signed out). */
 let current: DemoDealer | null = null;
+/** v1.5.9-demo: the customer of the journey started by the demo QR (null after a Search-by-mobile offer). */
+let qrCustomer: DemoQrCustomer | null = null;
 export const demoSession = {
-  set(mobile: string | null | undefined) { current = demoDealerFor(mobile); },
+  set(mobile: string | null | undefined) { current = demoDealerFor(mobile); qrCustomer = null; },
   get dealer() { return current; },
+  /** e-KYC / face KYC read this so a QR journey's KYC shows the QR customer; Search by mobile clears it (unchanged). */
+  setQrCustomer(c: DemoQrCustomer | null) { qrCustomer = c; },
+  get qrCustomer() { return qrCustomer; },
 };
+
+/** The customer the current demo journey's e-KYC returns: the QR customer after a demo QR, else v1.5.8's (Honda: Elisha). */
+export const demoJourneyCustomer = (): DemoCustomer | null => demoSession.qrCustomer ?? demoCustomerFor(demoSession.dealer);

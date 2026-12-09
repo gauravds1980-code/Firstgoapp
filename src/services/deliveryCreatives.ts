@@ -474,6 +474,22 @@ export function withConsent(s: DeliveryState, r: ConsentRecord): DeliveryState {
   return { ...s, consents: { ...s.consents, [r.loanId]: r } };
 }
 
+/**
+ * A QR-started journey (no customer OTP): drop the loan's old consent / photo (the mock loan id repeats). v1.5.9-demo:
+ * `consented` (demo build, deliveryStore.startQrDelivery) records a QR consent — agreed, first name / initial only —
+ * so the delivery video can be made after a QR journey. Full app: `consented` is false (no consent, as before).
+ */
+export function qrDeliveryState(s: DeliveryState, loanId: string, consented: boolean, at: string): DeliveryState {
+  let next = s;
+  if (s.consents[loanId] || s.files[loanId]) {
+    const { [loanId]: _gone, ...consents } = s.consents;
+    const f = s.files[loanId];
+    next = { ...s, consents, files: f ? { ...s.files, [loanId]: { ...f, source: 'qr', photo: undefined } } : s.files };
+  }
+  if (!consented) return next;
+  return withConsent(next, buildConsentRecord({ loanId, otpTxnId: `QR-DEMO-${loanId}`, agreed: true, fullName: false, dealerId: next.dealer.dealerId, at }));
+}
+
 export function withFile(s: DeliveryState, f: DeliveryFile): DeliveryState {
   return { ...s, files: { ...s.files, [f.loanId]: { ...s.files[f.loanId], ...f } } };
 }

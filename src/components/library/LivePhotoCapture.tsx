@@ -8,6 +8,7 @@ import { HeaderDockSlot } from '../assistant/HeaderDockSlot';
 import { useVoiceMicHidden } from '../../voice/VoiceMic';
 import { creativeChrome, darkSurface } from '../../theme/library';
 import { colors, radius, space, touch } from '../../theme/tokens';
+import { demoCameraFallback } from '../../config/demo';
 
 export interface CapturedPhoto { uri?: string; width: number; height: number; capturedAtMs: number }
 export type CaptureVoice = { kind: 'shoot' | 'retake' | 'use'; at: number } | null;
@@ -39,8 +40,10 @@ export function LivePhotoCapture({ consent, stampPlace, icon, onUse, onClose, vo
   const web = Platform.OS === 'web';
   const granted = !!perm?.granted;
   const denied = !!perm && !granted && (perm.status === 'denied' || !perm.canAskAgain);
-  const placeholder = web || !!camErr;
-  const needsPermission = !web && !!perm && !granted;
+  // v1.5.9-demo: "Use demo photo" when the phone's camera is off / denied (demo build only) → the stand-in frame.
+  const [noCam, setNoCam] = useState(false);
+  const placeholder = web || !!camErr || noCam;
+  const needsPermission = !web && !noCam && !!perm && !granted;
 
   useEffect(() => { const t = setInterval(() => setNow(Date.now()), 15_000); return () => clearInterval(t); }, []);
   useEffect(() => {
@@ -110,6 +113,12 @@ export function LivePhotoCapture({ consent, stampPlace, icon, onUse, onClose, vo
             </Text>
             {denied && <Button label="Open settings" icon="cog-outline" onPress={() => { Linking.openSettings().catch(() => {}); }} style={{ alignSelf: 'stretch' }} />}
             <Button label={denied ? 'Try again' : 'Allow camera'} variant={denied ? 'secondary' : 'primary'} icon="camera" onPress={() => { void requestPerm(); }} style={{ alignSelf: 'stretch' }} />
+            {demoCameraFallback() ? (
+              <PressableScale onPress={() => setNoCam(true)} accessibilityRole="button" accessibilityLabel="Use demo photo"
+                style={{ minHeight: touch.min, justifyContent: 'center', paddingHorizontal: space.md }}>
+                <Text variant="caption" color={colors.textSecondary} style={{ textDecorationLine: 'underline' }}>Use demo photo</Text>
+              </PressableScale>
+            ) : null}
           </View>
         </View>
       ) : !web && !perm ? (

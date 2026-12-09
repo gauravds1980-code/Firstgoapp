@@ -12,7 +12,7 @@ import { createHash } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import {
-  DEMO_DEALERS, demoCustomerFor, demoDealerFor, demoDealerProfile, demoOnlyProductReply, demoProductReply, HONDA_DEMO_DEALER_IDENTITY,
+  DEMO_DEALERS, demoCustomerFor, demoDealerFor, demoDealerProfile, demoOnlyProductReply, demoProductReply, demoQrCustomerFor, HONDA_DEMO_DEALER_IDENTITY,
   HONDA_DEMO_DEALER_LABEL, HONDA_DEMO_DEALER_SENTENCE, isHondaDemoMobile, type DemoDealer,
 } from '../../config/demoDealers';
 import { catalogueFor, demoCatalogue, PRODUCTS } from '../../config/products';
@@ -21,7 +21,7 @@ import { dealerMasterFor, dealerTagline, enabledCategories, enabledConditions, m
 import { casesFor, rcCasesFor } from '../../services/business';
 import { statementInvoicesFor, statementKeyFor } from '../../services/payoutStatement';
 import { statusFilesFor, statusKeyFor } from '../../services/loanStatus';
-import { creativeTitle, fileCategory, instagramCaption, oemFor, seedDemoDeliveryState, voiceOver } from '../../services/deliveryCreatives';
+import { creativeTitle, disbursalCard, fileCategory, instagramCaption, oemFor, qrDeliveryState, seedDemoDeliveryState, voiceOver } from '../../services/deliveryCreatives';
 import { deliveryAsCreative } from '../../services/deliveryLibrary';
 import { usesHeroTemplate } from '../../services/heroDeliveryTemplate';
 import { ELISHA_VIDEO, prerenderedVideoFor } from '../../services/elishaVideo';
@@ -29,7 +29,7 @@ import { creativeDealerFor, seedCreativesFor } from '../../services/creatives';
 import { festiveDealerFor } from '../../services/festive';
 import { leadsFor } from '../../services/upgradeLeads';
 import { alertsKeyFor } from '../../services/alerts';
-import { mockOffer } from '../../services/offers';
+import { demoQrOffer, mockOffer } from '../../services/offers';
 import { emi, maxLoan } from '../../utils/finance';
 import { localCommand, matchCommand } from '../intentMatcher';
 
@@ -74,6 +74,11 @@ export function resolvedHondaDealer() {
     leads: leadsFor(MOBILE, p, ON),
     alertsKey: alertsKeyFor(MOBILE, p, ON),
     customer: demoCustomerFor(honda),
+    // v1.5.9-demo: the Honda dealer's QR journey (demo QR customer, offer, default vehicle, QR consent + delivery card).
+    qrCustomer: demoQrCustomerFor(honda),
+    qrOffer: demoQrOffer('MOCK_SIGNED_TOKEN', honda, ON),
+    qrVehicle: catalogueFor('twoWheeler', 'new', p.oem, ON)[0],
+    qrDelivery: (() => { const s = qrDeliveryState(delivery, '90039765432', true, '2026-12-09T10:30:00+05:30'); return { s, card: disbursalCard(s, '90039765432') }; })(),
     onlyReply: demoOnlyProductReply(honda),
     guard: ['car loan', 'new bike loan', 'commercial vehicle loan'].map((t) => demoProductReply(said(t), honda, ON)),
   };

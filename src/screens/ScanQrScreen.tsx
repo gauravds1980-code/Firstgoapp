@@ -16,6 +16,8 @@ import { HeaderDockSlot } from '../components/assistant/HeaderDockSlot';
 import { ZippyTipSlot } from '../components/assistant/ZippyTipSlot';
 import { ZippyAvoid } from '../components/assistant/zippyAvoid';
 import { reportFooterHeight } from '../components/assistant/zippySection';
+import { demoCameraFallback } from '../config/demo';
+import { demoSession } from '../config/demoDealers';
 
 const FRAME = 260;
 
@@ -136,9 +138,20 @@ export default function ScanQrScreen() {
       <ZippyTipSlot onDark />
       <View onLayout={(e) => reportFooterHeight(route, e.nativeEvent.layout.height)} style={{ padding: space.md, paddingBottom: Math.max(insets.bottom, space.md), gap: space.xxs }}>
         <Button label="Search by mobile instead" variant="secondary" icon="cellphone-text" onPress={() => nav.navigate('SearchMobile', { stage: 'enter' })} />
-        {/* Always visible (release too): live QR isn't switched on yet, so dealers continue the QR journey with a demo offer. */}
-        <Button label="Simulate successful scan" variant="secondary" icon="qrcode-scan" onPress={() => resolve('MOCK_SIGNED_TOKEN')}
-          accessibilityHint="Continues with a demo offer, as if the customer's QR was read" />
+        {demoCameraFallback() ? (
+          // v1.5.9-demo: a small, findable text link (no second big button). Works with the camera denied / absent (web,
+          // emulator): it resolves the signed-in demo dealer's own QR customer (Honda → Elisha). Any real QR works too.
+          <PressableScale onPress={() => resolve('MOCK_SIGNED_TOKEN')} accessibilityRole="button" accessibilityLabel="Use demo QR"
+            accessibilityHint={`Continues with ${demoSession.dealer ? 'this dealer\'s' : 'a'} demo customer's offer, as if their QR was read`}
+            style={{ alignSelf: 'center', minHeight: touch.min, paddingHorizontal: space.md, flexDirection: 'row', alignItems: 'center', gap: space.xxs }}>
+            <Icon name="qrcode" size={16} color="rgba(255,255,255,0.75)" />
+            <Text variant="caption" color="rgba(255,255,255,0.85)" style={{ textDecorationLine: 'underline' }}>Use demo QR</Text>
+          </PressableScale>
+        ) : (
+          /* Always visible (release too): live QR isn't switched on yet, so dealers continue the QR journey with a demo offer. */
+          <Button label="Simulate successful scan" variant="secondary" icon="qrcode-scan" onPress={() => resolve('MOCK_SIGNED_TOKEN')}
+            accessibilityHint="Continues with a demo offer, as if the customer's QR was read" />
+        )}
       </View>
     </View>
   );
