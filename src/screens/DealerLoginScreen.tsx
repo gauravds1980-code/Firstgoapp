@@ -12,6 +12,10 @@ import { SHOW_DEV_UI } from '../config/devFlags';
 import { useAutoAdvance, useVoiceStep } from '../voice/useAutoAdvance';
 import { useVoiceDraft, voiceDraft } from '../voice/voiceDraft';
 import { DEMO_MODE } from '../config/phases';
+import { GlassSurface } from '../components/Glass';
+import { OemBadge } from '../components/OemBadge';
+import { dealerOemMark } from '../config/oemBrand';
+import { DEMO_GLASS } from '../config/demo';
 import { DEMO_DEALERS, demoDealerFor, type DemoDealer } from '../config/demoDealers';
 import { PRODUCTS } from '../config/products';
 import { PressableScale } from '../components/ui';
@@ -102,11 +106,20 @@ function DemoDealerPicker({ selected, onPick }: { selected?: string; onPick: (d:
               accessibilityLabel={`${d.chip}: ${d.name}, ${d.branch}. New ${d.productNoun} loans only`}
               style={{ flexGrow: 1, flexBasis: '45%', minHeight: touch.min * 2, borderRadius: radius.lg, borderWidth: on ? 2 : 1, borderColor: on ? colors.primary : colors.border,
                 backgroundColor: on ? colors.primaryTint : colors.surface, paddingHorizontal: space.xs, paddingVertical: space.sm, alignItems: 'center', gap: 4 }}>
+              {DEMO_GLASS.tiles ? (
+                // v1.5.11-demo: the product icon on the shared maroon glass disc (white icon, rim, sheen, soft shadow).
+                <GlassSurface width={36} height={36} radius={18} shadow="card" sheen="soft" rimWidth={1.25} contentStyle={{ alignItems: 'center', justifyContent: 'center' }}>
+                  <Icon name={PRODUCTS[d.product].icon} size={20} color={colors.onPrimary} />
+                </GlassSurface>
+              ) : (
               <View style={{ width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center', backgroundColor: on ? colors.primary : colors.primarySoft }}>
                 <Icon name={PRODUCTS[d.product].icon} size={20} color={on ? colors.onPrimary : colors.primary} />
               </View>
+              )}
               <Text variant="label" color={on ? colors.primary : colors.text} numberOfLines={2} style={{ textAlign: 'center' }}>{d.chip.replace(' dealer', '')}</Text>
               <Text variant="caption" color={colors.textSecondary} numberOfLines={3} style={{ textAlign: 'center' }}>{d.name}</Text>
+              {/* v1.5.11-demo: the dealer's OEM (logo or wordmark) on the glass badge. Multi-brand (1111) names no OEM: no badge. */}
+              {DEMO_GLASS.oemBadge && dealerOemMark(d) ? <OemBadge oem={d.oem!} size="sm" style={{ alignSelf: 'center', marginTop: 2 }} /> : null}
             </PressableScale>
           );
         })}

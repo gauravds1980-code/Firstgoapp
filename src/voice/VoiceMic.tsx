@@ -3,6 +3,8 @@ import { Pressable, View } from 'react-native';
 import { useIsFocused, useRoute } from '@react-navigation/native';
 import { Icon, Text } from '../components/ui';
 import { colors, elevation } from '../theme/tokens';
+import { GlassSurface } from '../components/Glass';
+import { DEMO_GLASS } from '../config/demo';
 import { haptic } from '../utils/haptics';
 import { clock, type MicView } from './micFlow';
 import { micDock, type MicPlacement } from './micDock';
@@ -19,6 +21,8 @@ const LABEL = {
 const now = (): number => (typeof performance !== 'undefined' && performance.now ? performance.now() : Date.now());
 /** Gold ring around the maroon disc (mockups: /workspace/firstgo-transcript-mockup, after-portfolio-mock.png). */
 const RING = 3;
+/** v1.5.11-demo: glass mic (config/demo demoGlass). Full app: the solid maroon disc with the gold ring. */
+const GLASS_MIC = DEMO_GLASS.mic;
 
 /**
  * v1.4.2: the app's one voice mic, a 56 dp disc in the bottom-right thumb zone (it left the header; Zippy stays
@@ -107,9 +111,17 @@ export function VoiceMic({ placement, view, elapsed }: {
           else if (e.nativeEvent.actionName === 'activate' && getVoiceSettings().mode === 'handsfree') voiceSession.tap(now());
         }}
         testID="header-voice-mic"
-        style={[{ width: size, height: size, borderRadius: size / 2, alignItems: 'center', justifyContent: 'center', backgroundColor: live ? colors.primaryDark : colors.primary,
-          borderWidth: RING, borderColor: colors.cta }, elevation.raised as object, { cursor: 'pointer' } as object]}
+        style={[GLASS_MIC
+          ? { width: size, height: size, borderRadius: size / 2, alignItems: 'center', justifyContent: 'center' }
+          : [{ width: size, height: size, borderRadius: size / 2, alignItems: 'center', justifyContent: 'center', backgroundColor: live ? colors.primaryDark : colors.primary,
+            borderWidth: RING, borderColor: colors.cta }, elevation.raised as object], { cursor: 'pointer' } as object]}
       >
+        {/* v1.5.11-demo: the same glass as the Scan QR disc. Idle: maroon glass, white rim, no gold ring. Listening: deeper
+            glass + the gold ring and gold halo (the state cue stays unmistakable). Checking: the gold dot as before. */}
+        {GLASS_MIC && (
+          <GlassSurface width={size} height={size} radius={size / 2} strength={live ? 'text' : 'ui'} rimColor={live ? colors.cta : undefined} rimWidth={live ? RING : undefined}
+            sheen={live ? 'soft' : 'lens'} style={{ position: 'absolute', top: 0, left: 0 }} />
+        )}
         {live ? (
           <>
             <Icon name="microphone" size={22} color={colors.onPrimary} />

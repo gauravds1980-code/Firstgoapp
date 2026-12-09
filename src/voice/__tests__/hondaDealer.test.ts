@@ -32,6 +32,7 @@ import { alertsKeyFor } from '../../services/alerts';
 import { demoQrOffer, mockOffer } from '../../services/offers';
 import { emi, maxLoan } from '../../utils/finance';
 import { localCommand, matchCommand } from '../intentMatcher';
+import { dealerOemMark, OEM_LOGO_FILE } from '../../config/oemBrand';
 
 const ON = true;
 const OFF = false;
@@ -81,6 +82,8 @@ export function resolvedHondaDealer() {
     qrDelivery: (() => { const s = qrDeliveryState(delivery, '90039765432', true, '2026-12-09T10:30:00+05:30'); return { s, card: disbursalCard(s, '90039765432') }; })(),
     onlyReply: demoOnlyProductReply(honda),
     guard: ['car loan', 'new bike loan', 'commercial vehicle loan'].map((t) => demoProductReply(said(t), honda, ON)),
+    // v1.5.11-demo: the glass OEM badge resolved for 4444 (name + logo file) on every surface that shows it.
+    oemBadge: (() => { const m = dealerOemMark(p); return { mark: m, file: m?.logo ? OEM_LOGO_FILE[m.logo] : null }; })(),
   };
 }
 
@@ -219,6 +222,18 @@ test('honda: NO string anywhere in the resolved config / catalogue / mock data m
   // Flag off, the same login IS the Hero default dealer (proves the walk would catch it).
   const off = strings({ m: dealerMasterFor(MOBILE, OFF), s: statementInvoicesFor(MOBILE, mockDealerProfile(MOBILE).profile, undefined, OFF) });
   assert.ok(off.some(([, v]) => HERO_WORDS.test(v)));
+});
+
+test('honda (v1.5.11): the OEM badge is Honda only, with the real Honda logo file, never a Hero asset', () => {
+  const r = resolvedHondaDealer().oemBadge;
+  assert.equal(r.mark?.name, 'Honda');
+  assert.equal(r.mark?.logo, 'honda');
+  assert.equal(r.file, 'assets/oem/honda-emb-red.png');
+  assert.ok(existsSync(join(ROOT, r.file!)));
+  assert.deepEqual(strings(r).filter(([, v]) => HERO_WORDS.test(v) || /hero-logo/i.test(v)), []);
+  // The Honda logo is a byte copy of the brand-work source, not a redraw.
+  const src = '/workspace/dealer-research/video-samples/brands/_assets/honda-emb-red.png';
+  if (existsSync(src)) assert.equal(sha256(join(ROOT, r.file!)), sha256(src));
 });
 
 /* ---------------- The other three dealers: unchanged ---------------- */

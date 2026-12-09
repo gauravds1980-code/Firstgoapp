@@ -1,6 +1,8 @@
 import { FEATURES } from '../config/phases';
+import { OemBadge } from '../components/OemBadge';
+import { dealerOemMark } from '../config/oemBrand';
 import { DEMO_MODE } from '../config/phases';
-import { DEMO_HIDE_ALERTS, DEMO_HIDE_BRANDING, DEMO_HIDE_COMING_SOON, DEMO_HIDE_CONNECTED_ACCOUNTS, DEMO_HIDE_CREATIVES, DEMO_HIDE_DELIVERY, DEMO_HIDE_DEV_PHASE, DEMO_HIDE_HELP, DEMO_HIDE_SUPPORT } from '../config/demo';
+import { DEMO_HIDE_ALERTS, DEMO_HIDE_BRANDING, DEMO_HIDE_COMING_SOON, DEMO_HIDE_CONNECTED_ACCOUNTS, DEMO_HIDE_CREATIVES, DEMO_HIDE_DELIVERY, DEMO_HIDE_DEV_PHASE, DEMO_HIDE_HELP, DEMO_HIDE_SUPPORT, DEMO_GLASS } from '../config/demo';
 import React, { useState } from 'react';
 import { logout } from '../services/auth';
 import { Switch, View } from 'react-native';
@@ -63,7 +65,15 @@ export default function ProfileScreen() {
           {/* The type is in the "Dealer type" row below, so no duplicate badge here. */}
           <Text variant="label" color={colors.textSecondary}>DEALER PROFILE</Text>
           <ReadOnlyRow label="Dealer type" value={DEALER_TYPE_LABEL[profile.type]} />
+          {DEMO_GLASS.oemBadge && dealerOemMark(profile) ? (
+            // v1.5.11-demo: the OEM on the glass badge (logo or wordmark) in the value column.
+            <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: space.sm }}>
+              <Text variant="body" color={colors.textSecondary}>Manufacturer (OEM)</Text>
+              <OemBadge oem={profile.oem!} />
+            </View>
+          ) : (
           <ReadOnlyRow label="Manufacturer (OEM)" value={profile.type === 'multiBrand' ? 'All brands (multi-brand)' : profile.oem ?? '—'} />
+          )}
           <View style={{ gap: space.xs }}>
             <Text variant="caption" color={colors.textSecondary}>Products enabled</Text>
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.xs }} accessibilityLabel={`Products enabled: ${DEALER_PRODUCTS.filter((d) => profile.products.includes(d.key)).map((d) => d.label).join(', ')}`}>

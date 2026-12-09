@@ -35,6 +35,7 @@ import { FlowerIcon } from 'phosphor-react-native/src/icons/Flower';
 import { ConfettiIcon } from 'phosphor-react-native/src/icons/Confetti';
 import { radius } from '../theme/tokens';
 import { wellGlyph } from '../theme/contrast';
+import { GlassSurface } from './Glass';
 
 const GLYPHS = {
   payouts: HandCoinsIcon,
@@ -75,7 +76,17 @@ export function PhIcon({ name, size = 22, color, weight = 'fill' }: { name: Phos
 }
 
 /** 40dp coloured icon well with a fill glyph in the contrast-safe colour for that well. */
-export function IconWell({ name, bg, size = 40, glyph = 22, style }: { name: PhosphorName; bg: string; size?: number; glyph?: number; style?: StyleProp<ViewStyle> }) {
+export function IconWell({ name, bg, size = 40, glyph = 22, style, glass = false }: { name: PhosphorName; bg: string; size?: number; glyph?: number; style?: StyleProp<ViewStyle>;
+  /** v1.5.11-demo: the shared glass recipe on the chip (tinted translucent glass, white rim, soft sheen, soft shadow). Same box, same glyph colour rule. */
+  glass?: boolean }) {
+  if (glass) {
+    return (
+      <GlassSurface width={size} height={size} radius={radius.md} tint={bg} sheen="soft" shadow="card" rimWidth={1.25} style={[{ flexShrink: 0 }, style]}
+        contentStyle={{ alignItems: 'center', justifyContent: 'center' }}>
+        <PhIcon name={name} size={glyph} color={wellGlyph(bg)} />
+      </GlassSurface>
+    );
+  }
   return (
     <View style={[{ width: size, height: size, borderRadius: radius.md, backgroundColor: bg, alignItems: 'center', justifyContent: 'center', flexShrink: 0 }, style]}>
       <PhIcon name={name} size={glyph} color={wellGlyph(bg)} />

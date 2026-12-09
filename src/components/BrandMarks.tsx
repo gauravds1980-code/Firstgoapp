@@ -4,6 +4,8 @@ import Svg, { Circle, Path } from 'react-native-svg';
 import { APP_NAME } from '../config/brand';
 import { colors, fontFamily, fontScaleCap, space } from '../theme/tokens';
 import { BrandWordmark } from './BrandWordmark';
+import { GlassSheenOverlay, GlassSurface } from './Glass';
+import { DEMO_GLASS } from '../config/demo';
 import { Text } from './ui';
 
 /**
@@ -13,12 +15,30 @@ import { Text } from './ui';
  */
 export function IdfcMark({ size = 40, onDark = false }: { size?: number; onDark?: boolean }) {
   const glyph = Math.round(size * 0.62);
+  const r = Math.round(size * 0.22);
+  const mark = (
+    <Svg width={glyph} height={glyph} viewBox="14 14 55 55">
+      <Path fill="#FFFFFF" fillRule="evenodd" d="M17.966 17.963h47.07V65.04H17.964l.002-47.076ZM69 14.003 14 14v55h55V14.002Z" />
+      <Path fill="#FFFFFF" d="M23 32h37v-9H23zM23 60h9v-9h-9zM23 46h23v-9H23z" />
+    </Svg>
+  );
+  // v1.5.11-demo ("make idfc icon glossy"): the SAME mark (same paths, size, white) on the shared maroon glass tile
+  // (deeper `text` body so the white mark stays crisp, white rim, soft sheen, soft shadow) + a low-alpha glass highlight
+  // overlay (pointerEvents none) across it. No redraw, no recolour; the wordmark next to it is untouched.
+  if (DEMO_GLASS.logo) {
+    return (
+      <View accessible={false} style={{ width: size, height: size, flexShrink: 0 }}>
+        <GlassSurface width={size} height={size} radius={r} strength="text" sheen="none" glow shadow={onDark ? 'none' : 'card'} rimWidth={1.25}
+          rimColor={onDark ? 'rgba(255,255,255,0.85)' : 'rgba(255,255,255,0.80)'} contentStyle={{ alignItems: 'center', justifyContent: 'center' }}>
+          {mark}
+          <GlassSheenOverlay radius={r} />
+        </GlassSurface>
+      </View>
+    );
+  }
   return (
-    <View accessible={false} style={{ width: size, height: size, flexShrink: 0, borderRadius: Math.round(size * 0.22), backgroundColor: colors.primary, alignItems: 'center', justifyContent: 'center', borderWidth: onDark ? 1 : 0, borderColor: 'rgba(255,255,255,0.55)' }}>
-      <Svg width={glyph} height={glyph} viewBox="14 14 55 55">
-        <Path fill="#FFFFFF" fillRule="evenodd" d="M17.966 17.963h47.07V65.04H17.964l.002-47.076ZM69 14.003 14 14v55h55V14.002Z" />
-        <Path fill="#FFFFFF" d="M23 32h37v-9H23zM23 60h9v-9h-9zM23 46h23v-9H23z" />
-      </Svg>
+    <View accessible={false} style={{ width: size, height: size, flexShrink: 0, borderRadius: r, backgroundColor: colors.primary, alignItems: 'center', justifyContent: 'center', borderWidth: onDark ? 1 : 0, borderColor: 'rgba(255,255,255,0.55)' }}>
+      {mark}
     </View>
   );
 }

@@ -223,6 +223,28 @@ export function homeScanQrEntry(demo: boolean = DEMO_MODE): { fab: boolean; glas
   return { fab: shown, glass: demo && shown, inHero: false };
 }
 
+/* ---------------- v1.5.11: glass everywhere the dealer looks first ---------------- */
+
+/**
+ * Gaurav liked the v1.5.10 glass Scan QR disc: "Can we have the same glassy look for speech zippy and all the icons
+ * namely payout portfolio etc also make idfc icon glossy", "Oem name needs to come with logo and same should be glassy
+ * as well", "Dealer name also in better way with glassy look". ONE gate for every v1.5.11 glass surface (the recipe
+ * itself is theme/glass.ts + components/Glass.tsx). Demo: all on. Full app (flag off): all off, the old rendering.
+ * - mic: the bottom-right voice mic (idle glass; the gold ring + halo stay as the listening cue).
+ * - zippy: the docked header avatar + Zippy's speech bubbles in the assistant sheet.
+ * - tiles: the Home action-tile icon chips. logo: the IDFC FIRST mark tile (+ a sheen overlay, never a redraw).
+ * - oemBadge: OEM logo / wordmark on a glass pill wherever the dealer's OEM is named. namePlate: Home dealer plate.
+ * - taInfClear: keep the full-width TA / INF card clear of the Scan QR FAB region at first open (smallest gap).
+ * - searchCta: the Home hero's gold "Search by mobile" CTA as bright gold glass ("Search by mobile button also make it
+ *   glassy"). Same size / position / shape; flag off: the solid gold pill.
+ */
+export interface DemoGlass { mic: boolean; zippy: boolean; tiles: boolean; logo: boolean; oemBadge: boolean; namePlate: boolean; taInfClear: boolean; searchCta: boolean }
+export function demoGlass(demo: boolean = DEMO_MODE): DemoGlass {
+  const on = demo;
+  return { mic: on, zippy: on, tiles: on, logo: on, oemBadge: on, namePlate: on, taInfClear: on && homeScanQrEntry(demo).fab, searchCta: on };
+}
+export const DEMO_GLASS = demoGlass();
+
 /* ---------------- v1.5.7: Zippy answers only when asked ---------------- */
 
 /**

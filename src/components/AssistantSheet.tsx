@@ -1,8 +1,9 @@
 import { FEATURES } from '../config/phases';
-import { DEMO_HIDE_COMING_SOON, DEMO_HIDE_HELP, DEMO_HIDE_HOME_EXTRAS, DEMO_HIDE_SCAN_QR, isDemoHiddenRoute } from '../config/demo';
+import { DEMO_HIDE_COMING_SOON, DEMO_HIDE_HELP, DEMO_HIDE_HOME_EXTRAS, DEMO_HIDE_SCAN_QR, isDemoHiddenRoute, DEMO_GLASS } from '../config/demo';
 import React, { useEffect, useState } from 'react';
 import { APP_NAME, ASSISTANT_NAME } from '../config/brand';
 import { ZippyCharacter } from './assistant/ZippyCharacter';
+import { FrostSurface, GlassSurface } from './Glass';
 import { RIDE_EXTRA, ZippyRide } from './assistant/ZippyRide';
 import { TIPS } from './assistant/tips';
 import { Faq, SECTION_HELP } from './assistant/sectionHelp';
@@ -232,7 +233,20 @@ export function AssistantSheet({ visible, onClose, context, route, product, dock
               ))}
             </View>
           )}
-          {thread.map((m, i) => (
+          {thread.map((m, i) => DEMO_GLASS.zippy ? (
+            // v1.5.11-demo glass bubbles: Zippy speaks on frosted white glass (ink text, rim, top sheen, soft shadow);
+            // the dealer's own lines are on the shared maroon glass (deeper `text` body: white text ≥ 4.5:1).
+            m.from === 'user' ? (
+              <GlassSurface key={i} radius={radius.lg} strength="text" sheen="edge" shadow="card" innerRim={false}
+                style={{ alignSelf: 'flex-end', maxWidth: '86%', borderBottomRightRadius: 4 }} contentStyle={{ borderBottomRightRadius: 4, paddingHorizontal: space.md, paddingVertical: space.sm }}>
+                <Text variant="body" color={colors.onPrimary}>{m.text}</Text>
+              </GlassSurface>
+            ) : (
+              <FrostSurface key={i} radius={radius.lg} sheen style={{ alignSelf: 'flex-start', maxWidth: '86%', borderBottomLeftRadius: 4, paddingHorizontal: space.md, paddingVertical: space.sm }}>
+                <Text variant="body" color={colors.text}>{m.text}</Text>
+              </FrostSurface>
+            )
+          ) : (
             <View key={i} style={{ alignSelf: m.from === 'user' ? 'flex-end' : 'flex-start', maxWidth: '86%', backgroundColor: m.from === 'user' ? colors.primary : colors.bg,
               borderWidth: m.from === 'user' ? 0 : 1, borderColor: colors.border,
               paddingHorizontal: space.md, paddingVertical: space.sm, borderRadius: radius.lg, borderBottomRightRadius: m.from === 'user' ? 4 : radius.lg, borderBottomLeftRadius: m.from === 'bot' ? 4 : radius.lg }}>

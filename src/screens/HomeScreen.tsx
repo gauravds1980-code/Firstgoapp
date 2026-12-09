@@ -12,11 +12,13 @@ import { Button, ButtonLabel, Card, EmptyState, ErrorState, Icon, IconName, Pill
 import { reportFooterHeight, useSectionTracker, useZippyPending } from '../components/assistant/zippySection';
 import { scrollZippyAvoid, ZippyAvoid } from '../components/assistant/zippyAvoid';
 import { Condition, CONDITION_LABEL, PRODUCTS, ProductId } from '../config/products';
-import { dealerTagline, fetchDealerHome, initials, RecentApp } from '../services/dealer';
+import { DEALER_TYPE_LABEL, dealerTagline, fetchDealerHome, initials, RecentApp } from '../services/dealer';
+import { dealerOemMark, type OemMark } from '../config/oemBrand';
+import { OemBadge } from '../components/OemBadge';
 import { useApp } from '../state/AppState';
 import { creativeKindVisible, FEATURES, USED_VEHICLES_ENABLED } from '../config/phases';
 import { demoDealerFor } from '../config/demoDealers';
-import { DEMO_HIDE_ALERTS, DEMO_HIDE_CREATIVES, DEMO_HIDE_DELIVERY, DEMO_HIDE_HELP, DEMO_HIDE_HOME_EXTRAS, DEMO_HIDE_MONEY_IN_FLIGHT, DEMO_HIDE_QUICK_LIST, DEMO_HIDE_SCAN_QR, DEMO_HIDE_TAINF, DEMO_HIDE_UPGRADE_LEADS, homeScanQrEntry } from '../config/demo';
+import { DEMO_HIDE_ALERTS, DEMO_HIDE_CREATIVES, DEMO_HIDE_DELIVERY, DEMO_HIDE_HELP, DEMO_HIDE_HOME_EXTRAS, DEMO_HIDE_MONEY_IN_FLIGHT, DEMO_HIDE_QUICK_LIST, DEMO_HIDE_SCAN_QR, DEMO_HIDE_TAINF, DEMO_HIDE_UPGRADE_LEADS, DEMO_GLASS, homeScanQrEntry } from '../config/demo';
 import { colors, elevation, fontScaleCap, gutter, headerBtn, radius, space, touch } from '../theme/tokens';
 import { inr } from '../utils/finance';
 import { haptic } from '../utils/haptics';
@@ -25,6 +27,7 @@ import { alignedMicBottom } from '../voice/micDock';
 import { useVoiceMicAnchor } from '../voice/VoiceMic';
 import { ZIPPY_SAFE_GUTTER } from '../components/assistant/ZippyBubble';
 import { BrandLockup } from '../components/BrandMarks';
+import { FrostSurface, GlassSurface } from '../components/Glass';
 import { ZippyTipSlot } from '../components/assistant/ZippyTipSlot';
 import { SHOW_DEV_UI } from '../config/devFlags';
 import { copyUtr, ToastView, useToast } from '../components/Toast';
@@ -68,6 +71,9 @@ const LOAN_ROW_H = 64;
 const CREDIT_ROW_H = 76;
 /** Clear space kept between the bottom of the Payouts card and the top of the Scan QR FAB + label. */
 const PAY_CLEAR = space.md;
+/** v1.5.11-demo TA / INF spacer: the card's height (it fits above the FAB only if all of it does) and the small-gap cap. */
+const TAINF_CARD_MIN = 120;
+const TAINF_GAP_MAX = 24;
 /** 'this month' → 'This month'. */
 const cap = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
 /** Short hero chip labels, so they never ellipsize at 360dp. */
@@ -254,6 +260,17 @@ export default function HomeScreen() {
   const [creditRowH, setCreditRowH] = useState(CREDIT_ROW_H);
   const payBand = fabTop - PAY_CLEAR - space.md * 2; // card padding top + bottom
   const creditRows = viewH && payHeadH ? Math.max(0, Math.min(2, Math.floor((payBand - payHeadH) / (creditRowH + space.sm)))) : 2;
+  // v1.5.11-demo: where the full-width TA / INF card would start at first open (scroll 0), from the Actions section,
+  // grid and spacer offsets (the spacer's own y does not depend on its height, so no layout loop; the spacer cancels
+  // its own grid gap, so a 0 spacer leaves the card exactly where it always was). If the whole card fits above the FAB
+  // (fade top = fabTop), no spacer. Otherwise the SMALLEST gap that looks right: just enough to slide the card fully
+  // below the screen if that takes ≤ 24dp, else a 24dp gap, so at first open only the card's faded top edge peeks
+  // under the cream fade (its title stays below the screen) and a short scroll clears it (bottom padding unchanged).
+  const [gridAt, setGridAt] = useState({ section: 0, grid: 0, spacer: 0 });
+  const taInfNatural = gridAt.section + gridAt.grid + gridAt.spacer; // card top with no spacer
+  const taInfGap = DEMO_GLASS.taInfClear && viewH && gridAt.section && gridAt.spacer
+    ? (taInfNatural + TAINF_CARD_MIN <= fabTop - space.sm ? 0 : Math.max(0, Math.min(TAINF_GAP_MAX, viewH + space.xs - taInfNatural)))
+    : 0;
 
   const load = useCallback(async () => {
     setError(false);
@@ -289,11 +306,17 @@ export default function HomeScreen() {
         onScroll={(e) => { sec.onScroll(e); scrollZippyAvoid(); }} scrollEventThrottle={64}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={async () => { setRefreshing(true); await load(); setRefreshing(false); }} />}
       >
-        {/* Dealer: name on one line, role / OEM on the next (ellipsized, never an orphan "·"). */}
+        {/* Dealer: name on one line, role / OEM on the next (ellipsized, never an orphan "·").
+            v1.5.11-demo: a glass name plate (name, type · city, OEM logo badge on the right). Full app: the two text lines. */}
+        {DEMO_GLASS.namePlate ? (
+          <DealerNamePlate name={session?.name ?? 'Dealer'} oem={dealerOemMark(profile)}
+            line={profile ? (dealerOemMark(profile) ? `${DEALER_TYPE_LABEL[profile.type]} · ${profile.branch}` : `${dealerTagline(profile)} · ${profile.branch}`) : null} />
+        ) : (
         <View style={{ gap: 2 }}>
           <Text variant="h3" numberOfLines={1} maxFontSizeMultiplier={fontScaleCap.compact}>{session?.name ?? 'Dealer'}</Text>
           {profile && <Text variant="caption" color={colors.textSecondary} numberOfLines={1} maxFontSizeMultiplier={fontScaleCap.compact}>{dealerTagline(profile)} · {profile.branch}</Text>}
         </View>
+        )}
 
         {/* HERO — short: title, product / OEM pills on one row, the CTA */}
         {/* iOS clips shadows on overflow:'hidden' views, so on iOS the shadow lives on a wrapper (Android/web unchanged). */}
@@ -316,7 +339,14 @@ export default function HomeScreen() {
             demoDealer ? (
               // v1.5.7-demo: the dealer's ONE product is the hero title; one chip says whose vehicles (OEM or all brands).
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs, flexWrap: 'nowrap', overflow: 'hidden' }}>
+                {/* v1.5.11-demo: the OEM chip is the glass OEM badge (logo + "Honda only"); "All brands" (multi-brand) keeps the plain chip. */}
+                {DEMO_GLASS.oemBadge && dealerOemMark(profile) ? (
+                  <View accessible accessibilityLabel={`${demoDealer.loanTitle}s only, ${profile!.oem}`} style={{ flexShrink: 1, minWidth: 0 }}>
+                    <OemBadge oem={profile!.oem!} suffix=" only" onDark />
+                  </View>
+                ) : (
                 <HeroChip icon={p.icon} label={profile?.oem && profile.type !== 'multiBrand' ? `${profile.oem} only` : 'All brands'} a11y={`${demoDealer.loanTitle}s only, ${profile?.oem && profile.type !== 'multiBrand' ? profile.oem : 'all brands'}`} />
+                )}
               </View>
             ) :
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs, flexWrap: 'nowrap', overflow: 'hidden' }}>
@@ -326,11 +356,24 @@ export default function HomeScreen() {
             </View>
           )}
           <ZippyAvoid>
+          {/* v1.5.11-demo: the same CTA as bright GOLD glass ("Search by mobile button also make it glassy"): same 56dp pill,
+              position and label; translucent gold body, white rim, top sheen, soft shadow, ink label. Full app: solid gold. */}
+          {DEMO_GLASS.searchCta ? (
+          <PressableScale accessibilityRole="button" accessibilityLabel="Search by the customer's registered mobile number" onPress={() => nav.navigate('SearchMobile', { stage: 'enter' })}
+            style={{ borderRadius: radius.pill }}>
+            <GlassSurface radius={radius.pill} tint={colors.cta} shadow="card" rimWidth={1.25}
+              contentStyle={{ minHeight: touch.cta, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: space.xs, paddingHorizontal: space.lg, paddingVertical: space.xs }}>
+              <Icon name="cellphone-text" size={22} color={colors.text} style={{ flexShrink: 0 }} />
+              <ButtonLabel color={colors.text}>Search by mobile</ButtonLabel>
+            </GlassSurface>
+          </PressableScale>
+          ) : (
           <PressableScale accessibilityRole="button" accessibilityLabel="Search by the customer's registered mobile number" onPress={() => nav.navigate('SearchMobile', { stage: 'enter' })}
             style={[{ minHeight: touch.cta, borderRadius: radius.pill, backgroundColor: colors.cta, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: space.xs, paddingHorizontal: space.lg, paddingVertical: space.xs }, elevation.card as object]}>
             <Icon name="cellphone-text" size={22} color={colors.text} style={{ flexShrink: 0 }} />
             <ButtonLabel color={colors.text}>Search by mobile</ButtonLabel>
           </PressableScale>
+          )}
           </ZippyAvoid>
           {QR_IN_HERO ? (
             <ZippyAvoid>
@@ -456,10 +499,22 @@ export default function HomeScreen() {
         )}
 
         {/* Actions — 2x2 coloured tiles with count badges */}
-        <Section title="Actions" onLayout={sec.at('actions')}>
+        <Section title="Actions" onLayout={(e) => { sec.at('actions')(e); const y = Math.round(e.nativeEvent.layout.y); setGridAt((g) => (g.section === y ? g : { ...g, section: y })); }}>
+          <View onLayout={(e) => { const y = Math.round(e.nativeEvent.layout.y); setGridAt((g) => (g.grid === y ? g : { ...g, grid: y })); }}>
           <ZippyAvoid style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.sm }}>
-            {(data ? tiles : [null, null, null, null]).map((a, i) => <ActionTile key={a?.route ?? i} action={a} onPress={() => a && nav.navigate(a.route as never)} />)}
+            {(data ? tiles : [null, null, null, null]).map((a, i) => (
+              <React.Fragment key={a?.route ?? i}>
+                {/* v1.5.11-demo: a small spacer (≤ 24dp) before the full-width TA / INF card so, at first open, the Scan QR FAB +
+                    label never cut through its icon / title (only its faded top edge peeks under the fade). Full app: none. */}
+                {DEMO_GLASS.taInfClear && i === 4 && (
+                  <View pointerEvents="none" style={{ width: '100%', height: taInfGap, marginBottom: -space.sm }}
+                    onLayout={(e) => { const y = Math.round(e.nativeEvent.layout.y); setGridAt((g) => (g.spacer === y ? g : { ...g, spacer: y })); }} />
+                )}
+                <ActionTile action={a} onPress={() => a && nav.navigate(a.route as never)} />
+              </React.Fragment>
+            ))}
           </ZippyAvoid>
+          </View>
           {/* v1.3.0: Help & tutorials — a slim row under the tiles (the 2x2 grid stays intact on a 360dp phone). */}
           {!DEMO_HIDE_HELP && <HelpRow onPress={() => nav.navigate('Help')} />}
           {SHOW_DEV_UI && <Text variant="caption" color={colors.textSecondary}>Example data in Actions screens</Text>}
@@ -569,30 +624,22 @@ const IOS = Platform.OS === 'ios';
  * v1.5.10-demo glass Scan QR disc (expo-blur is not in this build, so the frost is faked): a translucent maroon glass
  * gradient (the cream page shows through a little), a thin white rim + faint inner rim, a soft white sheen over the top
  * half and the raised shadow on an unclipped wrapper (iOS). Same 72dp box as the full-app disc; static (no motion).
+ * v1.5.11: the recipe now lives in the shared GlassSurface (components/Glass.tsx); same layers and values as v1.5.10.
  */
 function GlassQrDisc() {
   return (
-    <View style={[{ width: 72, height: 72, borderRadius: 36, backgroundColor: 'rgba(255,255,255,0.12)' }, elevation.raised as object]}>
-      <LinearGradient colors={['rgba(200,72,88,0.74)', 'rgba(158,24,36,0.82)', 'rgba(110,10,15,0.90)']} locations={[0, 0.55, 1]} start={{ x: 0.25, y: 0 }} end={{ x: 0.75, y: 1 }}
-        style={{ flex: 1, borderRadius: 36, borderWidth: 1.5, borderColor: 'rgba(255,255,255,0.80)', overflow: 'hidden', alignItems: 'center', justifyContent: 'center' }}>
-        <LinearGradient pointerEvents="none" colors={['rgba(255,255,255,0.62)', 'rgba(255,255,255,0.16)', 'rgba(255,255,255,0.02)']} locations={[0, 0.7, 1]}
-          style={{ position: 'absolute', top: 2, left: 9, right: 9, height: 30, borderTopLeftRadius: 27, borderTopRightRadius: 27, borderBottomLeftRadius: 27, borderBottomRightRadius: 27 }} />
-        <LinearGradient pointerEvents="none" colors={['rgba(255,255,255,0)', 'rgba(255,255,255,0.18)']}
-          style={{ position: 'absolute', bottom: 0, left: 0, right: 0, height: 22 }} />
-        <View pointerEvents="none" style={{ position: 'absolute', top: 3, left: 3, right: 3, bottom: 3, borderRadius: 33, borderWidth: 1, borderColor: 'rgba(255,255,255,0.22)' }} />
-        <Icon name="qrcode-scan" size={32} color={colors.onPrimary} />
-      </LinearGradient>
-    </View>
+    <GlassSurface width={72} height={72} radius={36} contentStyle={{ alignItems: 'center', justifyContent: 'center' }}>
+      <Icon name="qrcode-scan" size={32} color={colors.onPrimary} />
+    </GlassSurface>
   );
 }
 
 /** Matching frosted label pill under the glass disc: translucent white glass, thin rim, maroon text. */
 function GlassQrLabel() {
   return (
-    <LinearGradient colors={['rgba(255,255,255,0.92)', 'rgba(255,246,240,0.80)']} start={{ x: 0.5, y: 0 }} end={{ x: 0.5, y: 1 }}
-      style={[{ borderRadius: radius.pill, paddingHorizontal: space.sm, paddingVertical: 2, borderWidth: 1, borderColor: 'rgba(110,10,15,0.22)' }, elevation.card as object]}>
+    <FrostSurface radius={radius.pill} style={{ paddingHorizontal: space.sm, paddingVertical: 2 }}>
       <Text variant="label" color={colors.primary}>Scan QR</Text>
-    </LinearGradient>
+    </FrostSurface>
   );
 }
 
@@ -640,7 +687,7 @@ function ActionTile({ action, onPress }: { action: Tile | null; onPress: () => v
     <PressableScale onPress={onPress} accessibilityRole="button" accessibilityLabel={a11y}
       style={[{ width: '48%', flexGrow: 1, minHeight: 136, backgroundColor: colors.surface, borderRadius: radius.lg, borderWidth: 1, borderColor: colors.border, padding: space.md, gap: space.xs }, elevation.card as object]}>
       <View style={{ flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', gap: space.xs }}>
-        <IconWell name={action.icon} bg={action.color} />
+        <IconWell name={action.icon} bg={action.color} glass={DEMO_GLASS.tiles} />
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs, flexShrink: 1 }}>
           {action.chip ? (
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, flexShrink: 1, paddingHorizontal: space.xs, paddingVertical: 2, borderRadius: radius.pill, backgroundColor: action.chip === 'Pending' ? colors.warningSoft : colors.primarySoft }}>
@@ -727,3 +774,36 @@ function HeroChip({ icon, label, a11y }: { icon: IconName; label: string; a11y?:
     </View>
   );
 }
+
+/**
+ * v1.5.11-demo: the dealer's glass NAME PLATE (Gaurav: "Dealer name also in better way with glassy look"). The shared
+ * maroon glass (the `text` strength, so white text keeps ≥ 4.5:1 on the cream page), a thin white rim, a sheen strip
+ * along the top rim only (never under the text) and a soft shadow. Dealer name bold white (wraps to a 2nd line for long
+ * names, then ellipsizes), type · city as a smaller, lighter secondary line, and the OEM logo badge as the trailing
+ * element. A multi-brand dealer (no OEM named) gets no badge. Compact: ~14dp taller than the two text lines it replaces.
+ */
+function DealerNamePlate({ name, line, oem }: { name: string; line: string | null; oem: OemMark | null }) {
+  // A long name ("Deccan Commercial Vehicles") keeps the full plate width on one line; the badge then trails the
+  // secondary line instead, so the plate stays one row taller at most (no 2-line wrap).
+  const stacked = !!oem && name.length > PLATE_SIDE_MAX;
+  const badge = oem ? <OemBadge oem={oem.name} size="sm" onDark style={{ flexShrink: 0, alignSelf: 'center', maxWidth: 132 }} /> : null;
+  return (
+    <View accessible accessibilityRole="header" accessibilityLabel={[name, line, oem ? `${oem.name} dealer` : null].filter(Boolean).join(', ')}>
+      <GlassSurface radius={radius.lg} strength="text" sheen="edge" shadow="card"
+        contentStyle={{ flexDirection: 'row', alignItems: 'center', gap: space.sm, paddingLeft: space.md, paddingRight: space.sm, paddingVertical: 7 }}>
+        <View style={{ flex: 1, minWidth: 0 }}>
+          <Text variant="h3" color={colors.onPrimary} numberOfLines={stacked ? 1 : 2} maxFontSizeMultiplier={fontScaleCap.compact} style={{ fontFamily: 'Inter_700Bold' }}>{name}</Text>
+          {stacked ? (
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs }}>
+              <Text variant="caption" color="rgba(255,255,255,0.86)" numberOfLines={1} maxFontSizeMultiplier={fontScaleCap.compact} style={{ flex: 1, minWidth: 0 }}>{line}</Text>
+              {badge}
+            </View>
+          ) : line ? <Text variant="caption" color="rgba(255,255,255,0.86)" numberOfLines={1} maxFontSizeMultiplier={fontScaleCap.compact}>{line}</Text> : null}
+        </View>
+        {stacked ? null : badge}
+      </GlassSurface>
+    </View>
+  );
+}
+/** Names longer than this put the OEM badge on the secondary line (the name then has the plate's full width). */
+const PLATE_SIDE_MAX = 18;

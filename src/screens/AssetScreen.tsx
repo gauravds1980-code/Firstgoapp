@@ -1,4 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { OemBadge } from '../components/OemBadge';
+import { dealerOemMark } from '../config/oemBrand';
+import { DEMO_GLASS } from '../config/demo';
 import { NativeScrollEvent, NativeSyntheticEvent, ScrollView, View } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useFocusEffect, useIsFocused, useNavigation } from '@react-navigation/native';
@@ -184,7 +187,10 @@ export default function AssetScreen() {
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.xs }}>
           {used && <Pill label={`${CONDITION_LABEL[journey.condition]} vehicle`} tone="warning" />}
           {/* Short brand name ("Hero models"), so the chip never truncates. */}
+          {/* v1.5.11-demo: the dealer's OEM on the glass badge (logo + "Honda models"). Multi-brand keeps "All brands". */}
+          {DEMO_GLASS.oemBadge && dealerOemMark(profile) ? <OemBadge oem={profile!.oem!} suffix=" models" /> : (
           <Pill label={profile && profile.type !== 'multiBrand' && profile.oem ? `${profile.oem.split(' ')[0]} models` : 'All brands'} tone="neutral" />
+          )}
         </View>
       </View>
 
