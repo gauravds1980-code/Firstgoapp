@@ -17,7 +17,7 @@ import { join } from 'node:path';
 import { demoCameraFallback, demoDeliveryEntry, demoScanQrSimulate } from '../../config/demo';
 import { DEMO_MODE } from '../../config/phases';
 import { DEMO_DEALERS, demoSession } from '../../config/demoDealers';
-import { DISBURSAL_DOCS, DOC_UPLOAD, docAction } from '../../config/disbursalDocs';
+import { DISBURSAL_DOCS, DOC_PHOTO_ROUTE, DOC_TAKE, DOC_UPLOAD, docAction } from '../../config/disbursalDocs';
 import { seedDemoDeliveryState } from '../../services/deliveryCreatives';
 import {
   DELIVERY_VIDEO_ROUTES, deliveryEntryRoute, deliveryExit, isLoanJourneyRoute, LOAN_JOURNEY_ROUTES, resolveDeliveryEntry,
@@ -100,17 +100,24 @@ test('Disbursal: no video entry (no "Make delivery video", no video card, no dem
 
 /* ---------------- Task 2b: Docs ---------------- */
 
-test('Docs: "Asset delivery photo" is a plain upload like Invoice / Insurance (no live camera)', () => {
+test('Docs: "Asset delivery photo" opens the loan document camera (v1.5.14), never the video camera; the rest upload', () => {
   assert.deepEqual(DISBURSAL_DOCS.map((d) => d.key), ['invoice', 'insurance', 'deliveryPhoto']);
   const dp = DISBURSAL_DOCS.find((d) => d.key === 'deliveryPhoto')!;
   assert.equal(dp.title, 'Asset delivery photo');
-  assert.doesNotMatch(dp.sub, /live/i);
-  assert.doesNotMatch(dp.icon, /camera/);
-  for (const d of DISBURSAL_DOCS) assert.equal(docAction(d.key), 'upload', d.key);
+  // v1.5.14: "Live photo: customer with the vehicle", camera icon, "Take photo" (v1.5.13: plain upload, no camera).
+  assert.equal(dp.sub, 'Live photo: customer with the vehicle');
+  assert.equal(dp.icon, 'camera-outline');
+  assert.equal(docAction('deliveryPhoto'), 'camera');
+  assert.equal(docAction('invoice'), 'upload');
+  assert.equal(docAction('insurance'), 'upload');
+  assert.equal(DOC_PHOTO_ROUTE, 'DocPhoto');
+  assert.deepEqual(DOC_TAKE, { icon: 'camera', label: 'Take photo', a11y: 'Tap to take the live photo' });
   assert.deepEqual(DOC_UPLOAD, { icon: 'tray-arrow-up', label: 'Upload', a11y: 'Tap to upload' });
   const s = code('screens/DocsScreen.tsx');
-  for (const bad of ['DeliveryPhoto', 'LIVE_PHOTO', "'Take'", 'Tap to take the live photo', "'camera'", 'DEMO_HIDE_DELIVERY']) assert.ok(!s.includes(bad), bad);
-  // The voice TAKE_DELIVERY_PHOTO (filter delivery_photo) lands on the same mock upload.
+  // Never the video flow's camera / creative / player, and no hidden-delivery switch.
+  for (const bad of ['DeliveryPhoto', 'DeliveryCreative', 'VideoPlayer', 'LIVE_PHOTO', 'DEMO_HIDE_DELIVERY']) assert.ok(!s.includes(bad), bad);
+  assert.match(s, /if \(docAction\(k\) === 'camera'\) \{ nav\.navigate\(DOC_PHOTO_ROUTE\); return; \}/);
+  // The voice TAKE_DELIVERY_PHOTO (filter delivery_photo) goes through the same upload(), i.e. the document camera.
   assert.match(s, /if \(!journey\.docs\.deliveryPhoto\) void upload\('deliveryPhoto'\);/);
   assert.match(s, /disbursal\.uploadDisbursalDoc\(k\)/);
   // The row and the "don't release" banner stay.
@@ -138,7 +145,13 @@ test('voice: no delivery phrase said on a loan step opens the video flow; the sh
     for (const t of phrases) {
       const q = parseDeliveryQuery(t, true);
       if (!q) continue;
-      assert.equal(deliveryTarget(q, screen, true, true), null, `${t} on ${screen}`);
+      // v1.5.14: on Docs / DocPhoto the shot phrases open / drive the loan's own document camera; every other loan step:
+      // null (v1.5.13: null everywhere). Never a delivery video route.
+      const r = deliveryTarget(q, screen, true, true);
+      if (r) {
+        assert.ok(['Docs', 'DocPhoto'].includes(screen) && ['Docs', 'DocPhoto'].includes(r.route), `${t} on ${screen} → ${r.route}`);
+        assert.ok(!DELIVERY_VIDEO_ROUTES.includes(r.route), `${t} on ${screen}`);
+      }
     }
   }
   assert.deepEqual(deliveryTarget(parseDeliveryQuery('photo lo')!, 'DeliveryPhoto'), { route: 'DeliveryPhoto', filter: 'dv_shoot' });

@@ -13,6 +13,7 @@ import { reportValidationError } from '../tutorial/tutorialStore';
 import { maskMobile } from '../utils/finance';
 import { otpFromDraft } from '../voice/otpParse';
 import { useVoiceDraft, voiceDraft } from '../voice/voiceDraft';
+import { DEMO_MASK_LOGIN_OTP } from '../config/demo';
 import { useUndoSource } from '../voice/voiceUndo';
 
 const mmss = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
@@ -109,7 +110,7 @@ function DealerOtpForm() {
       </View>
       <View style={{ gap: space.xs }}>
         <Text variant="label">6-digit OTP</Text>
-        <OtpInput label="Dealer login OTP" value={otp} disabled={locked || loading} error={!!err}
+        <OtpInput label="Dealer login OTP" mask={DEMO_MASK_LOGIN_OTP} value={otp} disabled={locked || loading} error={!!err}
           onChange={(v) => { setOtp(v); setErr(null); if (v.length === 6) verify(v); }} />
         {err ? <Text variant="caption" color={colors.danger} accessibilityLiveRegion="assertive">{err}</Text>
           : <Text variant="caption" color={colors.textSecondary}>Auto-fills from SMS. You can also paste the code.</Text>}

@@ -13,6 +13,8 @@ const NAVIGABLE = new Set<keyof RootStackParamList>([
   'Payouts', 'Portfolio', 'Cases', 'RcPendency', 'TaInf', 'Help',
   // v1.5.0 Feature 12 (deliveryVoice.ts): every param is optional.
   'DeliveryPhoto', 'DeliveryCreative', 'MyCreatives', 'VideoPlayer',
+  // v1.5.14: the Docs step's document camera ("photo lo" / "photo theek hai" while it is open).
+  'DocPhoto',
 ]);
 type NavigableRoute = Exclude<keyof RootStackParamList, 'DealerLogin' | 'DealerOtp' | 'QuickList' | 'Disbursal' | 'ComingSoon' | 'FestiveCustomise' | 'FestivePlayer'>;
 

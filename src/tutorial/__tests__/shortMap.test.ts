@@ -32,7 +32,7 @@ const ROUTES: Record<keyof RootStackParamList, true> = {
   Help: true, ShortsFeed: true, MoneyInFlight: true, Alerts: true, AlertSettings: true,
   OfferVideo: true, MyCreatives: true, VideoPlayer: true, DealerBranding: true,
   UpgradeLeads: true,
-  DeliveryPhoto: true, DeliveryCreative: true,
+  DeliveryPhoto: true, DeliveryCreative: true, DocPhoto: true,
   FestiveVideos: true, FestiveCustomise: true, FestivePlayer: true,
 };
 

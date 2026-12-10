@@ -40,6 +40,7 @@ import MyCreativesScreen from '../screens/MyCreativesScreen';
 import VideoPlayerScreen from '../screens/VideoPlayerScreen';
 import DealerBrandingScreen from '../screens/DealerBrandingScreen';
 import DeliveryPhotoScreen from '../screens/DeliveryPhotoScreen';
+import DocPhotoScreen from '../screens/DocPhotoScreen';
 import DeliveryCreativeScreen from '../screens/DeliveryCreativeScreen';
 import { setDeliveryVoiceSource } from '../voice/deliveryVoice';
 import { inboxEvents, seedAlertsFor } from '../services/alerts';
@@ -240,6 +241,8 @@ export default function RootNavigator() {
             {shown('MyCreatives') && <Stack.Screen name="MyCreatives" component={MyCreativesScreen} />}
             {shown('VideoPlayer') && <Stack.Screen name="VideoPlayer" component={VideoPlayerScreen} options={{ animation: 'fade', contentStyle: { backgroundColor: colors.text } }} />}
             {shown('DealerBranding') && <Stack.Screen name="DealerBranding" component={DealerBrandingScreen} />}
+            {/* v1.5.14: the Docs step's live "Asset delivery photo" (a loan step, photo only; never the video flow). */}
+            <Stack.Screen name="DocPhoto" component={DocPhotoScreen} options={{ animation: 'slide_from_bottom', gestureEnabled: false, contentStyle: { backgroundColor: colors.text } }} />
             {shown('DeliveryPhoto') && <Stack.Screen name="DeliveryPhoto" component={DeliveryPhotoScreen} options={{ animation: 'slide_from_bottom', gestureEnabled: false, contentStyle: { backgroundColor: colors.text } }} />}
             {shown('DeliveryCreative') && <Stack.Screen name="DeliveryCreative" component={DeliveryCreativeScreen} />}
             {shown('FestiveVideos') && <Stack.Screen name="FestiveVideos" component={FEATURES.festive ? FestiveVideosScreen : FeatureOff} />}

@@ -99,6 +99,8 @@ export function deliveryEntryRoute(e: DeliveryEntry, now: number): { route: 'Del
  */
 export const LOAN_JOURNEY_ROUTES: readonly string[] = [
   'ScanQr', 'SearchMobile', 'Offer', 'OfferReveal', 'Asset', 'FaceKyc', 'Mandate', 'Esign', 'Docs', 'Disbursal',
+  // v1.5.14: the Docs step's own live "Asset delivery photo" camera (photo only, back to Docs).
+  'DocPhoto',
 ];
 /** The delivery video flow's own screens. */
 export const DELIVERY_VIDEO_ROUTES: readonly string[] = ['DeliveryPhoto', 'DeliveryCreative', 'VideoPlayer'];

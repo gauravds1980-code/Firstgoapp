@@ -148,6 +148,8 @@ export function demoBlockedFeature(cmd: VoiceCmd, screen?: string, demo: boolean
   if (!demo || !cmd) return null;
   // "delivery photo lo" on Docs is the journey's own document (rewritten by demoRewriteCommand, never blocked).
   if (cmd.intent === 'DELIVERY_CREATIVE' && isDocsDeliveryPhoto(cmd, screen)) return null;
+  // v1.5.14: "photo lo" on Docs / on the open document camera (DocPhoto) is the loan document, never the video feature.
+  if (cmd.intent === 'DELIVERY_CREATIVE' && isDocPhotoCommand(cmd)) return null;
   const byIntent = cmd.intent ? DEMO_INTENT_FEATURE[cmd.intent] : undefined;
   // RAISE_QUERY on Payouts is that screen's payout query (useVoiceCommand maps it before navigating): kept.
   if (cmd.intent && (KEPT_ON_SCREEN[cmd.intent] ?? []).includes(screen ?? '')) return null;
@@ -159,6 +161,8 @@ export function demoBlockedFeature(cmd: VoiceCmd, screen?: string, demo: boolean
 export const demoBlocksCommand = (cmd: VoiceCmd, screen?: string, demo: boolean = DEMO_MODE): boolean => demoBlockedFeature(cmd, screen, demo) !== null;
 
 const isDocsDeliveryPhoto = (cmd: VoiceCmd, screen?: string) => screen === 'Docs' && cmd.action?.type === 'navigate' && cmd.action.filter === 'dv_shoot';
+/** v1.5.14: the loan document photo by voice: Docs (filter delivery_photo) or the open DocPhoto camera. */
+const isDocPhotoCommand = (cmd: VoiceCmd) => cmd.action?.type === 'navigate' && ((cmd.action.route === 'Docs' && cmd.action.filter === 'delivery_photo') || cmd.action.route === 'DocPhoto');
 
 /**
  * While the delivery flow is hidden the Docs step's delivery photo is a plain document upload (no camera route): "photo
@@ -347,3 +351,27 @@ export const DEMO_DELIVERY_ENTRY = demoDeliveryEntry();
  */
 export const demoInstagramIcon = (demo: boolean = DEMO_MODE): boolean => demo;
 export const DEMO_INSTAGRAM_ICON = demoInstagramIcon();
+
+/* ---------------- v1.5.14: the Docs "Asset delivery photo" is a live camera photo again (photo only) ---------------- */
+
+/**
+ * v1.5.14 (Gaurav, 10 Dec: "restore the live camera capture ... photo only"). The Docs row "Asset delivery photo" opens
+ * the loan's own document camera (DocPhoto: LivePhotoCapture in `doc` mode), never the delivery video flow. The camera
+ * itself is in every build; this gate is only the demo's stand-in:
+ * - simulate: a clearly visible "Simulate photo" Button on the document camera (live view AND the camera-off / denied
+ *   card), like Scan QR's "Simulate successful scan": the stand-in frame goes straight to the Retake / Use photo review,
+ *   so the step never dead-ends on a web export, an emulator or a phone that said no to the camera.
+ * Full app (flag off): false, the real camera only (no simulate button), as before v1.5.13 minus the video.
+ */
+export function demoDocPhotoSimulate(demo: boolean = DEMO_MODE): { simulate: boolean; label: string } {
+  return { simulate: demo, label: 'Simulate photo' };
+}
+export const DEMO_DOC_PHOTO = demoDocPhotoSimulate();
+
+/**
+ * v1.5.14-demo audit (A1: "OTP shown masked as dots"): the dealer login OTP boxes draw each typed digit as a dot
+ * (presenters share the screen; the demo OTP is never shown on it). The hidden input / SMS autofill / paste and the
+ * auto-verify at the 6th digit are unchanged. Full app (flag off): the digits, as before.
+ */
+export const demoMaskLoginOtp = (demo: boolean = DEMO_MODE): boolean => demo;
+export const DEMO_MASK_LOGIN_OTP = demoMaskLoginOtp();

@@ -16,14 +16,14 @@ import { charges } from '../utils/finance';
 import { haptic } from '../utils/haptics';
 import { reportValidationError } from '../tutorial/tutorialStore';
 import { useVoiceDraft, voiceDraft } from '../voice/voiceDraft';
-import { DISBURSAL_DOCS, DOC_UPLOAD } from '../config/disbursalDocs';
+import { DISBURSAL_DOCS, DOC_PHOTO_ROUTE, docAction, docControl } from '../config/disbursalDocs';
 
-// v1.5.13: the asset delivery photo is a plain document upload like the other two (demo and full app); it never opens
-// the live delivery camera / video flow (config/disbursalDocs.ts).
+// v1.5.14: Invoice / Insurance are mock uploads; the asset delivery photo opens the loan's own live document camera
+// (DocPhoto, photo only), never the delivery video flow (config/disbursalDocs.ts).
 const DOCS = DISBURSAL_DOCS;
 
-/** Fixed width of the trailing Upload / Retry / Uploading control (fits "Uploading" with its icon). */
-const DOC_ACTION_W = 96;
+/** Fixed width of the trailing Upload / Retry / Uploading / Take photo control (fits "Take photo" with its icon). */
+const DOC_ACTION_W = 112;
 
 export default function DocsScreen() {
   const nav = useNavigation();
@@ -36,10 +36,11 @@ export default function DocsScreen() {
   useZippyMood(busy || disbursing ? 'thinking' : null); // otherwise the route default ('happy' — loan approved)
   const sec = useSectionTracker<DisbursalDocType>('invoice');
   useZippyPending(DOCS.filter((d) => !journey.docs[d.key]).map((d) => ({
-    id: d.key, label: `${d.title} not uploaded`, detail: failed[d.key] ?? d.sub, actionLabel: `Upload ${d.title.toLowerCase()}`, onAction: () => { if (!busy) upload(d.key); },
+    id: d.key, label: `${d.title} not uploaded`, detail: failed[d.key] ?? d.sub, actionLabel: docAction(d.key) === 'camera' ? 'Take the delivery photo' : `Upload ${d.title.toLowerCase()}`, onAction: () => { if (!busy) upload(d.key); },
   })));
 
-  // The server's TAKE_DELIVERY_PHOTO lands here with filter 'delivery_photo': the plain upload (v1.5.13: never the camera).
+  // The server's TAKE_DELIVERY_PHOTO (and the phone's own "photo lo" / "take delivery photo" on Docs) lands here with
+  // filter 'delivery_photo': v1.5.14 opens the document camera (DocPhoto), never the delivery video flow.
   const draft = useVoiceDraft();
   const focused = useIsFocused();
   useEffect(() => {
@@ -50,6 +51,7 @@ export default function DocsScreen() {
 
   const upload = async (k: DisbursalDocType) => {
     if (busy) return; // one upload at a time (double-tap safe)
+    if (docAction(k) === 'camera') { nav.navigate(DOC_PHOTO_ROUTE); return; } // v1.5.14: live document photo
     setBusy(k); setFailed((f) => ({ ...f, [k]: undefined }));
     const r = await disbursal.uploadDisbursalDoc(k);
     setBusy(null);
@@ -90,10 +92,11 @@ export default function DocsScreen() {
         {DOCS.map((d) => {
           const done = journey.docs[d.key];
           const fail = failed[d.key];
+          const ctl = docControl(d.key);
           return (
             <View key={d.key} onLayout={sec.at(d.key, 'docs')} style={{ gap: space.xxs }}>
-            <PressableScale glass="frost" glassKeepBorder onPress={() => !done && upload(d.key)} disabled={busy !== null && busy !== d.key}
-              accessibilityRole="button" accessibilityLabel={`${d.title}. ${done ? 'Uploaded' : DOC_UPLOAD.a11y}`}
+            <PressableScale glass="frost" glassKeepBorder onPress={() => (!done || docAction(d.key) === 'camera') && upload(d.key)} disabled={busy !== null && busy !== d.key}
+              accessibilityRole="button" accessibilityLabel={`${d.title}. ${done ? (docAction(d.key) === 'camera' ? 'Photo taken. Tap to retake' : 'Uploaded') : ctl.a11y}`}
               style={{ minHeight: 72, flexDirection: 'row', alignItems: 'center', gap: space.sm, padding: space.sm, borderRadius: radius.lg, backgroundColor: colors.surface, borderWidth: 1.5, borderColor: done ? colors.successBright : fail ? colors.danger : colors.border }}>
               <GlassBox kind={softKind(done ? colors.successSoft : colors.primaryTint)} style={{ width: 48, height: 48, borderRadius: radius.md, backgroundColor: done ? colors.successSoft : colors.primaryTint, alignItems: 'center', justifyContent: 'center' }}>
                 <Icon name={d.icon as IconName} size={24} color={done ? colors.success : colors.primary} />
@@ -109,10 +112,15 @@ export default function DocsScreen() {
               </View>
               {/* The Upload / Retry column is an avoid-rect: floating Zippy never rests on it. */}
               <ZippyAvoid style={{ width: DOC_ACTION_W, flexShrink: 0, alignItems: 'flex-end', justifyContent: 'center' }}>
-                {done ? <Icon name="check-circle" size={26} color={colors.successBright} />
+                {done && docAction(d.key) === 'camera' ? (
+                  <View style={{ alignItems: 'flex-end', gap: 2 }}>
+                    <Icon name="check-circle" size={26} color={colors.successBright} />
+                    <Text variant="caption" color={colors.primary} numberOfLines={1} maxFontSizeMultiplier={fontScaleCap.control}>Retake</Text>
+                  </View>
+                ) : done ? <Icon name="check-circle" size={26} color={colors.successBright} />
                   : <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
-                      <Icon name={busy === d.key ? 'loading' : DOC_UPLOAD.icon} size={22} color={colors.primary} />
-                      <Text variant="label" color={colors.primary} numberOfLines={1} maxFontSizeMultiplier={fontScaleCap.control} style={{ flexShrink: 1 }}>{busy === d.key ? 'Uploading' : fail ? 'Retry' : DOC_UPLOAD.label}</Text>
+                      <Icon name={busy === d.key ? 'loading' : ctl.icon as IconName} size={22} color={colors.primary} />
+                      <Text variant="label" color={colors.primary} numberOfLines={1} maxFontSizeMultiplier={fontScaleCap.control} style={{ flexShrink: 1 }}>{busy === d.key ? 'Uploading' : fail ? 'Retry' : ctl.label}</Text>
                     </View>}
               </ZippyAvoid>
             </PressableScale>

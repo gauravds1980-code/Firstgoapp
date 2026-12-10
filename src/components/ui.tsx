@@ -355,7 +355,7 @@ export function Segmented<T extends string>({ options, value, onChange, inverse 
 }
 
 /** 6-box OTP: autofocus, SMS autofill (oneTimeCode / sms-otp) and paste — pasted text is stripped to digits, so 'OTP is 123456' works. */
-export function OtpInput({ value, onChange, length = 6, error, disabled, label = 'Enter OTP' }: { value: string; onChange: (v: string) => void; length?: number; error?: boolean; disabled?: boolean; label?: string }) {
+export function OtpInput({ value, onChange, length = 6, error, disabled, label = 'Enter OTP', mask }: { value: string; onChange: (v: string) => void; length?: number; error?: boolean; disabled?: boolean; label?: string; /** v1.5.14-demo: each typed digit drawn as a dot (dealer login OTP). */ mask?: boolean }) {
   const ref = useRef<React.ComponentRef<typeof TextInput>>(null);
   const reveal = useRevealOnFocus();
   return (
@@ -367,7 +367,7 @@ export function OtpInput({ value, onChange, length = 6, error, disabled, label =
         return (
           <View key={i} style={[s.otpBox, GLASS_CONTROLS ? { backgroundColor: glassBase('frost'), borderColor: FROST_EDGE } : null, active && !disabled && { borderColor: colors.primary, borderWidth: 2 }, error && { borderColor: colors.danger, backgroundColor: colors.dangerSoft }, disabled && { backgroundColor: colors.surfaceMuted }]}>
             {GLASS_CONTROLS ? <GlassFill kind={error ? `soft:${colors.dangerSoft}` : disabled ? `soft:${colors.surfaceMuted}` : 'frost'} radius={radius.md} inset={active && !disabled ? 2 : 1.5} /> : null}
-            <Text variant="h2" maxFontSizeMultiplier={fontScaleCap.control} style={s.otpDigit}>{value[i] ?? ''}</Text>
+            <Text variant="h2" maxFontSizeMultiplier={fontScaleCap.control} style={s.otpDigit}>{value[i] ? (mask ? '•' : value[i]) : ''}</Text>
           </View>
         );
       })}

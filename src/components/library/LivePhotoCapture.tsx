@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Image, Linking, Platform, View } from 'react-native';
-import { useIsFocused } from '@react-navigation/native';
+import { useIsFocused, useRoute } from '@react-navigation/native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { CameraView, useCameraPermissions } from 'expo-camera';
 import { Button, GlassBox, Icon, IconName, Pill, PillTone, PressableScale, Text } from '../ui';
@@ -10,6 +10,7 @@ import { creativeChrome, darkSurface } from '../../theme/library';
 import { colors, radius, space, touch } from '../../theme/tokens';
 import { DEMO_DELIVERY_ENTRY, DEMO_GLASS, demoCameraFallback } from '../../config/demo';
 import { FrostSurface, GlassSurface } from '../Glass';
+import { reportFooterHeight } from '../assistant/zippySection';
 
 export interface CapturedPhoto { uri?: string; width: number; height: number; capturedAtMs: number }
 export type CaptureVoice = { kind: 'shoot' | 'retake' | 'use'; at: number } | null;
@@ -24,12 +25,21 @@ const PLACEHOLDER = { width: 4000, height: 3000 };
  * After the shot: Retake (secondary) / Use photo (gold); pressing Use photo is the dealer's confirmation that everyone
  * in it is the customer or agreed. The creative copy is taken without EXIF (no location); the stamp is loan-file only.
  */
-export function LivePhotoCapture({ consent, stampPlace, icon, onUse, onClose, voice, onPhase }: {
+export function LivePhotoCapture({ consent, stampPlace, icon, onUse, onClose, voice, onPhase, mode = 'delivery', simulate }: {
   consent: { label: string; tone: PillTone }; stampPlace: string; icon: IconName;
   onUse: (p: CapturedPhoto) => void; onClose: () => void; voice?: CaptureVoice; onPhase?: (p: 'live' | 'review') => void;
+  /**
+   * v1.5.14: `doc` = the loan's own Docs "Asset delivery photo" (DocPhoto): photo only, the copy says nothing about
+   * consent / video / banner, and the video flow's "Use demo photo" pill is not drawn. `delivery` = the video camera.
+   */
+  mode?: 'delivery' | 'doc';
+  /** v1.5.14 demo (demoDocPhotoSimulate): a full-width "Simulate photo" Button, live view and camera-off card → the review. */
+  simulate?: { label: string } | null;
 }) {
+  const doc = mode === 'doc';
   const insets = useSafeAreaInsets();
   const focused = useIsFocused();
+  const routeName = useRoute().name;
   useVoiceMicHidden(false);
   const [perm, requestPerm] = useCameraPermissions();
   const [camErr, setCamErr] = useState<string | null>(null);
@@ -66,6 +76,8 @@ export function LivePhotoCapture({ consent, stampPlace, icon, onUse, onClose, vo
     } finally { setBusy(false); }
   };
   const retake = () => setShot(null);
+  // v1.5.14 demo: the stand-in frame straight to the Retake / Use photo review (works with no camera / camera denied).
+  const simulateShot = () => { if (busy) return; setNoCam(true); setShot({ ...PLACEHOLDER, capturedAtMs: Date.now() }); };
   const use = () => { if (shot) onUse(shot); };
   useEffect(() => { onPhase?.(shot ? 'review' : 'live'); }, [shot]); // eslint-disable-line react-hooks/exhaustive-deps
   const lastVoice = useRef(0);
@@ -115,7 +127,10 @@ export function LivePhotoCapture({ consent, stampPlace, icon, onUse, onClose, vo
             </Text>
             {denied && <Button label="Open settings" icon="cog-outline" onPress={() => { Linking.openSettings().catch(() => {}); }} style={{ alignSelf: 'stretch' }} />}
             <Button label={denied ? 'Try again' : 'Allow camera'} variant={denied ? 'secondary' : 'primary'} icon="camera" onPress={() => { void requestPerm(); }} style={{ alignSelf: 'stretch' }} />
-            {demoCameraFallback() ? (
+            {simulate ? (
+              <Button label={simulate.label} icon="image-outline" variant="secondary" onPress={simulateShot} style={{ alignSelf: 'stretch' }}
+                accessibilityHint="Uses a stand-in photo for the demo" />
+            ) : demoCameraFallback() && !doc ? (
               DEMO_GLASS.controls ? <DemoPhotoPill onPress={() => setNoCam(true)} light /> : (
               <PressableScale onPress={() => setNoCam(true)} accessibilityRole="button" accessibilityLabel="Use demo photo"
                 style={{ minHeight: touch.min, justifyContent: 'center', paddingHorizontal: space.md }}>
@@ -132,7 +147,8 @@ export function LivePhotoCapture({ consent, stampPlace, icon, onUse, onClose, vo
           <View style={{ alignItems: 'center', paddingHorizontal: space.lg, paddingTop: space.sm, gap: 2 }}>
             <Text variant="h3" color={darkSurface.fg} style={{ textAlign: 'center' }}>{shot ? 'Check the photo' : 'Customer with the vehicle'}</Text>
             <Text variant="caption" color={darkSurface.fg} style={{ textAlign: 'center' }}>
-              {shot ? 'Retake if it is dark, blurred or someone did not agree.' : 'Keep both inside the yellow frame so video, banner and poster all fit.'}
+              {doc ? (shot ? 'Retake if it is dark or blurred.' : 'Keep the customer and the vehicle inside the yellow frame.')
+                : shot ? 'Retake if it is dark, blurred or someone did not agree.' : 'Keep both inside the yellow frame so video, banner and poster all fit.'}
             </Text>
           </View>
           <View style={{ flex: 1, padding: space.xl, justifyContent: 'center' }} pointerEvents="none">
@@ -142,6 +158,9 @@ export function LivePhotoCapture({ consent, stampPlace, icon, onUse, onClose, vo
               </View>
             )}
           </View>
+          {/* v1.5.14 audit: the stamp + shutter / Retake / Use photo / Simulate block is this screen's sticky footer, so the
+              voice mic (micDock) floats above it instead of covering "Use photo" / "Simulate photo". */}
+          <View onLayout={(e) => reportFooterHeight(routeName, e.nativeEvent.layout.height)}>
           <GlassBox kind="dark" style={{ marginHorizontal: space.md, backgroundColor: darkSurface.panel, borderRadius: radius.md, padding: space.sm, flexDirection: 'row', gap: space.sm }}
             accessible accessibilityLabel={`${stampTime}. ${stampPlace}`}>
             <Icon name="map-marker" size={22} color={darkSurface.fg} />
@@ -157,7 +176,7 @@ export function LivePhotoCapture({ consent, stampPlace, icon, onUse, onClose, vo
                   <Button label="Retake" icon="camera-retake" variant="secondary" onPress={retake} style={{ flex: 1 }} />
                   <Button label="Use photo" icon="check" onPress={use} style={{ flex: 1 }} />
                 </View>
-                <Text variant="caption" color={darkSurface.fg} style={{ textAlign: 'center' }}>By using this photo you confirm everyone in it is the customer or has agreed.</Text>
+                <Text variant="caption" color={darkSurface.fg} style={{ textAlign: 'center' }}>{doc ? 'The photo goes to the loan file as the asset delivery proof.' : 'By using this photo you confirm everyone in it is the customer or has agreed.'}</Text>
               </>
             ) : (
               <>
@@ -177,9 +196,13 @@ export function LivePhotoCapture({ consent, stampPlace, icon, onUse, onClose, vo
                 )}
                 <Text variant="caption" color={darkSurface.fg}>{placeholder ? 'Camera preview not available here: a placeholder photo is used.' : 'Say “photo lo” or tap the button'}</Text>
                 {/* v1.5.12-demo: presenters may not want to shoot: the stand-in photo is offered even when the camera works. */}
-                {DEMO_DELIVERY_ENTRY.demoPhoto ? <DemoPhotoPill onPress={() => { if (!busy) setShot({ ...PLACEHOLDER, capturedAtMs: Date.now() }); }} /> : null}
+                {/* v1.5.14 demo: the document camera's "Simulate photo" (visible whether the camera works or not). */}
+                {simulate ? <Button label={simulate.label} icon="image-outline" variant="secondary" onPress={simulateShot} style={{ alignSelf: 'stretch' }}
+                  accessibilityHint="Uses a stand-in photo for the demo" /> : null}
+                {DEMO_DELIVERY_ENTRY.demoPhoto && !doc ? <DemoPhotoPill onPress={() => { if (!busy) setShot({ ...PLACEHOLDER, capturedAtMs: Date.now() }); }} /> : null}
               </>
             )}
+          </View>
           </View>
         </>
       )}

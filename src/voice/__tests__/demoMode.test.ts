@@ -158,7 +158,11 @@ test('demo: journey and tile phrases still work', () => {
 test('demo: delivery video voice works ("photo lo" on the open camera, "Ramesh ka video" plays, TAKE_DELIVERY_PHOTO kept)', () => {
   // v1.5.13: "photo lo" / "delivery photo lo" no longer open the camera from Docs / Home (the video flow is separate from
   // loan onboarding); they take the shot on the open delivery camera, not blocked, not rewritten.
-  assert.equal(deliveryTarget(parseDeliveryQuery('photo lo')!, 'Docs'), null);
+  // v1.5.14: on Docs it opens the loan's document camera (Docs / delivery_photo → DocPhoto), never the video camera.
+  assert.deepEqual(deliveryTarget(parseDeliveryQuery('photo lo')!, 'Docs'), { route: 'Docs', filter: 'delivery_photo' });
+  const docShot = deliveryLocalCommand('photo lo', deliveryTarget(parseDeliveryQuery('photo lo')!, 'Docs')!);
+  assert.equal(demoBlocksCommand(docShot, 'Docs', ON), false);
+  assert.equal(demoRewriteCommand(docShot, 'Docs', ON), docShot);
   assert.equal(deliveryTarget(parseDeliveryQuery('delivery photo lo')!, 'Home'), null);
   const shoot = deliveryLocalCommand('photo lo', deliveryTarget(parseDeliveryQuery('photo lo')!, 'DeliveryPhoto')!);
   assert.equal(shoot.action.type === 'navigate' && shoot.action.route, 'DeliveryPhoto');

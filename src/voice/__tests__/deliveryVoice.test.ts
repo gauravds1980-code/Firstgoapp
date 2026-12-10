@@ -39,7 +39,10 @@ test('scope: screen-bound phrases act only on their screen; "meri videos" anywhe
   // v1.5.13 (video flow separate from loan onboarding): "photo lo" on Docs no longer opens the delivery camera (was
   // DeliveryPhoto / dv_shoot), and "delivery photo lo" on Disbursal no longer opens it either (was DeliveryPhoto).
   // They take the shot only while the delivery camera itself is open.
-  assert.equal(at('photo lo', 'Docs'), null);
+  // v1.5.14: "photo lo" on Docs opens the loan's own document camera (Docs filter delivery_photo → DocPhoto), never the
+  // video flow's DeliveryPhoto (v1.5.13: null).
+  assert.deepEqual(at('photo lo', 'Docs'), { route: 'Docs', filter: 'delivery_photo' });
+  assert.deepEqual(at('photo lo', 'DocPhoto'), { route: 'DocPhoto', filter: 'dv_shoot' });
   assert.equal(at('delivery photo lo', 'Disbursal'), null);
   assert.equal(at('delivery photo lo', 'Home'), null);
   assert.deepEqual(at('photo lo', 'DeliveryPhoto'), { route: 'DeliveryPhoto', filter: 'dv_shoot' });

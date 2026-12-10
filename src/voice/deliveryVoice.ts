@@ -4,7 +4,9 @@
  *
  *   "consent sunao"                         → (v1.5.13: no consent box at the loan OTP step any more → never acts)
  *   "photo lo" / "delivery photo lo"        → DeliveryPhoto: take the shot, only while the delivery camera is open
- *                                             (v1.5.13: never opens the camera from Docs or any other screen)
+ *                                             (v1.5.13: never opens the video camera from Docs or any other screen)
+ *                                             v1.5.14: on Docs → the loan's own document camera (DocPhoto), photo only;
+ *                                             on the open DocPhoto → shot / retake / use there
  *   "dobara lo" / "photo theek hai"         → Retake / Use photo (camera review)
  *   "naam sirf pehla" / "naam ke saath initial" / "pura naam" → Name shown (review step; full only if consent allows)
  *   "banner banao" / "poster print karo"    → Format Banner (review) / PrintExportSheet (banner player)
@@ -86,14 +88,28 @@ const SCOPE: Record<DeliveryVoiceKind, { on: readonly string[] | null; to: strin
 /** The navigate target for a phrase on this screen, or null (the phrase is left to the other voice paths). */
 export function deliveryTarget(q: DeliveryVoiceQuery, screen: string | undefined, signedIn = true, demoEntry: boolean = demoDeliveryEntry().voice): { route: string; filter: string; name?: string } | null {
   if (!signedIn) return null;
-  // v1.5.12-demo: "delivery video" / "instagram video" → Home, which opens the delivery card's target.
-  if (q.kind === 'entry') return demoEntry ? { route: 'Home', filter: 'dv_entry' } : null;
+  // v1.5.14: the Docs step's own live "Asset delivery photo" (a loan document, photo only). "photo lo" / "take delivery
+  // photo" on Docs opens the document camera (Docs reads filter delivery_photo → DocPhoto), and the shot / retake / use
+  // phrases work on the open document camera. Never the video flow's DeliveryPhoto.
+  const doc = docPhotoTarget(q, screen);
+  if (doc !== undefined) return doc;
+  // v1.5.14: said on a loan onboarding step, "delivery video" / "make delivery video" / "instagram video" do not open the
+  // video flow either (v1.5.13 still sent them Home → the video). Elsewhere (Home, Profile, …) → Home, which opens the
+  // delivery card's target (v1.5.12-demo).
+  if (q.kind === 'entry') return demoEntry && !isLoanJourneyRoute(screen) ? { route: 'Home', filter: 'dv_entry' } : null;
   const sc = SCOPE[q.kind];
   // v1.5.13: said on a loan onboarding step (Scan QR … Docs, Disbursal), no phrase opens the video flow (the "anywhere"
   // ones — "meri videos dikhao", "Ramesh ka video" — included). The phrase is left to the other voice paths.
   if (isLoanJourneyRoute(screen)) return null;
   if (sc.on !== null && !sc.on.includes(screen ?? '')) return null;
   return { route: sc.to, filter: `dv_${q.kind}`, ...(q.name ? { name: q.name } : {}) };
+}
+
+/** v1.5.14: the document-photo reading of a phrase on Docs / DocPhoto (undefined = not a document-photo screen). */
+function docPhotoTarget(q: DeliveryVoiceQuery, screen: string | undefined): { route: string; filter: string } | null | undefined {
+  if (screen === 'Docs') return q.kind === 'shoot' ? { route: 'Docs', filter: 'delivery_photo' } : null;
+  if (screen === 'DocPhoto') return q.kind === 'shoot' || q.kind === 'retake' || q.kind === 'use' ? { route: 'DocPhoto', filter: `dv_${q.kind}` } : null;
+  return undefined;
 }
 
 export const DELIVERY_REPLY: Record<DeliveryVoiceKind, string> = {

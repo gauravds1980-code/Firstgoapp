@@ -78,6 +78,8 @@ export const SCREEN_SHORT = {
   // v1.5.0 Feature 12 put the delivery photo under the Documents short. v1.5.13: the video flow's camera is not the
   // loan's Docs step any more (the Docs delivery photo is a plain upload), so it has no how-to short (like the review step).
   DeliveryPhoto: null,
+  // v1.5.14: the Docs step's own live delivery photo (a loan document) sits under the Documents short like Docs.
+  DocPhoto: 'docs-disbursal',
   DeliveryCreative: null,
   // v1.5.0 Festive videos (calendar, customise, player): no how-to short yet.
   FestiveVideos: null,
